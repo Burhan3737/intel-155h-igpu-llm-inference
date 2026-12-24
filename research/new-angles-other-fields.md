@@ -72,11 +72,11 @@ Gains and chances are my estimates, and the limits were fixed on 24 December, be
 
 ## The test program
 
-About 300 lines of Python, not written yet; it counts and never times. Read from the source of b13683, not tried:
+**Written later the same day: `research\record_rounds.py`,** with the evaluation. It counts and never times. Tested with made-up data whose right answer is known, not yet with the real engine. The tests are E049-E052 in the ledger, with the predictions and limits above. Read from the source of b13683:
 
-- The official `llama.dll` exports every call it needs. `word_table_test.py` already uses the library this way. The program runs the rounds itself: 20 tuning prompts, 256 tokens each, thinking off.
+- The official `llama.dll` exports every call it needs, and `word_table_test.py` already uses the library this way. The program runs the rounds itself: 20 tuning prompts, 256 tokens each, thinking off.
 - **Storing discarded states:** a local copy of DFlux's file gets `dflash.rope.dimension_sections = [0, 128, 0, 0]` instead of `[128, 0, 0, 0]`. Then the first of four position numbers only orders the memory, and the second gives the place in the text. Discarded states get the last accepted place as the first number and their true place as the second. After the next guess, they are removed, and the last accepted state is stored again.
-- **Control:** without discarded states, it has to reproduce the 3.59 usable tokens within 2%, or nothing else counts.
+- **Control:** without discarded states, it has to reproduce the 3.59 usable tokens within 2%, or nothing else counts. Two prompts were also counted with the same file of DFlux (E042). There, every token has to match, or nothing is saved.
 
 ## Counted and dropped
 
@@ -103,7 +103,7 @@ On the rounds of our DFlash (E015). Settings were fitted on our own five prompts
 
 ## Not verified
 
-- Whether the program works as described, and what untrained DFlux does with discarded states. No paper reports that.
+- Whether the program works with the real engine, and what untrained DFlux does with discarded states. No paper reports that.
 - Training cost and time, and whether DFlux's authors would allow it.
 - DiffuSpec and UBTree: read only in part. The patent application was abandoned and gives no accuracy figures.
 

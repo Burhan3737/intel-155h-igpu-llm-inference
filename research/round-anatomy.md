@@ -266,6 +266,7 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 | `0003-vulkan-gdn-direct-state.patch` | `GGML_VK_GDN_DIRECT_STATE` |
 | `build.cmd` | Builds the DLL in `engines\build\` and puts it into `engines\llama.cpp-b13683-own\`, a copy of the official folder |
 | `passes.py` | Runs the tests of section 6 |
+| `test_passes.py` | Tests `passes.py` itself, with a stand-in for the engine and made-up times. Needs no build, no model and no GPU |
 | `ram_read.py` | Reads the RAM with numpy, for tests 1 and 10. `engines\src\ram-read\ram-read.cpp` is the same test for a compiler |
 
 **Proof in the log:** every active switch writes one line, for example `ggml_vulkan: GGML_VK_GDN_DIRECT_STATE=1`. It is a warning on purpose, because `llama-server` hides less important lines by default. Patch 3 writes its line only once the shortcut is really used.
@@ -273,7 +274,7 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 ## 8. Not verified
 
 - **The patches are built, but not tested.** They compiled at the first try, and none of the five warnings comes from a line of ours. The DLL loads, finds the graphics chip and contains all three switches. Whether it is as fast as the official one, gives the same results and gains anything, only tests 3-6 and 11 will show.
-- **`passes.py break`, `tiny`, `check` and `stop`** were tested only with made-up numbers and a stand-in for the engine. The part of `tiny` that reads the GPU log also worked on the real log of E031.
+- **`passes.py break`, `tiny`, `check` and `stop`** were tested only with made-up numbers and a stand-in for the engine (`test_passes.py`). The part of `tiny` that reads the GPU log also worked on the real log of E031.
 - **`ram-read.exe`** was built as well, but has never run.
 - **The long RAM test has never run** (`passes.py ram-long`, test 10). The short one ran without an error.
 - How close the Python reader gets to the real limit of the RAM. While 4 or more threads were reading, the processor lowered its clock to 1.3-1.8 GHz, which may cost a little speed.

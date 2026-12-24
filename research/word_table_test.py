@@ -22,6 +22,7 @@ Which texts: the copy is fitted on llama.cpp's own documents and code and on sto
 on the 15 prompts drawn from Spec-Bench and on their answers from the official session. Held-out prompts are never read.
 """
 import argparse
+import contextlib
 import ctypes as C
 import datetime as dt
 import itertools
@@ -368,16 +369,19 @@ def processor_load(seconds=3):
     return round(100 * (1 - (b[0] - a[0]) / (b[1] - a[1])), 1)
 
 
-def use_engine(work, job, seconds, name="Word table test (E033)", kind=Engine, free_mib=9000):
-    """Runs job(engine, begin) while this script holds the engine lock, and ends the process if that takes too long."""
+def use_engine(work, job, seconds, name="Word table test (E033)", kind=Engine, free_mib=9000, holder=None):
+    """Runs job(engine, begin) while this script holds the engine lock, and ends the process if that takes too long. holder: the
+    number of the process that started this one, if that one already holds the lock."""
     import bench
     import winsys
     begin, before = time.monotonic(), conditions(winsys)
     if bench.other_engines() or before["free_ram_mib"] < free_mib:
         raise SystemExit(f"Not started. Other engines: {bench.other_engines() or 'none'}. Free RAM: {before['free_ram_mib']} MiB")
+    if holder and f"pid {holder}." not in (bench.lock_owner(bench.ROOT / bench.LOCK) or ""):
+        raise SystemExit(f"Not started: process {holder} does not hold the engine lock")
     work.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    with bench.engine_lock(f"{name}, under {seconds / 60:.0f} minutes"):
+    with contextlib.nullcontext() if holder else bench.engine_lock(f"{name}, under {seconds / 60:.0f} minutes"):
         emergency = threading.Timer(seconds, os._exit, [3])  # a lock without its process counts as left over
         emergency.daemon = True
         emergency.start()

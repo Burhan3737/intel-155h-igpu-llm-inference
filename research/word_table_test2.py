@@ -1,15 +1,22 @@
 r"""Test E046 of idea N10: does the small copy of the 9B's word table still find the best token on new texts, and does it save enough time?
 Form, texts, limits and prediction were fixed before any result: experiments\LEDGER.md, row E046. Method: research\word-table.md
 
-    python -I -B research\word_table_test2.py check --work DIR   tests this script with made-up numbers. Under a minute, no engine
-    python -I -B research\word_table_test2.py fit --work DIR     makes the small copy, beforehand. Processor only, about 2 minutes
-    python -I -B research\word_table_test2.py engine --work DIR  reads and answers the texts with the official engine. Under 5 minutes.
-                                                                 It holds the engine lock, and nothing else may run beside it
-    python -I -B research\word_table_test2.py count --work DIR   counts the lost tokens, times the processor's steps and compares
-                                                                 everything with the limits. Under 10 minutes, nothing else beside it
+The whole test, for a break between benchmark runs:
+    python -I -B research\word_table_test2.py break --work DIR   asks nothing, holds the engine lock all the time, and ends by itself
+                                                                 after 25 minutes at the latest, or after --minutes N. The lid has to
+                                                                 be open and the charger connected
+    python -I -B research\word_table_test2.py stop               ends it within seconds, from anywhere. Finished steps are kept: the
+                                                                 same break command goes on after them
+
+Its steps. Each can also run alone, in this order and with the same DIR:
+    fit      makes the small copy. Processor only, can be done beforehand
+    engine   reads and answers the texts with the official engine, under 5 minutes. Nothing else may run beside it
+    count    counts the lost tokens. Processor only
+    judge    times the processor's steps and compares everything with the limits. Nothing else may run beside it
 
 DIR takes about 1.5 GB of temporary files. The result is results\word-table\e046.json, which holds no text of any prompt or answer. The
 engine needs about 9 GB of RAM, the other steps stay below 8 GB. Needs numpy and scipy, like word_table_test.py, whose parts it uses.
+word_table_test2_check.py tests this script with made-up data, without the engine.
 
 The form that is tested. A final state is the 4,096 numbers that the 9B multiplies with its word table (tensor output.weight):
 1. The graphics unit gives all 248,320 tokens a rough score, with a small copy of the table that has 1,024 columns.
@@ -27,28 +34,37 @@ import itertools
 import json
 import os
 import random
-import re
+import signal
 import statistics
 import struct
+import subprocess
 import sys
 import time
-import zlib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import word_table_test as old  # noqa: E402  (before numpy, because it sets the number of numpy's threads)
 
+import bench  # noqa: E402
 import numpy as np  # noqa: E402
+import winsys  # noqa: E402
+from trim_mtp import BLOCKS  # noqa: E402
 
 FIRST, ALL = 1024, 2048               # columns of the small copy: on the graphics unit, and together with the processor's
 FORM, NARROW = (8192, 512), (4096, 256)  # candidates after step 2 and step 3. NARROW was seen in E033 and is counted for information only
 LEAST, WANTED, ROOM = 13000, 14000, 20000  # positions that are needed, that are aimed at, and the most that fit
 ANSWER = 256                          # tokens per answer, at most
-STOP, EMERGENCY = 268, 295            # seconds after the start: the end of all reading, and the end of the process
+READ_S, EMERGENCY = 268, 295          # seconds after the start: the end of all reading, and the end of the process
 SAVES, OTHER = 13, 0.3                # ms: the limit, and an allowance for what is not measured here, such as copying the state
 BUSY = 5                              # percent of the processor. Times do not count if other programs use more
 SETUPS = ("no scores", "word table", "word table and small copy")
+NAME = "Word table test (E046)"
+STEPS = ("fit", "engine", "count", "judge")
+FREE_MIB, ENGINE_MIB = 8000, 12000    # free RAM that a step needs at its start, and the step engine
+LONGEST = 25                          # minutes until a break ends at the latest
+REQUEST = "STOP"                      # while a file with this name lies in results\word-table\, a running break ends and none starts
+KEPT = "Finished steps are kept, and the same command goes on after them"
 DIM, TWICE, I, P = old.DIM, old.TWICE, old.I, old.P
 
 old.FUNCTIONS += [("llama_memory_seq_cp", None, P, I, I, I, I), ("llama_memory_seq_rm", C.c_bool, P, I, I, I),
@@ -192,7 +208,6 @@ class Notes:
 
 def collect(engine, notes, prompts, more, chats, deadline, clock=time.monotonic):
     """Reads and answers the texts in the order fixed for E046. Returns what was done, without any text, and the reading speed."""
-    import bench
     done, speed, half = [], {"tokens": 0, "seconds": 0.0}, chats // 2
 
     def forms(source, text):
@@ -278,9 +293,7 @@ def quiet(tries):
     return load
 
 
-def run_engine(work):
-    if not (work / "first.gguf").exists():
-        raise SystemExit("The small copy is missing. Run the step fit first")
+def run_engine(work, holder=None):
     prompts, more = chosen()
     load = quiet(5)
 
@@ -293,14 +306,14 @@ def run_engine(work):
         chats = engine.many((40, 8))
         print(f"timed after {time.monotonic() - begin:.0f} s. Now {chats} chats", flush=True)
         notes = Notes(work)
-        done, speed = collect(engine, notes, prompts, more, chats, begin + STOP)
+        done, speed = collect(engine, notes, prompts, more, chats, begin + READ_S)
         print(f"{notes.at} positions from {len(done)} texts after {time.monotonic() - begin:.0f} s", flush=True)
         return {"chats": chats, "passes_ms": times, "texts": done, "reading": speed, "positions": notes.at}
 
-    record = old.use_engine(work, job, EMERGENCY, "Word table test (E046)", Engine, 12000)
+    record = old.use_engine(work, job, EMERGENCY, NAME, Engine, ENGINE_MIB, holder)
     (work / "engine.json").write_text(json.dumps({"processor_load_before": load, **record}), encoding="utf-8")
     if not record["passes_ms"]:
-        print("The processor was busy, so nothing was timed. The step count then uses the times of E033")
+        print("The processor was busy, so nothing was timed. The step judge then uses the times of E033")
 
 
 # ---------------------------------------------------------------- the small copy
@@ -316,18 +329,18 @@ def dll(name):
     return C.CDLL(str(old.ENGINE / name))
 
 
-def pack(x):
-    """The numbers in the engine's 4-bit format Q4_0, packed by its own library."""
-    x = np.ascontiguousarray(x, np.float32)
-    out = np.empty((len(x), x.shape[1] // 32 * 18), np.uint8)
+def pack(x, kind=2):
+    """The numbers in one of the engine's formats, packed by its own library. 2: Q4_0, 4 bits. 14: Q6_K, 6 bits."""
+    x, (numbers, size) = np.ascontiguousarray(x, np.float32), BLOCKS[kind]
+    out = np.empty((len(x), x.shape[1] // numbers * size), np.uint8)
     function = of(dll("ggml-base.dll"), "ggml_quantize_chunk", C.c_size_t, C.c_int, P, P, C.c_int64, C.c_int64, C.c_int64, P)
-    if function(2, x.ctypes.data, out.ctypes.data, 0, len(x), x.shape[1], None) != out.nbytes:
+    if function(kind, x.ctypes.data, out.ctypes.data, 0, len(x), x.shape[1], None) != out.nbytes:
         raise RuntimeError("packing failed")
     return out
 
 
 def unpack(raw):
-    """And back: 32 numbers in 18 bytes, which are one common step in 16 bits and 4 bits per number."""
+    """Back from Q4_0: 32 numbers in 18 bytes, which are one common step in 16 bits and 4 bits per number."""
     b = raw.reshape(-1, 18)
     q = np.concatenate([b[:, 2:] & 15, b[:, 2:] >> 4], 1).astype(np.float32) - 8
     return (q * b[:, :2].copy().view("<f2").astype(np.float32)).reshape(len(raw), -1)
@@ -409,7 +422,7 @@ def fit(work):
     begin = time.monotonic()
     work.mkdir(parents=True, exist_ok=True)
     table = old.Table(old.MODEL)
-    square = old.gram(table, work / "table.npz")
+    square = old.gram(table)
     print(f"table read after {time.monotonic() - begin:.0f} s", flush=True)
     copy = old.Copy(old.spread(square=second_moment()), square, table.rows)
     # A power of two moves the rotation to where 16 bits are most precise. The products stay the same
@@ -448,18 +461,20 @@ class Chain:
     """Steps 2 and 3 for one state at a time, done by the engine's own library on six threads, with the same operations as in the patch.
     The threads go to sleep 1 ms after their work. By default, they would keep spinning through the next pass of the graphics unit."""
 
-    def __init__(self, words, side, form=FORM):
-        os.environ.setdefault("KMP_BLOCKTIME", "1")  # has to be set before the library is loaded
+    def __init__(self, words, side):
+        os.environ["KMP_BLOCKTIME"] = "1"  # has to be set before the library is loaded
         base, cpu = dll("ggml-base.dll"), dll("ggml-cpu-alderlake.dll")
 
         class Room(C.Structure):  # ggml_init_params
             _fields_ = [("size", C.c_size_t), ("buffer", P), ("no_alloc", C.c_bool)]
-        self.compute = of(cpu, "ggml_graph_compute_with_ctx", C.c_int, P, P, C.c_int)
-        self.memory = memory = of(base, "ggml_init", P, Room)(Room(256 << 20, None, True))
+        # the processor as a backend, like in the patch, because that uses its working memory again. ggml_graph_compute_with_ctx takes
+        # new memory for every call, until none is left
+        self.backend, self.compute = of(cpu, "ggml_backend_cpu_init", P)(), of(base, "ggml_backend_graph_compute", C.c_int, P, P)
+        of(cpu, "ggml_backend_cpu_set_n_threads", None, P, C.c_int)(self.backend, 6)
+        memory = of(base, "ggml_init", P, Room)(Room(16 << 20, None, True))
         new, data_of = of(base, "ggml_new_tensor_2d", P, P, C.c_int, C.c_int64, C.c_int64), of(base, "ggml_get_data", P, P)
         get_rows, mul_mat = of(base, "ggml_get_rows", P, P, P, P), of(base, "ggml_mul_mat", P, P, P, P)
         new_graph, add = of(base, "ggml_new_graph", P, P), of(base, "ggml_build_forward_expand", None, P, P)
-        of(cpu, "ggml_cpu_init", None)()
         self.held = []  # the arrays have to live as long as the graphs that use them
 
         def at(tensor, array):
@@ -482,7 +497,7 @@ class Chain:
             fetched = at(get_rows(memory, at(new(memory, 0, size // 4, len(rows)), rows), at(new(memory, 26, n, 1), which)), near)
             return fetched, at(mul_mat(memory, at(new(memory, kind, columns, n), near), state), out)
 
-        self.form = keep, last = form
+        self.form = keep, last = FORM
         turn, copy = np.array(side.turn[1]), np.array(side.copy[1])  # in ordinary memory
         self.state, self.top, self.sure = np.zeros(DIM, np.float32), np.zeros(16, np.int32), np.zeros(16, np.float32)
         self.first, self.more = np.zeros(keep, np.int32), np.zeros(keep, np.float32)
@@ -497,7 +512,7 @@ class Chain:
 
     def run(self, i):
         start = time.perf_counter()
-        if self.compute(self.memory, self.graphs[i], 6):
+        if self.compute(self.backend, self.graphs[i]):
             raise RuntimeError("the engine's library failed")
         self.ms[i].append(1000 * (time.perf_counter() - start))
 
@@ -523,16 +538,22 @@ def gap(table, side, rough, state, truth, highest, form):
 
 # ---------------------------------------------------------------- counting
 
-def count(work):
+def teller():
+    """Prints with the seconds since now."""
     begin = time.monotonic()
+    return lambda text: print(f"{time.monotonic() - begin:5.0f} s  {text}", flush=True)
 
-    def say(text):
-        print(f"{time.monotonic() - begin:5.0f} s  {text}", flush=True)
 
-    engine = json.loads((work / "engine.json").read_text("utf-8"))
+def hard(gaps):
+    """How many of these lost tokens are hard misses."""
+    return sum(x > old.HARD for x in gaps)
+
+
+def count(work):
+    """Which truly best tokens get lost, and does the graphics unit compute the same rough scores?"""
+    say = teller()
     about, fitted, side = np.load(work / "about.npy"), np.load(work / "fit.npz"), Side(work / "word-table.gguf")
-    n = len(about)
-    states = np.array(np.load(work / "states.npy", mmap_mode="r")[:n])
+    states = np.array(np.load(work / "states.npy", mmap_mode="r")[:len(about)])
     table = old.Table(old.MODEL)
     table.mean = fitted["mean"]
     copy = old.Copy.__new__(old.Copy)  # it was fitted before
@@ -541,19 +562,19 @@ def count(work):
     ids, top = old.exact(table, states)
     wrote = about[:, 3]
     agrees = float((ids[:, 0] == wrote)[wrote >= 0].mean())
-    say(f"{n} positions. The best token is the one that the engine wrote in {agrees:.2%} of {(wrote >= 0).sum()}")
+    say(f"{len(about)} positions. The best token is the one that the engine wrote in {agrees:.2%} of {(wrote >= 0).sum()}")
     places = old.ranks(table, copy, states, ids, (FIRST, ALL))
     by_first, by_all = places[FIRST, 0], places[ALL, 0]  # how many tokens have a better rough score than the best one
 
     # A token can only get lost if it is too far back in one of the two orders. These few states go through the steps one by one
     risk = np.nonzero((by_first >= NARROW[0]) | (by_all >= NARROW[1]))[0]
-    lost = {FORM: {}, NARROW: {}}
+    lost = {FORM: [], NARROW: []}
     for s in old.parts(min(len(risk), 2000), 200):
         for row, rough in zip(risk[s], side.rough(states[risk[s]])):
             for form, found in lost.items():
                 behind = gap(table, side, rough, states[row], ids[row, 0], top[row, 0], form)
                 if behind is not None:
-                    found[int(row)] = behind
+                    found.append((int(row), behind))
     say(f"{len(risk)} states looked at one by one")
 
     seen = np.load(work / "rough.npz")
@@ -561,50 +582,89 @@ def count(work):
     shared = float(np.mean([len(np.intersect1d(best(a, FORM[0]), best(b, FORM[0]))) / FORM[0] for a, b in zip(ours, seen["rough"])]))
     say(f"the graphics unit's own rough scores: {shared:.2%} of the best {FORM[0]} tokens are the same. Largest difference between two "
         f"scores {np.abs(ours - seen['rough']).max():.4f}, between the states of its two passes {np.abs(seen['states'] - seen['states_again']).max():.1g}")
+    np.savez(work / "places.npz", best=ids[:, 0], by_first=by_first, by_all=by_all)
+    (work / "count.json").write_text(json.dumps({"agrees": agrees, "shared": shared, "at_risk": len(risk), "lost": list(lost.values())}),
+                                     encoding="utf-8")
 
-    # the processor's steps, once with a cold start after each pass and three more times directly after it, as in a drafting round
-    chain = Chain(np.array(table.raw).reshape(table.rows, -1), side)
-    sample = np.random.default_rng(46).choice(n, 160, replace=False)
-    rough = side.rough(states[sample])
+
+# ---------------------------------------------------------------- the verdict
+
+def on_processor(chain, rough, states, tokens):
+    """Times the processor's steps for some states: once with a cold start after each pass, and three more times directly after it, as
+    in a drafting round. Returns both lists of milliseconds, how often the right token came out, and the load by other programs."""
     for i in range(5):
-        chain(rough[i], states[sample[i]])
+        chain(rough[i], states[i])
     load = quiet(10)
     chain.ms, times, same = [[], [], []], [[], []], 0
     elsewhere = np.zeros(16 << 20, np.float32)  # 64 MB, more than the processor's caches hold
-    for i, row in enumerate(sample):
+    for i, token in enumerate(tokens):
         if i % 4 == 0:
             elsewhere += 1
             time.sleep(0.15)  # about as long as a pass on the graphics unit
         start = time.perf_counter()
-        token = chain(rough[i], states[row])
+        found = chain(rough[i], states[i])
         times[i % 4 > 0].append(1000 * (time.perf_counter() - start))
-        same += int(token == ids[row, 0])
+        same += int(found == token)
+    return times, same, load
+
+
+def balance(plain, eight, first_ms, next_ms):
+    """Milliseconds saved per plain token, and for information per round of a helper. plain, eight: how long a pass of 1 token and of 8
+    tokens takes without the word table, with it, and with the small copy on top."""
+    none, full, both = plain
+    saved = ((full - none) - (both - full) - first_ms - OTHER) * min(1, old.COOL_MS / full)  # a hot laptop's times are translated
+    none, full, both = eight
+    rounds = {name: round((full - none) - (both - full) - first_ms - (tokens - 1) * next_ms - OTHER, 1)
+              for name, tokens in (("DFlash, 3.27 tokens", 3.27), ("DFlux, 3.59 tokens", 3.59))}
+    return saved, rounds
+
+
+def decide(n, misses, hard_ones, saved, agrees, shared, same, sampled, at_risk, load):
+    """The limits and the conditions fixed for E046, each as (text, result, met), and the verdict."""
+    limits = [(f"at least {LEAST:,} positions", f"{n:,}", n >= LEAST),
+              ("no hard miss", str(hard_ones), hard_ones == 0),
+              ("at most 0.05% misses", f"{misses}, {misses / n:.3%}", misses <= 0.0005 * n),
+              (f"at least {SAVES} ms saved per plain token", f"{saved:.2f} ms", saved >= SAVES)]
+    valid = [("our best token is the one that the engine wrote, in at least 99.5%", f"{agrees:.2%}", agrees >= 0.995),
+             ("the graphics unit picks the same candidates, at least 97%", f"{shared:.2%}", shared >= 0.97),
+             ("the engine's library finds the same best token, at least 99%", f"{same} of {sampled}", same >= 0.99 * sampled),
+             ("at most 2,000 states were in danger", str(at_risk), at_risk <= 2000),
+             (f"other programs used less than {BUSY}% of the processor", f"{load}%", load < BUSY)]
+    verdict = "NOT VALID" if not all(met for *_, met in valid) else "PASSED" if all(met for *_, met in limits) else "FAILED"
+    return limits, valid, verdict
+
+
+def settled():
+    """Refuses to go on if the test has its result already, so that no second run can replace it."""
+    file = old.OUT / "e046.json"
+    if file.exists() and (verdict := json.loads(file.read_text("utf-8"))["verdict"]) != "NOT VALID":
+        raise SystemExit(f"Not started: the test already has its result, {verdict}. See results\\word-table\\e046.json")
+
+
+def judge(work):
+    """Times the processor's steps, compares everything with the limits and writes the result."""
+    say, begin = teller(), time.monotonic()
+    settled()
+    engine, found = (json.loads((work / f"{name}.json").read_text("utf-8")) for name in ("engine", "count"))
+    about, places, side = np.load(work / "about.npy"), np.load(work / "places.npz"), Side(work / "word-table.gguf")
+    n, tokens, by_first, by_all = len(about), places["best"], places["by_first"], places["by_all"]
+    lost, narrow = map(dict, found["lost"])  # position -> how much better the lost token is
+
+    table = old.Table(old.MODEL)
+    chain = Chain(np.array(table.raw).reshape(table.rows, -1), side)
+    sample = np.random.default_rng(46).choice(n, 160, replace=False)
+    states = np.array(np.load(work / "states.npy", mmap_mode="r")[sample])
+    times, same, load = on_processor(chain, side.rough(states), states, tokens[sample])
     first_ms, next_ms = map(statistics.median, times)
     say(f"processor: {first_ms:.2f} ms for the first position after a pass, {next_ms:.2f} ms for each further one")
 
-    # the balance
     earlier = json.loads((old.OUT / "prices.json").read_text("utf-8"))["median_ms"]  # E033
-    names = ("no scores", "word table", "word table and 1024 columns")
+    plain, eight = ([earlier[f"{size} | {name}"] for name in ("no scores", "word table", "word table and 1024 columns")] for size in (1, 8))
     if engine["passes_ms"]:
-        none, full, both = (statistics.median(engine["passes_ms"][name]) for name in SETUPS)
-    else:
-        none, full, both = (earlier[f"1 | {name}"] for name in names)
-    saved = ((full - none) - (both - full) - first_ms - OTHER) * min(1, old.COOL_MS / full)  # a hot laptop's times are translated
-    none8, full8, both8 = (earlier[f"8 | {name}"] for name in names)
-    rounds = {name: round((full8 - none8) - (both8 - full8) - first_ms - (tokens - 1) * next_ms - OTHER, 1)
-              for name, tokens in (("DFlash, 3.27 tokens", 3.27), ("DFlux, 3.59 tokens", 3.59))}
-
-    misses, hard = len(lost[FORM]), sum(x > old.HARD for x in lost[FORM].values())
-    limits = [(f"at least {LEAST:,} positions", f"{n:,}", n >= LEAST),
-              ("no hard miss", str(hard), hard == 0),
-              ("at most 0.05% misses", f"{misses}, {misses / n:.3%}", misses <= 0.0005 * n),
-              (f"at least {SAVES} ms saved per plain token", f"{saved:.1f} ms", saved >= SAVES)]
-    valid = [("our best token is the one that the engine wrote, in at least 99.5%", f"{agrees:.2%}", agrees >= 0.995),
-             ("the graphics unit picks the same candidates, at least 97%", f"{shared:.2%}", shared >= 0.97),
-             ("the engine's library finds the same best token, at least 99%", f"{same} of {len(sample)}", same >= 0.99 * len(sample)),
-             ("at most 2,000 states were in danger", str(len(risk)), len(risk) <= 2000),
-             (f"other programs used less than {BUSY}% of the processor", f"{load}%", load < BUSY)]
-    verdict = "NOT VALID" if not all(ok for *_, ok in valid) else "PASSED" if all(ok for *_, ok in limits) else "FAILED"
+        plain = [statistics.median(engine["passes_ms"][name]) for name in SETUPS]
+    saved, rounds = balance(plain, eight, first_ms, next_ms)
+    limits, valid, verdict = decide(n, len(lost), hard(lost.values()), saved, found["agrees"], found["shared"], same, len(sample),
+                                    found["at_risk"], load)
 
     kinds, part = np.array([t["kind"] for t in engine["texts"]])[about[:, 0]], about[:, 2]
     groups = {"all": np.ones(n, bool), "prompts and other texts": part == 0, "answers, thinking off": part == 1, "answers, thinking on": part == 2,
@@ -612,146 +672,151 @@ def count(work):
     lines = []
     print(f"\n| Positions | Number | Misses | Hard | Furthest back with {FIRST} columns | with {ALL} columns |\n|---|---|---|---|---|---|")
     for name, mine in groups.items():
-        gone = [x for row, x in lost[FORM].items() if mine[row]]
-        line = {"group": name, "positions": int(mine.sum()), "misses": len(gone), "hard": sum(x > old.HARD for x in gone),
-                "furthest_first": int(by_first[mine].max(initial=0)), "furthest_all": int(by_all[mine].max(initial=0))}
-        lines.append(line)
-        print("| " + " | ".join(str(v) for v in line.values()) + " |")
+        gone = [x for row, x in lost.items() if mine[row]]
+        lines.append({"group": name, "positions": int(mine.sum()), "misses": len(gone), "hard": hard(gone),
+                      "furthest_first": int(by_first[mine].max(initial=0)), "furthest_all": int(by_all[mine].max(initial=0))})
+        print("| " + " | ".join(str(v) for v in lines[-1].values()) + " |")
     print("\n| Limit or condition | Result | Met |\n|---|---|---|")
-    for text, value, ok in limits + valid:
-        print(f"| {text} | {value} | {'yes' if ok else 'NO'} |")
-    print(f"\n{verdict}. With {n} positions, {misses} misses still fit a true rate of up to {old.at_most(misses, n):.3%}, "
-          f"{hard} hard ones up to {old.at_most(hard, n):.3%} (95% confidence)")
-    print(f"For information: {NARROW[0]}, then {NARROW[1]} candidates lose {len(lost[NARROW])}. Saved per round, calculated: {rounds}")
+    for text, value, met in limits + valid:
+        print(f"| {text} | {value} | {'yes' if met else 'NO'} |")
+    print(f"\n{verdict}. With {n} positions, {len(lost)} misses still fit a true rate of up to {old.at_most(len(lost), n):.3%}, "
+          f"{hard(lost.values())} hard ones up to {old.at_most(hard(lost.values()), n):.3%} (95% confidence)")
+    print(f"For information: {NARROW[0]}, then {NARROW[1]} candidates lose {len(narrow)}. Saved per round, calculated: {rounds}")
 
+    def details(gone):
+        return [{"kind": str(kinds[row]), "source": engine["texts"][about[row, 0]]["source"], "part": int(part[row]),
+                 "place_first": int(by_first[row]), "place_all": int(by_all[row]), "better_by": round(x, 3)} for row, x in gone.items()]
+
+    with open(work / "word-table.gguf", "rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
     result = {"made": f"{dt.datetime.now():%Y-%m-%d %H:%M}", "what": "E046: the form with 1,024 + 1,024 columns and 8,192, then 512 candidates",
               "verdict": verdict, "limits": limits, "conditions": valid, "groups": lines,
-              "misses_at_most": old.at_most(misses, n), "hard_at_most": old.at_most(hard, n),
-              "lost": {f"{keep}, {last}": [{"kind": str(kinds[row]), "source": engine["texts"][about[row, 0]]["source"], "part": int(part[row]),
-                                            "place_first": int(by_first[row]), "place_all": int(by_all[row]), "better_by": round(x, 3)}
-                                           for row, x in found.items()] for (keep, last), found in lost.items()},
+              "misses_at_most": old.at_most(len(lost), n), "hard_at_most": old.at_most(hard(lost.values()), n),
+              "lost": {f"{keep}, {last}": details(gone) for (keep, last), gone in ((FORM, lost), (NARROW, narrow))},
               "furthest_back": {str(k): sorted(map(int, v))[-20:] for k, v in ((FIRST, by_first), (ALL, by_all))},
               "processor_ms": {"first": times[0], "further": times[1], "median": [first_ms, next_ms],
                                "median_of_its_graphs": [round(statistics.median(x), 3) for x in chain.ms]},
               "saved_ms": {"per_plain_token": saved, "per_round_calculated": rounds, "times_from": "E046" if engine["passes_ms"] else "E033"},
-              "side_file_sha256": hashlib.sha256((work / "word-table.gguf").read_bytes()).hexdigest(),
-              "engine": engine, "seconds": round(time.monotonic() - begin), "peak_ram_mib": old.peak_ram()}
-    (old.OUT / "e046.json").write_text(json.dumps(result, indent=1, default=lambda x: x.item()), encoding="utf-8", newline="\n")
-    say(f"done, at most {old.peak_ram()} MiB of RAM. Result: {(old.OUT / 'e046.json').relative_to(old.ROOT)}")
+              "side_file_sha256": digest, "engine": engine, "seconds": round(time.monotonic() - begin), "peak_ram_mib": old.peak_ram()}
+    unfinished = old.OUT / "e046.tmp"
+    unfinished.write_text(json.dumps(result, indent=1, default=lambda x: x.item()), encoding="utf-8", newline="\n")
+    unfinished.replace(old.OUT / "e046.json")
+    say(f"done, at most {old.peak_ram()} MiB of RAM. Result: results\\word-table\\e046.json"
+        + (". It does not count, so this step can be repeated" if verdict == "NOT VALID" else ""))
 
 
-# ---------------------------------------------------------------- self-test
+# ---------------------------------------------------------------- one step, or all of them in a break
 
-class Pretend:
-    """Stands in for the engine. A made-up state holds the token, its place in its chat and a number made from all tokens before it."""
-
-    def __init__(self):
-        self.chats, self.now, self.last = {}, 0.0, []
-
-    def clock(self):
-        return self.now
-
-    def tokenize(self, text, special=False):
-        return [zlib.crc32(x.encode()) % 50000 for x in re.findall(r"<\|\w+\|>|</?think>|\n+|\w+|[^\w\n]", text)]
-
-    def feed(self, chats, tokens, scored):
-        assert len(chats) == len(tokens) == len(scored) <= 512 and sum(scored) <= 42
-        self.now += 0.3 + 0.0085 * len(tokens)
-        states, self.last = np.zeros((len(tokens), DIM), np.float32), []
-        for i, (chat, token, wanted) in enumerate(zip(chats, tokens, scored)):
-            history = self.chats.setdefault(chat, [])
-            history.append(token)
-            states[i, :3] = token, len(history) - 1, sum(history) % 10007
-            self.last.append((31 * sum(history) + len(history)) % 50000 if wanted else None)
-        return states
-
-    def best(self, i):
-        return self.last[i], self.last[i] % 211 == 0
-
-    def twin(self, chat, other):
-        self.chats[other] = list(self.chats[chat])
-
-    def drop(self, chat):
-        self.chats.pop(chat, None)
-
-
-def check(work):
-    import bench
-    import winsys
+def run_step(step, work, holder=None):
+    """A mark says that the files of a step are complete. A step takes away its own mark and those of all later steps first."""
+    place, marks = STEPS.index(step), [work / f"{name}.done" for name in STEPS]
+    for name, mark in zip(STEPS[:place], marks):
+        if not mark.exists():
+            raise SystemExit(f"Not started: the step {name} has not finished in this folder")
     work.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(1)
-    missing = [name for module, names in ((bench, "tagged engine_lock other_engines"), (winsys, "Counters laptop on_ac memory"))
-               for name in names.split() if not hasattr(module, name)]
-    assert not missing and bench.tagged("x", 7) == "[Request 000007]\n\nx", f"the harness has changed: {missing}"
-    old.library()
-    print("harness and official DLLs: ok")
+    for mark in marks[place:]:
+        mark.unlink(missing_ok=True)
+    if step == "judge":
+        judge(work)  # it gets no mark, because its result says by itself whether it counts
+        return
+    {"fit": fit, "engine": lambda work: run_engine(work, holder), "count": count}[step](work)
+    marks[place].touch()
 
-    x = rng.normal(size=(300, 2016)).astype(np.float32)
-    assert np.allclose(np.concatenate([unpack(part) for part in halves(x)], 1), old.stored(x), rtol=1e-5, atol=1e-7), "packing"
-    for size, n in ((248320, 8192), (8192, 512), (512, 16), (100, 16), (16, 16)):
-        scores = rng.normal(size=size).astype(np.float32)
-        assert np.array_equal(best(scores, n), np.sort(np.argsort(scores)[size - n:])), "picking"
-    print("packing and picking: ok")
 
-    # a made-up table with 6,000 rows, and all steps against a plain calculation
-    rows, k, form = 6016, 64, (1024, 128)
-    words = rng.integers(0, 256, (rows, 16, 210), np.uint8)
-    words[..., 208:210] = np.array([2e-4], "<f2").view(np.uint8)
-    data = old.q6_k(words)
-    words = words.reshape(rows, -1)
-    state = rng.normal(size=DIM).astype(np.float32)
-    truth = data @ state
-    turn = (0.01 * rng.normal(size=(2 * k, DIM))).astype(np.float16)
-    copy = [pack(0.02 * truth.std() * rng.normal(size=(rows, k))) for _ in range(2)]
-    write_side_file(work / "made-up.gguf", turn, copy, words)
-    side = Side(work / "made-up.gguf")
-    assert all(np.array_equal(a, b) for a, b in zip(side.turn + side.copy, [turn[:k], turn[k:], *copy])), "side file"
-    assert np.array_equal(np.frombuffer(side.file.bytes_of("rows.sample"), np.uint8), words[::rows // 64].ravel()), "sample of rows"
-    assert np.allclose(side.rough(state[None])[0], unpack(copy[0]) @ (turn[:k].astype(np.float32) @ state), rtol=1e-3, atol=1e-3), "rough scores"
-    rough = (truth + 0.2 * truth.std() * rng.normal(size=rows)).astype(np.float32)
-    chain = Chain(words, side, form)
-    token = chain(rough, state)
-    first = np.sort(np.argsort(rough)[-form[0]:])
-    more = rough[first] + side.further(state, first)
-    size = np.abs(truth).max()
-    assert np.array_equal(chain.first, first) and np.abs(chain.more - more).max() < 0.02 * size, "further columns"
-    assert np.abs(chain.exact - truth[chain.final]).max() < 0.02 * size, "exact scores"
-    assert token == truth.argmax() and abs(chain.sure.max() - truth.max()) < 1e-3 * size, "the best token"
-    table = old.Made(data)
-    assert gap(table, side, rough, state, token, truth.max(), form) is None, "a token that is kept"
-    behind = gap(table, side, -100 * truth, state, token, truth.max(), form)  # turned round, so the best tokens come last
-    assert behind > truth.max() - np.median(truth), "a token that is lost"
-    print("side file and the processor's steps: ok")
+def program(step, work):
+    return [sys.executable, "-I", "-B", "-u", str(Path(__file__).resolve()), step, "--work", str(work), "--holder", str(os.getpid())]
 
-    prompts, more = chosen()
-    for chats in (40, 8):
-        engine, notes = Pretend(), Notes(work)
-        done, speed = collect(engine, notes, prompts, more, chats, 215, engine.clock)
-        about, states = notes.about[:notes.at], np.array(notes.states[:notes.at, :3])
-        assert engine.now < 225 and about[:, 1].min() == old.SKIP and (states[:, 1] == about[:, 1]).all(), "places"
-        for number, text in enumerate(done):
-            mine = about[:, 0] == number
-            for part, written in enumerate(text["answer_tokens"], 1):
-                this = np.nonzero(mine & (about[:, 2] == part))[0]
-                assert len(this) == written > 0 and (np.diff(about[this, 1]) == 1).all(), "answers"
-                assert (states[this[1:], 0] == about[this[:-1], 3]).all(), "every written token is read next"
-            shared = about[mine & (about[:, 2] == 0), 1]
-            assert len(text["answer_tokens"]) == 2 or len(set(shared.tolist())) == len(shared), "a text is read once"
-        answers = sum(sum(t["answer_tokens"]) for t in done)
-        print(f"{chats} chats, made-up engine: {notes.at} positions, {answers} of them in answers, from {len(done)} texts in {engine.now:.0f} s")
-        assert len(done) >= 20 and (chats == 8 or notes.at >= WANTED), "enough positions"
-        del notes
-    print(f"all checks passed, at most {old.peak_ram()} MiB of RAM")
+
+def hindrance():
+    """Why a break may not start or go on, or None."""
+    if (old.OUT / REQUEST).exists():
+        return f"the file results\\word-table\\{REQUEST} asks for it"
+    if winsys.laptop()["lid"] == "closed":
+        return "the lid is closed"
+    if not winsys.on_ac():
+        return "the charger is not connected"
+    return None
+
+
+def one_break(work, minutes=LONGEST):
+    """All steps that have not finished in this folder yet. Each one is a program of its own, because that can be ended at any moment.
+    This one holds the engine lock for all of them, and watches."""
+    minutes = min(minutes, LONGEST)
+    end = time.monotonic() + 60 * minutes - 10  # ending takes a moment, too
+    settled()
+    why = hindrance() or bench.other_engines() and f"another engine is running, {bench.other_engines()}"
+    if why:
+        raise SystemExit(f"Not started: {why}")
+    signal.signal(signal.SIGINT, signal.default_int_handler)  # a program in the background may have inherited "ignore"
+    C.windll.kernel32.SetErrorMode(0x8003)  # no error windows that wait for a click, also for the steps
+    clean = {name: value for name, value in os.environ.items() if not name.upper().startswith(bench.ENV_PREFIXES)}
+    work.mkdir(parents=True, exist_ok=True)
+    steps = [step for step in STEPS if not (work / f"{step}.done").exists()]
+    with bench.engine_lock(f"{NAME}, word_table_test2.py break, {minutes:g} minutes at most"):
+        for step in steps:
+            free, need = winsys.memory()["available_mib"], ENGINE_MIB if "engine" in steps[steps.index(step):] else FREE_MIB
+            if free < need:
+                why = f"{need} MiB of RAM have to be free, not only {free:.0f}"
+            if why:
+                raise SystemExit(f"Ended before the step {step}: {why}. {KEPT}")
+            print(f"{dt.datetime.now():%H:%M:%S}  {step}", flush=True)
+            with open(work / f"{step}.log", "wb") as out, open(work / f"{step}.log", encoding="utf-8", errors="replace") as log:
+                proc, code = winsys.Proc(program(step, work), out, subprocess.STDOUT, clean, str(old.ROOT)), None
+                try:
+                    while (code := proc.popen.poll()) is None and not why:
+                        time.sleep(0.5)
+                        why = hindrance() or time.monotonic() > end and f"its {minutes:g} minutes are over"
+                        print(log.read(), end="", flush=True)
+                except KeyboardInterrupt:
+                    why = "Ctrl+C"
+                finally:
+                    left = proc.stop()
+                    print(log.read(), end="", flush=True)
+                    if left:
+                        print(f"these processes did not end: {left}", flush=True)
+            if code != 0:  # if the step has finished in the last moment, it counts
+                raise SystemExit(f"Ended early, in the step {step}: {why or f'it failed with exit code {code}'}. {KEPT}")
+    print(f"{dt.datetime.now():%H:%M:%S}  all steps finished, the engine lock is free")
+
+
+def stop():
+    """Ends a running break, and waits until its step has ended and the engine lock is free."""
+    def running():
+        return "word_table_test2.py break" in (bench.lock_owner(bench.ROOT / bench.LOCK) or "")
+    if not running():
+        return "nothing to stop: no break of this test is running"
+    request, end = old.OUT / REQUEST, time.monotonic() + 30
+    request.touch()
+    try:
+        while running() and time.monotonic() < end:
+            time.sleep(0.2)
+    finally:
+        request.unlink(missing_ok=True)
+    if running():
+        raise SystemExit(f"it still runs after 30 s: {bench.lock_owner(bench.ROOT / bench.LOCK)}")
+    return "stopped, the engine lock is free"
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("step", choices=("check", "fit", "engine", "count"))
-    p.add_argument("--work", type=Path, required=True, help="folder for temporary files, the same for all steps")
+    p.add_argument("what", choices=("break", "stop", *STEPS))
+    p.add_argument("--work", type=Path, help="folder for temporary files, the same for all steps")
+    p.add_argument("--minutes", type=float, default=LONGEST, help=f"break: when it ends at the latest, at most {LONGEST}")
+    p.add_argument("--holder", type=int, help="only for break, which gives its steps the number of the process that holds the engine lock")
     a = p.parse_args()
-    {"check": check, "fit": fit, "engine": run_engine, "count": count}[a.step](a.work)
+    if a.what == "stop":
+        print(stop())
+    elif not a.work:
+        p.error(f"{a.what} needs --work")
+    elif a.what == "break":
+        one_break(a.work.resolve(), a.minutes)
+    else:
+        run_step(a.what, a.work.resolve(), a.holder)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except bench.RunError as e:  # the engine lock is taken
+        raise SystemExit(str(e)) from None

@@ -1,6 +1,6 @@
 # A smaller copy of the word table (idea N10)
 
-**Fifth version, 24 December 2026, afternoon.** The first test (E033) counts as failed. A changed form gets its own test on new texts (E046), which has not run yet. The patch is written but has never been compiled, so nobody has measured the speed of a whole engine with it.
+**Fifth version, 24 December 2026, last change about 16:00.** The first test (E033) counts as failed. A changed form gets its own test on new texts (E046), which has not run yet. Its script has passed a dry run with made-up data. The patch is written but has never been compiled, so nobody has measured the speed of a whole engine with it.
 
 Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core Ultra 7 155H, one 32 GB RAM stick.
 
@@ -13,7 +13,7 @@ Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core 
 - **Nothing changes with DFlux, our new best helper by the counts.** The same patch works with it (read in the source code, not run).
 - **The texts used for fitting matter most.** Without real final states, as in the paper of 2017, 19 times as many tokens were lost. With more kinds of text, only half as many.
 - **Effort:** the patch is written, about 380 new lines. It needs its own build of `llama.dll`, but no new GPU programs, and about 1.2 GB more RAM. The model file stays unchanged.
-- **Next step:** run E046, 15-18 minutes on the free laptop. Build only if it passes and we decide to build.
+- **Next step:** run E046 with [one command](#how-to-run-it) in a break between benchmarks, about 12 minutes (calculated). Build only if it passes and we decide to build.
 
 **Words used here**
 
@@ -131,7 +131,7 @@ A whole pass with one token took 162 ms. Single values vary by 2-4 ms, so only t
 
 ## The new test (E046)
 
-**Form, texts, limits and predictions were fixed in `experiments\LEDGER.md` before any of the texts was read.** Nothing has run yet, not even the self-test of the script.
+**Form, texts, limits and predictions were fixed in `experiments\LEDGER.md` before any of the texts was read.** The test itself has not run yet.
 
 **Texts,** none of them used for fitting or in E033:
 
@@ -160,18 +160,56 @@ The held-out prompts are never read. German texts (`translation`) are left out, 
 - At most 2,000 positions were in danger, because only so many are checked one by one.
 - Other programs use less than 5% of the processor while it is timed.
 
-**How to run it,** with the lid open and nothing else running. `DIR` is any folder for about 1.5 GB of temporary files, the same for all steps:
+### How to run it
 
-| Step | Command | Needs |
+One command does the whole test. It asks nothing, so it fits into a break between benchmark runs:
+
+```
+python -I -B research\word_table_test2.py break --work DIR
+python -I -B research\word_table_test2.py stop
+```
+
+| | |
+|---|---|
+| **`DIR`** | Any folder for about 1.5 GB of temporary files |
+| **It needs** | An open lid, the charger, 12,000 MiB of free RAM, and nothing else running |
+| **It takes** | About 12 minutes, calculated from the times of E033. It ends by itself after 25 minutes at the latest, or after N with `--minutes N` |
+| **Engine lock** | Held from the first step to the last |
+| **Early end** | Within seconds after `stop`, Ctrl+C, closing the lid or unplugging the charger. Finished steps are kept: the same command with the same `DIR` goes on after them |
+
+| Step | What it does | Time, calculated |
 |---|---|---|
-| 1. Self-test | `python -I -B research\word_table_test2.py check --work DIR` | Under a minute, no engine |
-| 2. Fit, and write the side file | `... fit --work DIR` | Processor, about 2 minutes. Can be done beforehand |
-| 3. Read and answer the texts, and time the passes | `... engine --work DIR` | **Engine, under 5 minutes.** 12,000 MiB of free RAM at the start. It takes the engine lock and releases it |
-| 4. Count, time the processor and decide | `... count --work DIR` | Processor, under 10 minutes, less than 8 GB of RAM |
+| `fit` | Makes the small copy and the side file. Processor only, so it can also run before the break: `... word_table_test2.py fit --work DIR` | 1-2 minutes |
+| `engine` | Times the passes, then reads and answers the texts with the official engine | 5 minutes |
+| `count` | Counts the lost tokens. Processor only | 3-4 minutes |
+| `judge` | Times the processor's steps, compares everything with the limits and writes the result | Under a minute |
 
 - **Result:** `results\word-table\e046.json`. It holds no text of any prompt or answer.
+- **The first valid result stands.** After it, the command refuses to start. If a condition for a valid result is not met, the same command repeats only the last step.
 - **If the test passes, keep the side file:** move `word-table.gguf` from `DIR` to `models\gguf\` and list it in `models\MANIFEST.md` before `DIR` is deleted. The patched engine needs exactly this file, and `e046.json` holds its SHA-256.
 - **If it fails,** I suggest stopping: no third form on the same texts.
+
+### Dry run of the script
+
+On 24 December, 15:30 to 16:00, without the engine and with small made-up data for which the right answer is known: `python -I -B research\word_table_test2_check.py --work DIR`, 40 seconds, about 320 MiB of RAM.
+
+| Part | Compared with |
+|---|---|
+| Choosing 8,192, then 512, then 16 candidates | Sorting all tokens, also with the best token in exactly the last place that counts and one place behind it |
+| Reading and answering the real texts | A pretend engine. Every noted position has to be the right one, exactly once |
+| All steps and files, from the model to the verdict | A made-up model with 6,016 tokens. Of ten planted tokens, six have to get lost, three of them as hard misses. All other positions are compared with a plain calculation |
+| Limits, conditions, balance of the times | Values on both sides of each limit |
+| Lock, free RAM, lid, charger, stop, time limit, failing steps | Made-up steps and a lock file of its own |
+
+**Three faults found and corrected.** None of them touches the form, the texts or the limits:
+
+- **The timing of the processor's steps would have crashed** after about 85 of 165 positions. The library function that the script used takes new memory for every call, until none is left. The script now uses the same function as the patch, which uses its memory again.
+- **The old self-test could have replaced the states read by the engine,** because it wrote into the same folder.
+- **An early end at the wrong moment** could have left a half-written file that blocks every later start.
+
+**Mistakes put in on purpose:** 51, one at a time, such as a limit ten times too high or a forgotten column. The self-test first missed two of them. It was extended, and now it notices all 51.
+
+**What the dry run cannot show:** whether the calls of the real engine with 40 chats at once work, and the real times.
 
 ## The patch (written for b13683, never compiled)
 
@@ -326,7 +364,7 @@ If it passes, a patched engine must still show it on at least 30,000 tokens, by 
 ## Not verified
 
 - **No patched engine exists.** All gains are put together from parts.
-- **The script for E046 and the patch have only been read through.** Neither has run or been compiled.
+- **The patch has only been read through,** never compiled. The script for E046 has passed a dry run, but its calls of the real engine with many chats at once have never run.
 - The changed form on new texts. It was put together after the result of E033 was known.
 - How often names, numbers, other languages and long texts miss. E033 holds English and code only, short texts, thinking off. Many of its positions come from different answers to the same 15 prompts, so they are not independent. E046 adds thinking and new prompts, but no other language.
 - On the processor: the rotation for the further columns (0.3 ms, calculated), waking the threads (0.7 ms, assumed) and handing over the final states (0.3 ms, assumed). E046 measures the first two.

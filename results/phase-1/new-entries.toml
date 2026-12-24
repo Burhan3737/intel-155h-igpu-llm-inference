@@ -1,0 +1,28 @@
+# Entries that the plan of Phase 1 needs and bench\config.toml does not have yet. To add them: copy everything below [runs] into its table
+# [runs], above the line "smoke tests". They change no existing entry. config.toml is not part of the harness hash, so the passed tests
+# stay valid. test_session.py checks that the harness accepts them.
+
+[runs]
+# Row 27: passes of 1 to 33 tokens in the OpenVINO build, to be compared with passes-official. Without a jump at 9 tokens, longer drafts
+# need no patch there.
+passes-openvino-gpu = { row = 27, base = "bench-openvino-gpu", n_prompt = [1, 8, 9, 12, 16, 24, 32, 33], n_gen = [], repetitions = 8 }
+
+# Row 17: a chat that already holds 28,672 tokens, near the largest one for which a gain was predicted. The 8-bit chat memory switches
+# flash attention on by itself, if it was left to the engine.
+bench-28k     = { row = 17, base = "bench-default", n_prompt = [512], n_depth = [28672] }
+bench-28k-kv8 = { row = 17, base = "bench-28k", add = ["-ctk", "q8_0", "-ctv", "q8_0"] }
+
+# Row 16 together with drafting: are the answers the same with caching on and off? (open llama.cpp bug, PR #32771)
+chat-cache-off-dflash = { row = 16, base = "chat-cache-off", draft_model = "main-dflash", add = ["-dev", "Vulkan0", "-ngl", "all", "-ngld", "all", "--spec-type", "draft-dflash", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0"] }
+chat-cache-on-dflash  = { row = 16, base = "chat-cache-off-dflash", caching = true }
+
+# Row 20: a fourth guess for MTP. With the short word table it costs only about 18 ms, so it may pay off on code and reasoning.
+server-igpu-mtp45k-n4 = { row = 20, base = "server-igpu-mtp45k-n3", add = ["--spec-draft-n-max", "4"] }
+
+# Row 4, by hand (see plan.md): the same settings under another power mode. The name only says what somebody has set. Every record shows
+# the power mode that Windows reported.
+bench-default-performance = { row = 4, base = "bench-default" }
+bench-cpu-performance     = { row = 4, base = "bench-cpu" }
+bench-default-efficiency  = { row = 4, base = "bench-default" }
+bench-cpu-efficiency      = { row = 4, base = "bench-cpu" }
+server-default-extreme    = { row = 4, base = "server-default" }

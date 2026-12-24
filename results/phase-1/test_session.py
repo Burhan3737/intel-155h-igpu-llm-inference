@@ -1,0 +1,498 @@
+r"""Tests of session.py, report.py and the lists beside them, with the stand-in engine of the harness. They start no real engine and write only
+to a temporary folder of the harness.
+
+    python -B results\phase-1\test_session.py [name of a class or test]
+
+Lists and Small take a second, Work about 5 minutes. Rehearsal goes through every real block and the commands of plan.md with the stand-in
+engine, about 20 minutes. Never beside a timed run.
+The variable PHASE1_HARNESS names another folder than bench, for example bench-next.
+"""
+import contextlib
+import datetime as dt
+import io
+import json
+import re
+import sys
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import session  # noqa: E402, puts the harness on the path
+import report  # noqa: E402
+import bench  # noqa: E402
+import clock_probe  # noqa: E402
+import compare  # noqa: E402
+import test_bench  # noqa: E402, for its laboratory
+import winsys  # noqa: E402
+
+HERE, ROOT = session.HERE, session.ROOT
+BLOCKS = session.load_blocks()
+PLAN = (HERE / "plan.md").read_text(encoding="utf-8")
+LEDGER = (ROOT / "experiments/LEDGER.md").read_text(encoding="utf-8")
+ROWS = {*range(1, 10), 13, 16, 17, *range(19, 30)}  # Phase 1
+
+
+def full_config(folder):
+    """The configuration with the new entries, as if somebody had copied them in. Read by the harness itself."""
+    text = (bench.BENCH / "config.toml").read_text(encoding="utf-8")
+    new = (HERE / "new-entries.toml").read_text(encoding="utf-8").split("[runs]\n", 1)[1]
+    wanted = re.findall(r"^([\w-]+)\s*= \{", new, re.M)
+    if not any(re.search(rf"^{name}\s*=", text, re.M) for name in wanted):
+        before, mark, after = text.partition("# ---------------------------------------------------------------- smoke tests\n")
+        assert mark
+        text = f"{before}{new}\n{mark}{after}"
+    path = folder / "config.toml"
+    path.write_text(text, encoding="utf-8")
+    return bench.load_config(path), wanted
+
+
+def bench_tests(run):
+    """The tests of a llama-bench run: (kind, tokens, tokens already in the chat)."""
+    return {(key, n, depth) for key in ("n_prompt", "n_gen") for n in run.get(key) or [] for depth in run.get("n_depth") or [0]}
+
+
+class Lists(test_bench.Folder):
+    """blocks.toml, new-entries.toml, plan.md and the ledger belong together."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg, self.new = full_config(self.dir)
+
+    def test_every_block_can_run(self):
+        self.assertEqual(session.problems(self.cfg, BLOCKS), [])
+        self.assertEqual(len({b["id"] for b in BLOCKS}), len(BLOCKS))
+        for b in BLOCKS:
+            todo = session.steps(b)
+            self.assertLessEqual(session.minutes(b), 120, b["id"])
+            self.assertEqual(todo[0]["run"], todo[session.timed(b) - b.get("baselines", 1)]["run"], "the baseline comes again")
+            self.assertGreater(session.timed(b), 2)
+            for s in todo[:session.timed(b)]:
+                run = session.prepared(self.cfg, b, s)
+                answers = bench.repetitions(self.cfg, run) * (len(self.cfg["prompt_sets"][run["prompt_set"]]) if run["engine"] != "llama-bench" else 1)
+                self.assertGreaterEqual(answers, bench.MIN_ANSWERS, s["run"])
+
+    def test_every_comparison_is_possible(self):
+        """Both sides measure the same thing with the same prompts, and the harness finds a test in common."""
+        for b in BLOCKS:
+            names = [r["run"] for r in b["runs"]]
+            self.assertEqual(len(set(names)), len(names), b["id"])
+            compared = {n for pair in report.pairs(b) for n in pair}
+            for name, other in report.pairs(b):
+                self.assertIn(other, names)
+                x, y = (session.prepared(self.cfg, b, next(s for s in session.steps(b) if s["run"] == n)) for n in (name, other))
+                for key in ("engine", "mode", "prompt_set") if x["engine"] != "llama-bench" else ("engine",):
+                    self.assertEqual(x[key], y[key], (b["id"], name, other))
+                self.assertTrue(x["engine"] != "llama-bench" or bench_tests(x) & bench_tests(y), (b["id"], name, other))
+            self.assertEqual(set(names[b.get("baselines", 1):]) - compared, set(), "a run without any comparison")
+
+    def test_the_new_entries_are_all_used(self):
+        self.assertGreater(len(self.new), 5)
+        used, by_hand = {r["run"] for b in BLOCKS for r in b["runs"]}, PLAN.split("## Row 4", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual([n for n in self.new if n not in used and not re.search(rf" {n} ", by_hand)], [])
+
+    def test_the_plan_shows_this_list(self):
+        self.assertTrue(session.overview(BLOCKS) in PLAN, "the table in plan.md is not the current one")
+
+    def test_the_first_contact_with_a_real_engine(self):
+        """The command in the plan covers every flag that is marked as untried, except those that need a real helper."""
+        names = re.search(r"bench\.py run ([^\n]+) --smoke", PLAN)[1].split()
+        used = {s["run"] for b in BLOCKS for s in session.steps(b)}
+        self.assertEqual(set(names) - used, set())
+
+        def flags(name):
+            return {x.split()[0] for x in bench.untried(self.cfg, bench.find_run(self.cfg, name))}
+        for name in names:
+            bench.smoke_version(self.cfg, bench.find_run(self.cfg, name))
+        later = {x for name in used for x in flags(name)} - {x for name in names for x in flags(name)}
+        self.assertEqual({x for x in later if f"`{x}`" not in PLAN.split("## Start", 1)[0]}, set())
+
+    def test_nothing_is_left_out_silently(self):
+        """Every entry of Phase 1 is in a block or named in the plan's list of what is left out."""
+        left_out = PLAN.split("## Left out", 1)[1].split("\n## ", 1)[0]
+        named = {name for cell in re.findall(r"^\| ([^|]+) \|", left_out, re.M) for name in re.findall(r"`([\w-]+)`", cell)}
+        used = {s["run"] for b in BLOCKS for s in session.steps(b)}
+        entries = {name for name, run in self.cfg["runs"].items() if run.get("row") in ROWS - {4}}  # row 4 is done by hand
+        self.assertEqual(entries - used - named, set())
+        self.assertEqual(named & used, set(), "both left out and in a block")
+        self.assertEqual(named - entries, set(), "unknown names")
+        self.assertEqual({row for row in ROWS if not re.search(rf"^\| {row}(, K\d)? \|", PLAN, re.M)}, set(), "rows that the plan does not mention")
+
+    def test_every_block_has_its_predictions(self):
+        rows = {m[1]: m[0] for m in re.finditer(r"^\| (E\d{3}) \|.*$", LEDGER, re.M)}
+        for b in BLOCKS:
+            for row in b["ledger"]:
+                self.assertTrue(row in rows, f"{row} is missing")
+                self.assertTrue("results\\phase-1" in rows[row], f"{row} does not point here")
+                self.assertTrue(re.search(rf"[Bb]locks? [^|]*\b{re.escape(b['id'])}\b", rows[row]), f"{row} does not name block {b['id']}")
+
+
+SMALL = """
+[[block]]
+id = "a"
+title = "First"
+ledger = ["E900"]
+set = "short"
+runs = [
+    { run = "server-default", min = 1 },
+    { run = "server-fa-off", min = 1 },
+    { run = "server-ctx32k", min = 1 },
+]
+quality = [
+    { run = "server-cpu", min = 1, reference = true },
+    { run = "server-fa-off", min = 1 },
+]
+
+[[block]]
+id = "b"
+title = "Second"
+ledger = ["E901"]
+rounds = 3
+change = { n_prompt = [512] }
+runs = [
+    { run = "bench-default", min = 1 },
+    { run = "bench-ub128", min = 1 },
+]
+"""
+
+
+class Calls(test_bench.Lab):
+    """Whole calls of session.py."""
+    blocks = SMALL
+
+    def setUp(self):
+        folder = test_bench.Folder()
+        folder.setUp()  # only for the moment, to read the configuration with the new entries
+        try:
+            cfg, _ = full_config(folder.dir)
+        finally:
+            folder.doCleanups()
+        with mock.patch.object(test_bench, "CONFIG", cfg):
+            super().setUp()
+        self.here = self.dir / "phase-1"
+        self.here.mkdir()
+        (self.here / "blocks.toml").write_text(self.blocks, encoding="utf-8")
+        (self.here / "plan.md").write_text("The plan\n", encoding="utf-8")
+        self.probes, self.clock = 0, 0
+
+        def probe():
+            self.probes += 1
+            return self.clock
+        for p in (mock.patch.object(session, "HERE", self.here), mock.patch.object(session, "NO_COOLING_S", 0),
+                  mock.patch.object(clock_probe, "probe", probe), mock.patch.object(session.ctypes, "windll", mock.MagicMock())):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def go(self, *args):
+        self.out = io.StringIO()
+        self.out.reconfigure = lambda **_: None
+        with contextlib.redirect_stdout(self.out):
+            code = session.main(list(args))
+        self.assertFalse((self.dir / bench.LOCK).exists(), "the lock is still there")
+        self.assertEqual([p for p in (self.dir / "work").iterdir()], [], "temporary files left behind")
+        return code
+
+    def state(self, block):
+        return json.loads((self.here / "state.json").read_text(encoding="utf-8"))["blocks"].get(block)
+
+    def ran(self, block):
+        return [(r["step"], r["name"], r["status"]) for r in self.state(block)["runs"]]
+
+    def records(self):
+        return sorted((self.dir / "results" / "raw").glob("*Z_*.json"))
+
+    def during(self, name, what, times=1, before=False):
+        """Calls what() right after the engine of this run has started, or right before, for the first few times."""
+        left, launch = [times], test_bench.Standin.launch
+
+        def hook(engine, cmd):
+            now = engine.run["name"] == name and left[0]
+            left[0] -= bool(now)
+            if now and before:
+                what(engine)
+            launch(engine, cmd)
+            if now and not before:
+                what(engine)
+        p = mock.patch.object(test_bench.Standin, "launch", hook)
+        p.start()
+        self.addCleanup(p.stop)
+
+
+class Work(Calls):
+    def test_works_through_the_list_and_remembers_it(self):
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+        self.assertEqual(self.ran("a"), [(0, "server-default", "ok"), (1, "server-fa-off", "ok"), (2, "server-ctx32k", "ok"), (3, "server-default", "ok"),
+                                         (4, "server-cpu", "ok"), (5, "server-fa-off", "ok")])
+        self.assertEqual([n for _, n, _ in self.ran("b")], ["bench-default", "bench-ub128"] * 3 + ["bench-default"])
+        self.assertEqual(self.probes, 2, "one check of the clock per block")
+        records = [json.loads(p.read_text(encoding="utf-8")) for p in self.records() if "quality-reference" not in p.name]
+        sessions = {r["config"]["name"]: r["session"] for r in records if r["kind"] != "quality"}
+        self.assertEqual(sessions["server-fa-off"], sessions["server-default"])
+        self.assertNotEqual(sessions["server-default"], sessions["bench-default"], "a session per block")
+        self.assertTrue(all(r["session"].endswith("-quality") == (r["kind"] == "quality") for r in records))
+        self.assertEqual({tuple(r["config"]["n_prompt"]) for r in records if r["config"]["engine"] == "llama-bench"}, {(512,)}, "change reaches both sides")
+        self.assertEqual({r["config"]["prompt_set"] for r in records if r["config"]["name"] == "server-ctx32k"}, {"short"})
+        text = (self.here / "results.md").read_text(encoding="utf-8")
+        for expected in ("## Block a: First", "| `server-fa-off` | `server-default` | writing, tok/s |", "factual ", "| passed |", "## Block b: Second",
+                         "| `bench-ub128` | `bench-default` |", "pp512 ", "one round, indicative only", "Session `"):
+            self.assertIn(expected, text)
+        self.assertNotIn("failed", text)
+        self.assertEqual({p.name.split("_phase-1-")[1] for p in (self.dir / "results/raw/plans").glob("*_phase-1-*")}, set(session.PLAN))
+        before = self.records()
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(self.records(), before, "nothing is measured twice")
+        self.assertEqual(self.go("--list"), 0)
+        self.assertEqual(self.out.getvalue().count("| yes, 20"), 2, self.out.getvalue())
+        self.assertEqual(self.go("--again", "b"), 0)
+        self.assertIsNone(self.state("b"))
+        self.assertIsNotNone(self.state("a"))
+        self.assertEqual(self.go("--again"), 3, "never everything at once")
+
+    def test_stops_after_the_current_run_and_goes_on_later(self):
+        self.during("server-fa-off", lambda _: (self.here / "STOP").touch())
+        self.assertEqual(self.go("a"), 1)
+        self.assertIn("STOPPED: a file named STOP asks for it", self.out.getvalue())
+        self.assertEqual([x[1:] for x in self.ran("a")], [("server-default", "ok"), ("server-fa-off", "ok")])
+        self.assertIn("not finished", (self.here / "results.md").read_text(encoding="utf-8"))
+        first = self.state("a")["session"]
+        self.assertEqual(self.go("a"), 1, "as long as the file is there")
+        (self.here / "STOP").unlink()
+        self.assertEqual(self.go("a"), 0, self.out.getvalue())
+        self.assertEqual(self.state("a")["session"], first)
+        self.assertEqual([x[:2] for x in self.ran("a")][2:5], [(-1, "server-default"), (2, "server-ctx32k"), (3, "server-default")])
+        self.assertEqual(compare.compare(bench.raw_folder(False), "server-default", "server-fa-off", first)["metrics"]["gen_tps"]["a_scores"].__len__(), 3)
+
+    def test_stops_at_once(self):
+        self.cfg["runs"]["server-fa-off"]["env"]["LLAMA_FAKE_TPS"] = "30"  # more than a second per answer
+        self.during("server-fa-off", lambda _: threading.Timer(2, lambda: (self.here / "STOP").write_text("Now, please", encoding="utf-16")).start())
+        self.assertEqual(self.go("a"), 1)
+        self.assertEqual(self.ran("a")[-1], (1, "server-fa-off", "repeat"))
+        self.assertIn("ending the engine, because the file STOP says now", self.out.getvalue())
+        (self.here / "STOP").unlink()
+        self.assertEqual(self.go("a"), 0, self.out.getvalue())
+        self.assertEqual([x for x in self.ran("a") if x[0] < 2], [(0, "server-default", "ok"), (1, "server-fa-off", "repeat"), (-1, "server-default", "ok"),
+                                                                  (1, "server-fa-off", "ok")])
+
+    def test_a_failure_is_a_result(self):
+        for name in ("server-fa-off", "server-ctx32k"):
+            self.cfg["runs"][name]["env"]["LLAMA_FAKE"] = "die"
+        self.assertEqual(self.go("a"), 0, self.out.getvalue())
+        self.assertEqual(self.ran("a"), [(0, "server-default", "ok"), (1, "server-fa-off", "failed"), (2, "server-ctx32k", "failed"), (3, "server-default", "ok"),
+                                         (4, "server-cpu", "ok"), (5, "server-fa-off", "skipped")])
+        self.assertIn("server-fa-off failed: engine exited with code 3", (self.here / "results.md").read_text(encoding="utf-8"))
+
+    def test_the_baseline_may_fail_once(self):
+        def dies(engine):  # the record keeps the settings of the entry
+            engine.run = {**engine.run, "env": {**engine.run["env"], "LLAMA_FAKE": "die"}}
+        self.during("server-default", dies, times=3, before=True)
+        self.assertEqual(self.go(), 1)
+        self.assertEqual(self.ran("a"), [(0, "server-default", "repeat")] * 2)
+        self.assertIn("server-default did not work twice", self.out.getvalue())
+        self.assertIsNone(self.state("b"), "nothing else is started")
+        self.assertEqual(self.go("a"), 0, self.out.getvalue())
+        self.assertEqual(self.ran("a")[2:5], [(0, "server-default", "repeat"), (0, "server-default", "ok"), (1, "server-fa-off", "ok")],
+                         "no extra baseline before the first one")
+
+    def test_an_engine_that_somebody_ended_gets_a_second_try(self):
+        for name, times, code, last in (("server-fa-off", 1, 0, "ok"), ("server-fa-off", 2, 0, "failed"), ("server-default", 2, 1, "repeat")):
+            with self.subTest(name=name, times=times):
+                (self.here / "state.json").unlink(missing_ok=True)
+                self.during(name, lambda e: threading.Timer(1.5, e.proc.kill).start(), times)
+                self.cfg["runs"][name]["env"]["LLAMA_FAKE_TPS"] = "30"
+                self.assertEqual(self.go("a"), code, self.out.getvalue())
+                self.assertEqual([s for _, n, s in self.ran("a") if n == name][:2], ["repeat", last])
+                self.cfg["runs"][name]["env"].pop("LLAMA_FAKE_TPS")
+
+    def test_too_little_ram_or_far_too_long(self):
+        real, low = winsys.memory, []
+        self.cfg["runs"]["server-fa-off"]["env"]["LLAMA_FAKE_TPS"] = "5"
+        self.cfg["runs"]["server-ctx32k"]["env"]["LLAMA_FAKE_TPS"] = "5"
+        self.during("server-fa-off", lambda _: low.append(1))
+        self.during("server-ctx32k", lambda _: low.clear())
+        (self.here / "blocks.toml").write_text(SMALL.replace('"server-ctx32k", min = 1', '"server-ctx32k", min = -9.97'), encoding="utf-8")
+        with mock.patch.object(winsys, "memory", lambda: {**real(), **({"available_mib": 1500.0} if low else {"available_mib": 9000.0})}):
+            self.assertEqual(self.go("a"), 0, self.out.getvalue())
+        why = {r["name"]: r["why"] for r in self.state("a")["runs"] if r["status"] == "failed"}
+        self.assertIn("only 1500 MiB of RAM were free", why["server-fa-off"])
+        self.assertIn("far more than expected", why["server-ctx32k"])
+
+    def test_the_laptop_has_to_be_ready(self):
+        for spoil, reason in ((lambda: self.laptop.update(lid="closed"), "the lid is closed"), (lambda: setattr(self, "clock", 1), "very low clock"),
+                              (lambda: setattr(self, "clock", 2), "gave no reading")):
+            spoil()
+            self.assertEqual(self.go(), 1)
+            self.assertIn(reason, self.out.getvalue())
+            self.assertEqual(self.records(), [])
+            self.laptop["lid"], self.clock = "open", 0
+        with mock.patch.object(winsys, "on_ac", return_value=False):
+            self.assertEqual(self.go(), 1)
+        self.assertIn("the charger is not connected", self.out.getvalue())
+
+    def test_a_lid_closed_during_a_run(self):
+        self.cfg["runs"]["server-fa-off"]["env"]["LLAMA_FAKE_TPS"] = "30"
+        self.during("server-fa-off", lambda _: self.laptop.update(lid="closed"))
+        self.assertEqual(self.go("a"), 1)
+        self.assertEqual(self.ran("a")[-1], (1, "server-fa-off", "repeat"))
+        self.assertIn("STOPPED: the lid is closed", self.out.getvalue())
+        self.laptop["lid"] = "open"
+        self.assertEqual(self.go("a"), 0, self.out.getvalue())
+
+    def test_a_changed_harness_starts_the_block_afresh(self):
+        self.during("server-fa-off", lambda _: (self.here / "STOP").touch())
+        self.go("a")
+        (self.here / "STOP").unlink()
+        first = self.state("a")["session"]
+        with mock.patch.object(bench, "harness", lambda: {"bench.py": "another version"}):
+            self.assertEqual(self.go("a"), 0, self.out.getvalue())
+        self.assertNotEqual(self.state("a")["session"], first)
+        self.assertEqual([x[0] for x in self.ran("a")], [0, 1, 2, 3, 4, 5])
+        kept = json.loads((self.here / "state.json").read_text(encoding="utf-8"))["earlier"]
+        self.assertEqual([(k["id"], k["session"], len(k["runs"])) for k in kept], [("a", first, 2)])
+
+    def test_refusals(self):
+        self.assertEqual(self.go("nonsense"), 3)
+        soon = (dt.datetime.now() + dt.timedelta(minutes=3)).strftime("%H:%M")
+        self.assertEqual(self.go("--until", soon), 1)
+        self.assertIn("would end at about", self.out.getvalue())
+        (self.here / "blocks.toml").write_text(SMALL.replace("bench-ub128", "bench-ub64"), encoding="utf-8")
+        self.assertEqual(self.go(), 3)
+        self.assertIn("block b: not in config.toml: bench-ub64. See results\\phase-1\\new-entries.toml", self.out.getvalue())
+        self.assertEqual(self.records(), [])
+        with mock.patch.object(bench, "engine_lock", side_effect=bench.RunError("refused: an engine is in use: somebody")):
+            self.assertEqual(self.go("a"), 1)
+            self.assertEqual(self.go("--again", "a"), 3)
+        self.assertIn("nothing changed: refused", self.out.getvalue())
+
+    def test_a_broken_report_does_not_stop_the_work(self):
+        with mock.patch.object(report, "tables", side_effect=ValueError("broken")):
+            self.assertEqual(self.go("b"), 0, self.out.getvalue())
+        self.assertIn("The report failed: ValueError('broken')", (self.here / "results.md").read_text(encoding="utf-8"))
+
+
+class Rehearsal(Calls):
+    """Every real block, from its first run to its tables. Only the engine and the model files are not the real ones."""
+    blocks = (HERE / "blocks.toml").read_text(encoding="utf-8")
+
+    def setUp(self):
+        super().setUp()
+        for run in self.cfg["runs"].values():
+            run.update(headline_warmup_minutes=0.02, headline_minutes=0.1)
+
+    def rehearse(self, block):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(bench.record_reference(self.cfg, bench.find_run(self.cfg, "server-cpu"), "earlier"))
+        self.assertEqual(self.go(block["id"]), 0, self.out.getvalue())
+        self.assertEqual([x[2] for x in self.ran(block["id"])], ["ok"] * len(session.steps(block)), self.out.getvalue())
+        text = (self.here / "results.md").read_text(encoding="utf-8")
+        for name, other in report.pairs(block):
+            row = next((line for line in text.splitlines() if line.startswith(f"| `{name}` | `{other}` |")), "")
+            self.assertRegex(row, r" \d+\.\d\dx \|", f"{name} against {other}: no comparison")
+            asked = name in [q["run"] for q in block.get("quality", []) if "reference" not in q]
+            self.assertEqual("| passed |" in row, asked, row)
+        self.assertNotIn("The report failed", text)
+        self.assertEqual("| diagnosis |" in text, block["id"] in ("T2-gpu", "T2-cpu"))
+        self.assertEqual("| another model file |" in text, block["id"] in ("13a", "13b", "25"))
+        self.assertEqual("by tokens already in the chat" in text, block["id"] in ("3", "24"))
+        self.assertEqual("time for a pass, by its tokens" in text, block["id"] == "27b")
+        self.assertEqual("a round costs" in text, block["id"] in ("T2-gpu", "T2-cpu", "7", "20", "20-cpu", "27a"))
+
+    def commands(self, section):
+        """The harness commands of one section of the plan, each as a list of arguments."""
+        part = PLAN.split(f"\n## {section}", 1)[1].split("\n## ", 1)[0]
+        return [re.split(r"\s+#", x)[0].split() for x in re.findall(r"^\s*python -B bench\\bench\.py (.+)$", part, re.M)]
+
+    def test_the_first_contact_as_written_in_the_plan(self):
+        command = self.commands("Before the first block")[0]
+        self.assertIn("--smoke", command)
+        self.assertEqual(self.main(*command), 0, self.out.getvalue())
+        self.assertEqual(self.records(), [], "nothing in the real results")
+
+    def test_row_4_as_written_in_the_plan(self):
+        sessions = []
+        for command in self.commands("Row 4 by hand"):
+            if "--session" not in command:
+                known = {json.loads(p.read_text(encoding="utf-8"))["session"] for p in self.records()}
+            else:
+                command = [sessions[-1] if x == "ID" else x for x in command]
+            self.assertEqual(self.main(*command), 0, self.out.getvalue())
+            if "--session" not in command:
+                sessions += {json.loads(p.read_text(encoding="utf-8"))["session"] for p in self.records()} - known
+        self.assertEqual(len(sessions), 2)
+        names = [json.loads(p.read_text(encoding="utf-8"))["config"]["name"] for p in self.records()]
+        self.assertEqual(len(names), 11)
+        for a, b in (("bench-cpu", "bench-cpu-performance"), ("bench-default", "bench-default-efficiency"), ("bench-cpu", "bench-cpu-efficiency")):
+            self.assertEqual(self.main("compare", a, b, "--session", sessions[0]), 0, self.out.getvalue())
+        self.assertEqual(self.main("compare", "server-default", "server-default-extreme", "--headline", "--session", sessions[1]), 0, self.out.getvalue())
+
+
+for each in BLOCKS:
+    setattr(Rehearsal, f"test_{each['id'].replace('-', '_')}", lambda self, block=each: self.rehearse(block))
+
+
+class Small(unittest.TestCase):
+    def test_end_time(self):
+        now = dt.datetime(2026, 12, 25, 23, 30)
+        self.assertEqual(session.end_time("23:45", now), dt.datetime(2026, 12, 25, 23, 45))
+        self.assertEqual(session.end_time("07:30", now), dt.datetime(2026, 12, 26, 7, 30))
+
+    def test_who_goes_on(self):
+        def c(kind="standard", passed=True, **ratios):
+            return {"kind": kind, "quality": {"passed": passed}, "metrics": {m: {"ratio": r, "noise": 0.01} for m, r in ratios.items()}}
+        for result, expected in (
+                (c(gen_tps=1.03, prompt_tps=0.98), "**yes: writing**"), (c(gen_tps=1.02, prompt_tps=1.0), "no"),
+                (c(gen_tps=1.2, prompt_tps=0.9), "**yes: writing**"), (c(gen_tps=1.2, prompt_tps=1.2), "**yes: writing and reading**"),
+                (c(gen_tps=0.8, prompt_tps=1.2), "no, only reading is better"),
+                (c(gen_tps=1.2, passed=False), "**no: wrong answers**"), (c(gen_tps=1.2, passed=None), "**yes: writing**"),
+                (c("parallel", total_tps=1.8, gen_tps=0.8), "**yes: all chats together**"), (c("answer", answer_s=0.5), "no")):
+            self.assertEqual(report.goes_on(result), expected)
+        noisy = {"kind": "standard", "quality": {"passed": True}, "metrics": {"gen_tps": {"ratio": 1.05, "noise": 0.08}}}
+        self.assertEqual(report.goes_on(noisy), "no", "less than the spread of the baseline")
+        self.assertEqual(report.goes_on(c(gen_tps=9), "diagnosis"), "diagnosis")
+
+    def test_pairs(self):
+        block = {"baselines": 2, "runs": [{"run": "a"}, {"run": "b"}, {"run": "c"}, {"run": "d", "vs": "b"}, {"run": "e", "vs": ""}]}
+        self.assertEqual(report.pairs(block), [("c", "a"), ("d", "b")])
+
+    def test_disturbed_answers(self):
+        start = dt.datetime(2026, 12, 25, 8, tzinfo=dt.timezone.utc)
+        answers = [{"phase": "measured", "started_utc": (start + dt.timedelta(seconds=60 * i)).isoformat(), "t_start_s": 0, "t_end_s": 30} for i in range(3)]
+        log = [(start + dt.timedelta(seconds=s), 20.0 if 60 <= s < 95 else 1.0) for s in range(0, 170, 5)]
+        self.assertEqual(report.disturbed({"repetitions": answers}, log), "**1 of 3**")
+        self.assertEqual(report.disturbed({"repetitions": answers[1:2] + answers[2:] * 4}, log), "1 of 5")
+        self.assertEqual(report.disturbed({"repetitions": answers}, []), "?")
+
+    def test_same_text(self):
+        def rec(*texts):
+            return {"repetitions": [{"phase": "measured", "prompt": f"p{i}", "number": 1, "output_sha256": t} for i, t in enumerate(texts)]}
+        self.assertEqual(report.same_text(rec("x", "y", "z"), rec("x", "Y", "z")), "2 of 3")
+        self.assertEqual(report.same_text(rec(None), rec(None)), "")
+
+    def test_usable_tokens(self):
+        def c(**tokens):
+            return {"tokens_per_round": tokens, "metrics": {"gen_tps": {"rows": [{"test": "x", "ratio": 2.0}, {"test": "y", "ratio": 1.0}]}}}
+        self.assertEqual(report.per_round(c()), "")
+        self.assertEqual(report.per_round(c(x=[None, 3.0], y=[None, 2.0])), "2.50, a round costs 1.75 normal tokens")
+        self.assertEqual(report.per_round(c(x=[3.0, 4.0], y=[2.0, 3.0])), "2.50 → 3.50")
+        self.assertEqual(report.per_round(c(x=[3.0, None])), "3.00 → no drafting")
+
+    def test_by_length(self):
+        def rec(depths=None, **speeds):
+            return {"status": "ok", "config": {"name": "x", "engine": "llama-bench", "n_depth": depths},
+                    "results": {t.replace("_", "@"): {"samples_tps": [v]} for t, v in speeds.items()}}
+        self.assertEqual(report.by_length([rec(pp512=130.0, pp2048=125.0, tg128=6.0)]), [], "only two lengths")
+        self.assertEqual(report.by_length([rec(pp1=5.0, pp8=40.0, pp9=15.0)])[-1],
+                         "| `x` | time for a pass, by its tokens | 1: 200 ms (1.00x), 8: 200 ms (1.00x), 9: 600 ms (3.00x) |")
+        self.assertEqual(report.by_length([rec([0, 2048, 4096], tg128=6.0, tg128_d2048=5.4, tg128_d4096=3.0)])[-1],
+                         "| `x` | writing, by tokens already in the chat | 0: 6.00 (1.00x), 2,048: 5.40 (0.90x), 4,096: 3.00 (0.50x) |")
+
+    def test_verdict(self):
+        self.assertEqual(report.verdict({"verdict": "indicative", "why": "one round"}), "one round")
+        self.assertEqual(report.verdict({"verdict": "faster", "why": "ranges apart"}), "faster, ranges apart")
+        self.assertEqual(report.verdict({"verdict": "no effect", "why": "within the noise", "smallest": 1.02}),
+                         "no effect, within the noise; smallest gain it could show 2.0%")
+
+
+if __name__ == "__main__":
+    unittest.main()

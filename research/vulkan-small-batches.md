@@ -1,20 +1,20 @@
 # Why passes of 9 to 32 tokens are slow on the GPU, and how to fix it
 
-**Final version, 24 December 2026.** Research only: nothing was run, built, installed or changed. The pass times are our own measurements (E020: Qwen3.5-9B Q4_K_M, build b13683, cool laptop, one RAM stick). **Everything about the fix is calculated, not measured.**
+**Final version, 24 December 2026.** Research only: nothing was run for this page. The pass times are our own measurements (E020: Qwen3.5-9B Q4_K_M, build b13683, cool laptop, one RAM stick). **Everything about the fix is calculated, not measured.**
 
-**Corrected the same day:** a second count from the same log gives fewer usable tokens with 11 guesses (6.7 and 7.7 instead of 7.0 and 8.0), so the gain is now a range. A count with the real engine is planned and will replace both.
+**Updated the same day:** the usable tokens with 11 guesses are now counted with the real engine (E032) and replace the earlier estimates. The fix is built as well (patch 0001, `engines\VERSIONS.md`), but not tested.
 
 ## Answer first
 
 - **Cause:** from 9 tokens on, llama.cpp switches to a different GPU program, made for long prompts. It always computes 32 tokens, even if only 9 are needed, and it keeps only part of this GPU busy. The switch itself is certain. Why the second program is so slow is about 80% sure.
 - **Best fix:** raise the limit for this switch from 8 to 16 tokens. That is a small change in the C++ code, and the GPU programs stay as they are. No flag, environment variable or newer official build does it.
 - **Expected cost after the fix:** 12 tokens take about 1.3 times as long as one token (now about 3.5), and 16 tokens about 1.5 times.
-- **Expected gain, with 11 guesses instead of 7:** +8 to +13% on our own code prompt and +10 to +14% on our own reasoning prompt. On the drawn code and reasoning prompts probably only +1 to +5%. **Nothing on factual, summary and creative prompts, and so nothing on the median of the 20 prompts.**
-- **How likely:** about 70% that longer drafts pay off at all on our own code and reasoning prompts, about 40% that they bring 10% or more there.
+- **Expected gain, with 11 guesses instead of 7:** about +14% on our own code and reasoning prompts, but only about +4% at the median of all 8 code and reasoning prompts (tokens counted, speeds calculated). **Nothing on factual, summary and creative prompts, and so nothing on the median of the 20 prompts.**
+- **The limit for going on was missed:** 1.24 times the usable tokens were needed on 4 of the 8 prompts, and only 2 reach it.
 - **Branching drafts do not need this fix.** Counted from our logged rounds, a tree of 7 guesses beats every larger tree, even with the fix.
 - **The Vulkan SDK is not needed.** A build needs about 54 MB of source code in the project folder and changes nothing on the system.
 
-**Recommendation:** low priority for the 3x target. First count whether 11 guesses get enough tokens accepted (section 6, step 0; about 10 minutes, no build, no timing). Build only if that count passes, or if row 9 (several chats at once) matters enough: there the fix could raise the best total from about 41 to about 65 tok/s (both calculated).
+**Recommendation:** do not use it for drafting. It stays open for several chats at once (row 9): there, the fix could raise the best total from about 41 to about 65 tok/s (both calculated). As the patch is built already, testing it takes only about 6 minutes (E039).
 
 **Words used here**
 
@@ -108,16 +108,16 @@ Speed compared with writing without drafting, on the cool laptop. **All values a
 
 | Our own prompts | Today, 7 guesses | 11 guesses with the fix | 15 guesses with the fix |
 |---|---|---|---|
-| Code | 3.7x | **4.0-4.2x (+8 to +13%)** | 3.9x (+4%) |
-| Reasoning | 4.2x | **4.6-4.75x (+10 to +14%)** | 4.7x (+12%) |
+| Code | 3.7x | **4.2x (+14%)** | 3.9x (+4%) |
+| Reasoning | 4.2x | **4.7x (+14%)** | 4.7x (+12%) |
 | Factual | 1.9x | 1.8x (-8%) | 1.5x (-20%) |
 | Summary | 1.8x | 1.7x (-8%) | 1.5x (-20%) |
 | Creative | 1.4x | 1.2x (-12%) | 1.05x (-23%) |
 
-- **Two counts:** the lower figure uses the other count of usable tokens (E032 in the ledger, "a second estimate"), the higher one mine. The other calculation gives +10% and +12% for its count, because it leaves out that 11 guesses also cost the helper about 4 ms more than 7 (my assumption).
-- **Range for code and reasoning with 11 guesses:** +18-19% if everything goes well. If 12 tokens cost more than 1.45, we stay at 7 guesses and gain nothing.
+- **What is counted:** the usable tokens for code and reasoning with 11 guesses (E032). The speeds assume that 12 tokens cost 1.3 times as much as one, and that 11 guesses cost the helper 4 ms more than 7.
+- **If 12 tokens cost more than about 1.5,** nothing is left of the gain, even on our own code prompt.
 - **On the hot laptop:** about 2 percentage points more with 11 guesses.
-- **Drawn prompts:** the project expects 4.5 usable tokens for code and 5.0 for reasoning there (E025). At those values, 11 guesses bring only about +1% and +5%.
+- **Drawn prompts, counted (E032):** 1.23, 1.16 and 1.17 times the usable tokens on code, 0.95, 1.17 and 0.98 times on reasoning. The two values below 1 compare different texts, because these answers changed after 18 and 50 tokens. The median of all 8 is 1.17 times, about +4% speed (calculated).
 - **One setting applies to all prompts.** This build ignores changes to the number of guesses per request. With 11 guesses for everything, the median would fall by about 8%. A confidence limit (`--spec-draft-p-min`) could cut that loss to about 2% at best; this is untested.
 
 **Usable tokens per round behind this table**
@@ -125,11 +125,11 @@ Speed compared with writing without drafting, on the cool laptop. **All values a
 | Guesses | Code | Reasoning | Factual | Summary | Creative | Source |
 |---|---|---|---|---|---|---|
 | 7 | 5.52 | 6.20 | 2.85 | 2.73 | 2.04 | Counted |
-| 11 | 7.0 (6.7-7.2) | 8.0 (7.6-8.2) | 2.96 | 2.84 | 2.04 | Calculated from the log |
-| 11, the other count | 6.7 | 7.7 | | | | Calculated from the same log |
+| **11** | **7.08** | **7.97** | | | | **Counted with the real engine (E032)** |
+| 11, estimate before E032 | 7.0 (6.7-7.2) | 8.0 (7.6-8.2) | 2.96 | 2.84 | 2.04 | Calculated from the log |
 | 15 | 7.5 (7.1-7.7) | 9.1 (8.4-9.4) | 2.97 | 2.84 | 2.04 | Calculated from the log |
 
-- **Method:** if all 7 guesses of a logged round were right, I joined it with the next round, as if one longer draft had covered both. The middle value assumes that the 8th guess is right in 90% of cases, the range 70-100%. It is probably slightly too high, because the next round's guesses were made with fresher information.
+- **Method:** if all 7 guesses of a logged round were right, I joined it with the next round, as if one longer draft had covered both. The middle value assumes that the 8th guess is right in 90% of cases, the range 70-100%. E032 confirmed the middle values within about 1%, so those for 15 guesses are probably close as well. A second estimate from the same log had been lower (6.7 and 7.7).
 - **`results\feasibility.md` is too optimistic for code:** it guesses 8.51 usable tokens with 15 guesses. The log supports at most 7.7.
 
 ## 4. Branching drafts for ordinary text
@@ -165,7 +165,7 @@ A branching draft also checks second choices, for example two candidates for the
 
 - **Folder:** `engines\src\` and a new engine folder, both inside the project.
 - **Changes on the system:** none. No installation, no administrator rights, no registry, no PATH.
-- **Decision:** as I read the project rules, this is not a system-wide install. Whether we build is decided separately.
+- **Decision:** as I read the project rules, this is not a system-wide install. The build was approved on 24 December for patches 0001-0003 and finished at 14:34, but nothing has been measured with it yet.
 
 **Steps, in a shell opened with `vcvars64.bat`:**
 
@@ -198,10 +198,11 @@ Exactly this would have to be decided:
 - **Run:** the official build with the settings of `server-igpu-dflash`, on the 8 code and reasoning prompts of the tuning set, once with 7 and once with 11 guesses (`--spec-draft-n-max`). If time allows, also with 15.
 - **Prediction:** 1.28 times the usable tokens on our own code prompt and 1.29 times on our own reasoning prompt; by the other count 1.21 and 1.24 times. On the drawn prompts 1.15-1.2 times.
 - **Limit for going on:** at least 1.24 times on at least 4 of the 8 prompts. That equals 10% more speed if 12 tokens cost 1.3. **I expect this to be missed** (about 30% chance of passing). Row 9 would then be the only reason to build.
+- **Result (E032, 24 December, 11:51-11:56): missed.** Reached on 2 of 8 prompts: our own code (1.28 times) and our own reasoning (1.29). The median is 1.17 times.
 
 **Steps 1-3: the fix itself, about 12 minutes without cooling breaks.** The usual start conditions apply: lid open, on AC power, both temperatures reached, `engines\IN-USE.txt` held. Copy the predictions into the ledger first.
 
-1. **Check the explanation (2 minutes, official DLL).** Set `GGML_VK_PERF_LOGGER=1` and run `llama-bench -p 8,9,33 -n 0 -r 3`. Expected: nearly all of the extra 380 ms at 9 tokens is in the `MUL_MAT` lines. If not, my explanation is wrong: stop.
+1. **Check the explanation (2 minutes, official DLL).** Set `GGML_VK_PERF_LOGGER=1` and run `llama-bench -p 8,9,33 -n 0 -r 3`. Expected: nearly all of the extra 380 ms at 9 tokens is in the `MUL_MAT` lines. If not, my explanation is wrong: stop. **Done at 09:13 (E031): confirmed,** 399 of 402 ms.
 2. **Measure (6 minutes).** Patched DLL with `GGML_VK_MMV_MAX_COLS` at 8, 16, 32, 32, 16 and 8, in this order, so that warming up affects all three alike:
    `llama-bench -m models\gguf\Qwen3.5-9B-Q4_K_M.gguf -dev Vulkan0 -ngl 99 -p 1,8,9,12,16,24,32,33 -n 0 -r 8`
    Then run the official DLL once with the same command.
@@ -223,7 +224,7 @@ Exactly this would have to be decided:
 | 1.45 to 2.2 | No use for drafting. Look at 16 tokens for row 9 |
 | Above 2.2 | **Failed,** probably because of the registers. Fallback: chunks of 8 |
 
-**Before any published number:** also run llama.cpp's own test program, `test-backend-ops`. The official package does not include it, so it needs a second, larger build.
+**Before any published number:** also run llama.cpp's own test program, `test-backend-ops`. The official package does not include it, but it was built together with our DLL: `python -B engines\patches\passes.py check` (E038).
 
 ## 7. Other benefits
 
@@ -249,11 +250,9 @@ Exactly this would have to be decided:
 
 ## 10. Not verified
 
-- Nothing was built or run, so no cost with the fix has been measured on this chip.
-- That a DLL built here works with the official files. Reading the source and the list of functions it uses suggests so.
+- The fix is built, but not tested. So no cost with it has been measured on this chip.
+- That our DLL gives the same results as the official one and is as fast without its switches. So far, only this is known: it loads and finds the graphics chip.
 - That the Windows driver runs this program with 8 values per worker, as I assumed.
-- How long the build takes and how much disk space it needs.
-- The drawn prompts: their usable tokens are the project's predictions, not counts.
 - `-ub 8` together with DFlash, and how well a confidence limit works.
 
 ## Sources

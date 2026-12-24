@@ -21,8 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FOLDERS = ("bench", "bench-next", "bench-old", "experiments", "research", "results")
-SOURCES = ("raw/*.json", "summary-*.csv", "first-session/*_log.csv", "first-session/*_session.json", "drafting-ideas/e015.json",
-           "feasibility/dflux-7-tuning.json")
+SOURCES = ("raw/*.json", "summary-*.csv", "first-session/*_log.csv", "first-session/*_session.json", "patches/*/conditions.csv",
+           "drafting-ideas/e015.json", "feasibility/dflux-7-tuning.json")
 ARTICLE = re.compile(r"summary-[2-9]")  # the prompts with a news article; plain "summary" is our own text
 TEMPORARY = re.compile(r"(^|/)(__pycache__|\.work)/|(^|/)(STOP|IN-USE\.txt)$|\.(running|done|tmp|pyc)$")
 LEFT_OUT = "whether somebody was at the laptop and when the lid moved; texts and token numbers of the answers about news articles"

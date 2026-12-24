@@ -52,6 +52,10 @@ LOCK_MAX_S = 2400
 MIN_ANSWERS = 5  # measured answers, or llama-bench repetitions, that a run needs
 MIN_ROUNDS = 4  # drafting rounds that a speed within an answer must cover, so that no single round decides it
 SAME_ROUND_S = 0.005  # the pieces of one drafting round come about a millisecond apart
+ENDING_S = 10  # so long an engine may need to end after its connection was lost, because it first has to free its memory
+# Exit codes of a program that somebody ended: asked to quit, taskkill or the Task Manager, Python, Ctrl+C, and PowerShell's Stop-Process.
+# A crash has others, such as 3 or 0xC0000005.
+ENDED_BY_HAND = {0, 1, 15, 0xC000013A, 0xFFFFFFFF}
 STEADY_S = 10  # the start temperature has to hold this long, because the chip cools faster than the laptop around it
 HELD_OUT = "held-out"
 WARMUP_TEXT = "Write the numbers from 1 to 40, separated by commas."
@@ -89,6 +93,7 @@ OPTIONAL = {"n_prompt", "n_gen", "n_depth", "bench_timeout_s"}
 
 class RunError(Exception):
     """A run that must be recorded as failed."""
+    stopped = False  # did somebody or something outside this program end the engine?
 
 
 class AnswerTimeout(RunError):
@@ -622,7 +627,7 @@ class Engine:
         self.command = [str(c) for c in cmd]
         self.log = open(self.log_path, "ab")  # append: a run may start the server several times
         self.out = open(self.out_path, "wb") if self.run["engine"] == "llama-bench" else self.log
-        self.started = time.perf_counter()
+        self.started, self.ready_s = time.perf_counter(), None
         self.proc = winsys.Proc(self.command, self.out, self.log, self.env(), str(ROOT))
 
     def log_text(self, offset=0):
@@ -633,9 +638,24 @@ class Engine:
             return f.read().decode("utf-8", "replace")
 
     def alive(self):
-        if self.proc.popen.poll() is not None:
-            tail = " | ".join(self.log_text().strip().splitlines()[-5:])
-            raise RunError(f"engine exited with code {self.proc.popen.returncode}: {tail}")
+        """Raises an error if the engine has ended. A server that is ready never ends by itself, so its exit code tells a crash from
+        somebody who ended it. That matters in the final confirmation: there, a run that was stopped by hand blocks the comparison."""
+        code = self.proc.popen.poll()
+        if code is None:
+            return
+        if self.ready_s is not None and code in ENDED_BY_HAND:
+            e = RunError(f"the engine was ended from outside (exit code {code})")
+            e.stopped = True
+            raise e
+        tail = " | ".join(self.log_text().strip().splitlines()[-5:])
+        raise RunError(f"engine exited with code {code}: {tail}")
+
+    def lost(self, e):
+        """The error after a lost connection: what became of the engine, or this one if it still runs."""
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            self.proc.popen.wait(ENDING_S)
+        self.alive()
+        return RunError(f"request failed: {e!r}")
 
     # -- HTTP, for the two servers
 
@@ -646,6 +666,10 @@ class Engine:
             c.request(method, path, data, {"Content-Type": "application/json"})
             r = c.getresponse()
             return r.status, r.read()
+        except OSError as e:
+            if self.ready_s is None:  # it is still loading, and wait_ready() tries again
+                raise
+            raise self.lost(e) from e
         finally:
             c.close()
 
@@ -726,8 +750,7 @@ class Engine:
         except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:
             silent = watch is not None and isinstance(e, TimeoutError)
             if not silent and not over.is_set():
-                self.alive()
-                raise RunError(f"request failed: {e!r}") from e
+                raise self.lost(e) from e
             wall = time.perf_counter() - t0
         finally:
             if watch:
@@ -1884,7 +1907,7 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
             rec["warnings"].append(f"no speed for the start and end of {notes.count(why)} answers: {why}")
         rec["status"] = "ok"
     except RunError as e:
-        rec["error"] = str(e)
+        rec["error"], rec["stopped"] = str(e), e.stopped
     except KeyboardInterrupt as e:
         rec["error"], rec["stopped"], interrupted = "interrupted by the user", True, e
     except Exception as e:  # unexpected: still a recorded failure

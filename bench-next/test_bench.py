@@ -1907,7 +1907,7 @@ class RunStandard(Lab):
         self.assertEqual({r["gen_tokens"] for r in reps[20:]}, {40})
 
     def test_faults_are_caught(self):
-        for fault, reason in (("cache", "prompt cache was used: 5"), ("speed", "does not match the printed"), ("die", "request failed|exited with code 3"),
+        for fault, reason in (("cache", "prompt cache was used: 5"), ("speed", "does not match the printed"), ("die", "^engine exited with code 3: "),
                               ("template", "differ from the model's template")):
             rec = self.fails("server-cpu", reason, fault=fault)
             self.assertEqual(self.summary("standard")[-1]["gen_tps_median"], "", "a failed run has no speeds")
@@ -2697,6 +2697,23 @@ class RunCommands(Lab):
         saved = json.loads(next((self.dir / "results" / "raw").glob("*.json")).read_text(encoding="utf-8"))
         self.assertEqual((saved["status"], saved["error"], saved["stopped"]), ("failed", "interrupted by the user", True))
         self.assertEqual((list((self.dir / "results" / "raw").glob("*.running")), list((self.dir / "work").iterdir())), ([], []))
+
+    def test_a_run_whose_engine_somebody_ended_counts_as_stopped(self):
+        """With PowerShell's Stop-Process during an answer, or with taskkill between two. A crash looks the same at first: the connection is lost."""
+        ask = bench.Recorder.ask
+        for code, delay, stopped, reason in ((0xFFFFFFFF, 0.2, True, r"^the engine was ended from outside \(exit code 4294967295\)$"),
+                                             (1, 0, True, r"^the engine was ended from outside \(exit code 1\)$"),
+                                             (0xC0000005, 0.2, False, "^engine exited with code 3221225477: ")):
+            def ended(k, prompt_id, num, *more, **options):
+                if num == 2001:  # the second measured answer
+                    end = threading.Timer(delay, subprocess._winapi.TerminateProcess, (int(k.engine.proc.popen._handle), code))
+                    end.start()
+                    if not delay:
+                        end.join()
+                return ask(k, prompt_id, num, *more, **options)
+            self.cfg["runs"]["server-default"]["thinking"] = not delay  # then the next call is the one for the chat template
+            with self.subTest(code=code), mock.patch.object(bench.Recorder, "ask", ended):
+                self.assertEqual(self.fails("server-default", reason, tps=100)["stopped"], stopped)
 
     def test_missing_model_is_a_recorded_failure(self):
         (self.dir / "main-q6.gguf").unlink()

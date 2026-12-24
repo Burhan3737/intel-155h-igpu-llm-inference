@@ -8,6 +8,8 @@ import json
 import math
 import os
 import re
+import socket
+import struct
 import sys
 import threading
 import time
@@ -151,7 +153,10 @@ class Handler(BaseHTTPRequestHandler):
         if stuck and FAULT == "loop":
             written = itertools.chain(written, itertools.repeat((" again", False)))
         for i, (t, thought) in enumerate(written):
-            if FAULT == "die" and i == 3:
+            if FAULT == "die" and i == 3:  # the connection is lost first. The real engine needs a moment to end, because it frees its memory
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+                socket.close(self.connection.detach())
+                time.sleep(0.5)
                 os._exit(3)
             if stuck and FAULT == "silent" and i == 3:
                 time.sleep(600)

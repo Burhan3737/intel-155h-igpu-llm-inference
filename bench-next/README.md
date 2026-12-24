@@ -115,7 +115,7 @@ At rest the clocks look normal even then, and a cool start does not help. So run
 - a prompt token came from a cache, except in the caching test
 - the engine's speed differs from the one it printed in its log by over 1%, or `llama-bench` samples do not match their average
 - the port is taken, or answered by a process the harness did not start
-- the engine stops, reports an error or loses the GPU
+- the engine stops, reports an error or loses the GPU. If somebody ended it, for example with `Stop-Process`, its exit code shows that: the record then says "ended from outside" and `"stopped": true`, and a crash does not
 - **one answer takes longer than `request_limit_s`:** 1 hour, 10 minutes for n-gram drafting (row 7), or what the run sets in `config.toml`. The unfinished answer is kept with its text, token count and `stop_reason: timeout`. The engine is stopped, and the session goes on with the next run
 
 Other warnings: free RAM below model size + 1 GiB, battery saver, short answers, client-side speed over 5% off, drafting requested but not used, and **a silence within a measured answer** of over 1 second and five times the usual one. Then something other than writing took place, such as compiling GPU code.

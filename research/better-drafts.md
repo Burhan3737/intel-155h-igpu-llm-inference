@@ -55,7 +55,7 @@ Counted on 24 December 2026 in the break after round 1 of the official session (
 
 ## Do the planned engine changes work with DFlux?
 
-**Yes, all three.** For this section, I read the source code of b13683 and calculated with logs that we already had. **Nothing was built or run,** because whether we make our own build is not decided yet.
+**Yes, all three.** For this section, I read the source code of b13683 and calculated with logs that we already had. **Nothing was built or run for it.** Our own build was approved later for patches 0001-0003 and finished at 14:34 the same day, but nothing has been measured with it yet.
 
 | Change | With DFlux? | Saves per round (calculated) | Why |
 |---|---|---|---|

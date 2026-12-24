@@ -60,7 +60,7 @@ The exact definitions, thresholds and counts are our own choices. **The measurin
 
 Plan, predictions and commands: `results\official-session.md`.
 
-- Rounds 2 and 3 follow round 1 after a break of about 40 minutes for short tests, unless the laptop is needed for something else. (The break was added at 09:24, during the quality check. The first plan had none. A build was planned for it, too, but it has not been made.)
+- Rounds 2 and 3 follow round 1 after a break of about 40 minutes for short tests, unless the laptop is needed for something else. (The break was added at 09:24, during the quality check. The first plan had none. A build was planned for it, too, but was only made later, while round 3 was paused.)
 - **Which setups continue after round 1:** a drafting setup, if its median speedup is within 15% of the best one, or if it is the fastest for at least one prompt type. `server-cpu`, if it is at most 15% slower than `server-default`. All others are reported as "one round, provisional".
 - `bench\` stays unchanged until the session is over, so the second merge waits.
 
@@ -81,16 +81,16 @@ The first of the two quality checks, for the headline runs with thinking on and 
 - **How:** the plain 9B reads every answer back, thinking included, and each token is compared with its own first choice at that place. At temperature 0, a helper may change how fast the tokens come, but not which ones.
 - **A token is clearly wrong** if another one scores more than 0.32 higher. That is about as much as the 9B's own 4-bit compression shifts such a gap (E010).
 - **Passed:** per 10,000 tokens, at most 1.5 times as many clearly wrong ones as in the default's own texts, plus 1. The default's texts are the measure, because reading in large portions rounds differently from writing. They are counted first, and that number is saved before any text written with a helper is read.
-- **Above this limit, with thinking off:** the helper has failed only if one without any fault would get such a result in less than 5% of cases. Otherwise the check stays **open,** and the [exam](#quality-exam) decides. The script prints this chance beside its verdict; this rule decides, whatever the verdict says. **Added on 24 December, before any count.** Reason: with thinking off, the default writes only about 8,000 tokens per round, so a helper without any fault would miss the fixed limit in 15-25% of cases (calculated). Example, also calculated: if the default has no clearly wrong token, a helper with 18,000 tokens passes with 0 or 1, stays open with 2 to 8, and fails from 9 on.
+- **Above this limit, with thinking off:** the helper has failed only if one without any fault would get such a result in less than 5% of cases. Otherwise the check stays **open,** and the [exam](#quality-exam) decides. The script follows this rule: it then says OPEN, and prints the chance beside every verdict. **Added on 24 December, before any count.** Reason: with thinking off, the default writes only about 8,000 tokens per round, so a helper without any fault would miss the fixed limit in 15-25% of cases (calculated). Example, also calculated: if the default has no clearly wrong token, a helper with 18,000 tokens passes with 0 or 1, stays open with 2 to 8, and fails from 9 on.
 - **Above this limit, with thinking on:** failed. The fixed limit stays, because the default writes far more there, about 40,000 tokens (predicted), and a helper without any fault would miss it in only 1-5% of cases (calculated).
-- **The script is `research\read_back.py`. It is written, but has never run.** First come its self-test (`check`) and a trial with 20 wrong tokens put into three answers, all of which it has to find (`trial`).
+- **The script is `research\read_back.py`.** Its self-test (`check`) passed on 24 December and is repeated after the second merge. Before the first count comes a trial with the real engine (`trial`): 20 wrong tokens are put into three answers, and it has to find all of them. The trial and the count have not run yet.
 - **It does not replace the [quality exam](#quality-exam).** A setup with thinking on takes the exam with thinking off, because the exam refuses `+thinking`.
 
 ## Quality exam
 
 The second quality check, part of the final confirmation. Its rules were fixed on 24 December, before any drafting setup had taken it. (They changed once, also before that: at first, 3 extra mistakes led to a second exam, too. The reason is in the `README.md` of `bench-next\`.) The ten questions in `research\models.md` stay as a quick first check: they catch broken answers, but only six of them counted on 24 December, and six questions miss a setup that spoils one answer in ten in 53% of cases (calculated).
 
-- **48 questions of our own,** written in `bench-next\`. The exam passes its tests with the stand-in engine (all 200 tests of that folder, 11:59 on 24 December), but it has not run with a real model yet.
+- **48 questions of our own,** written in `bench-next\`. The exam passes its tests with the stand-in engine (all 213 tests of that folder, 14:45 on 24 December), but it has not run with a real model yet.
 - **Only the questions that `server-default` gets right are counted,** and at least 20 are needed. With fewer, there is no verdict.
 - **`server-cpu` takes the exam too.** It shows how many answers change only because another chip rounds differently, so its mistakes are the measure:
 
@@ -109,9 +109,9 @@ The second quality check, part of the final confirmation. Its rules were fixed o
 - **Order:** after a run, first `python -I tools\public_copy.py`. It writes the public copies of the run records and tables to `results\public\`, and the hashes of everything withheld to `results\withheld-sha256.txt`. Then stage files by name, run `python -I tools\check_public.py`, read the list of staged files, commit. With a single finding, there is no commit. `--accept` is only for harmless lines and needs a reason.
 - **Message:** what changed and why. No amending, rebasing or forcing, because the order is the evidence.
 
-## When stuck
+## New ideas
 
-After **three tests in a row without a confirmed gain**, look for new angles from scratch. Tests predicted to change nothing do not count towards the three.
+**Rounds of new ideas run beside the measurements,** and not only when we are stuck (changed on 24 December). After **three tests in a row without a confirmed gain**, a new round starts in any case. Tests predicted to change nothing do not count towards the three. During timed runs, a round only reads and searches the web: counting in existing logs takes a local program, so it waits (see [Noise](#noise)).
 
 - Whoever looks gets facts: hardware, calculated limits, measured results, and the ledger **without its "Likely reason" column**.
 - They do not get our theories or favourites.

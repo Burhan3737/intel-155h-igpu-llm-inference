@@ -1,12 +1,13 @@
 # Engine versions
 
-Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), plus one other engine, OpenVINO Model Server.
+Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), one with our own Vulkan DLL, and one other engine, OpenVINO Model Server.
 
 | Build | Directory | Used for | Run on this laptop? |
 |---|---|---|---|
 | Vulkan | `llama.cpp-b13683-vulkan/` | Reference for every test | Yes |
 | SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | **Unfinished:** still warming up after 7 minutes on the clamped CPU (`results\feasibility.md`) |
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
+| Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | **Not tested yet.** The DLL loads and finds the graphics chip |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
 **Vulkan**
@@ -52,9 +53,30 @@ Compared file by file on 2026-12-24, without running anything. The SYCL and Open
 - **CPU:** loads `ggml-cpu-alderlake.dll` (AVX2, AVX-VNNI) out of the 14 CPU variants in the zip
 - **Without any device flag this build uses the integrated GPU.** CPU-only runs need `-dev none`.
 
+## Our own Vulkan DLL
+
+Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\patches\build.cmd`, at the first try. **Not tested yet:** its speed and its results are unknown.
+
+| File in `engines\` | Bytes | SHA-256 |
+|---|---|---|
+| `llama.cpp-b13683-own\ggml-vulkan.dll` | 8,550,912 | `2a2cecdb70ed8b992653f3b5242d8954c96df50c8dbf14b69dc9630c84bd0110` |
+| `build\b13683\t\test-backend-ops.exe`, llama.cpp's own check of single GPU steps | 2,033,664 | `b6dba53f8e88df1058a009620952bf4d81d764921b14797aa881e6829bb335ce` |
+| `src\ram-read\ram-read.exe`, our RAM test | 253,952 | `f0eb0e9e0ec4748df58713fb72a997669b55a35d40e24548db8441d6186d3f18` |
+| `patches\0001-vulkan-mmv-max-cols.patch` | 4,170 | `2e5d7d0796ebf059d8eef2afaa9b0e880f24db40714cc056e4817279d434bdfb` |
+| `patches\0002-vulkan-few-token-shape.patch` | 7,362 | `9acd53cad2f6f073be1cd0d20fcf35f534b8dae76855f5f923c5235a73410955` |
+| `patches\0003-vulkan-gdn-direct-state.patch` | 21,428 | `507d5bf5b80d249d29447e2aa977f1208006720b3c0338ead82e20d1812bba4d` |
+
+- **What is ours:** `llama.cpp-b13683-own\` is a copy of the official Vulkan folder. Compared file by file, only `ggml-vulkan.dll` differs.
+- **Compiler:** Microsoft C++ 19.44.35227 (Visual Studio 2022 Build Tools). The official build used Clang 22.1.8. **So compare a patched run with this same DLL without its switches, never with the official one.**
+- **Built on the 8 efficiency cores** (mask 0x3FC) at low priority, with `CMAKE_BUILD_PARALLEL_LEVEL=8`.
+- **Compiler warnings:** five, all in lines of llama.cpp that our patches do not touch.
+- **Patch 0003:** after the build, one outdated remark was removed from its header. The code in it is unchanged.
+- **Disk space:** `engines\build\` takes 945 MB. Keep it until E038 is done, because the test program lies there.
+- **Checked so far:** the DLL loads, finds the graphics chip and contains all three switches. Every function that the DLL and the test program need from `ggml.dll` and `ggml-base.dll` exists in the official files.
+
 ## Source code for our own builds
 
-**Nothing is built yet.** This is the source for a changed `ggml-vulkan.dll`, downloaded on 24 December 2026 at 09:07 into `engines\src\`. Each archive lies in its own folder. Nothing was installed. In total 54.2 MB of downloads and 393 MB on disk.
+This is the source of our own `ggml-vulkan.dll`, downloaded on 24 December 2026 at 09:07 into `engines\src\`. Each archive lies in its own folder. Nothing was installed. In total 54.2 MB of downloads and 393 MB on disk.
 
 | Package | Archive in `engines\src\` | Commit | Bytes | SHA-256 |
 |---|---|---|---|---|
@@ -71,4 +93,4 @@ Compared file by file on 2026-12-24, without running anything. The SYCL and Open
 - **Unpacked, ready for a build without internet:** `llama.cpp-b13683\src\`, `vulkan-headers-1.4.357\src\` and `shaderc-2026.4\src\`. The last three packages are unpacked in its `third_party\` folder, where `-DGGML_VULKAN_SHADERC_SOURCE_DIR=<path>\shaderc-2026.4\src` expects them.
 - **Keep these folders unchanged.** Apply patches from `engines\patches\` to a copy.
 - **Our own files:** `engines\patches\` holds three patches, the build script `build.cmd`, the test runner `passes.py` and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. A fourth patch, `engines\patches\llama\0004-llama-word-table.patch`, changes `llama.dll` instead (idea N10). `build.cmd` neither applies nor builds it.
-- **Result of a build:** `build.cmd` puts it into `engines\llama.cpp-b13683-own\`, a copy of the official Vulkan folder in which only `ggml-vulkan.dll` is ours, compiled with MSVC instead of Clang. Add its SHA-256 here after the build; the script prints it.
+- **After another build,** replace the hash of the DLL above. `build.cmd` prints the new one.

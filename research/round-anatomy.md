@@ -1,6 +1,6 @@
 # Where the time of a drafting round goes, and how much shorter it can get
 
-**Final version, 24 December 2026, with the RAM test of 11:36 (E034, provisional).** Setup: Qwen3.5-9B Q4_K_M with the DFlash helper (7 guesses), llama.cpp b13683 on the integrated GPU, one 32 GB RAM stick. **Apart from that test, nothing was built or run for this page.** The other measurements come from this morning's session, and everything else is marked as calculated or estimated.
+**Final version, 24 December 2026, with the RAM test of 11:36 (E034, provisional).** Setup: Qwen3.5-9B Q4_K_M with the DFlash helper (7 guesses), llama.cpp b13683 on the integrated GPU, one 32 GB RAM stick. **Apart from that test, nothing was measured for this page.** The other measurements come from this morning's session, and everything else is marked as calculated or estimated. **The patches were built at 14:34 the same day, but not tested yet.**
 
 ## Answer first
 
@@ -11,7 +11,7 @@
 - **The best this laptop could do is about 194 ms, or 2.4x.** If the smaller word table (idea N10) works as well, about 174 ms, or 2.7x. **So cheaper passes alone do not reach 3x at the median with today's helper.** That would take 155 ms.
 - **Letting both chips work on the same matrix (idea H5) is not worth pursuing.** When both read at the same time, the RAM delivers 15% less in total, not more.
 
-**Recommendation:** if we decide to build, try the two finished patches, because they cost only the build and about 10 minutes of tests. Put larger effort into the word table and into better guesses, not into more GPU code: the RAM leaves too little room for that.
+**Recommendation:** test the two finished patches. They are built, and one command tests them in about 8 minutes (section 6). Put larger effort into the word table and into better guesses, not into more GPU code: the RAM leaves too little room for that.
 
 **Words used here**
 
@@ -101,8 +101,8 @@ All savings are calculated, per round of 244 ms. The "before" stays the official
 
 | | Change | Saves | Effort | Main risk | Whose work |
 |---|---|---|---|---|---|
-| 1 | **Patch 2: other group shapes** for passes of 1-8 tokens (this is P7, extended) | **4 ms** (0-9) | Written, needs the build | The default may already be the best | Based on yoga-ai patch 0001 by francescobianco |
-| 2 | **Patch 3: write the state once.** Each delta-net layer writes its new state (2.1 MB) into its own result, and then a second step copies it into the cache. With the patch, it goes straight into the cache | **2.4 ms** (1.6-3.2) | Written, needs the build | New code. A mistake would change the answers | [PR #27973][pr-27973] by PrajwalMukatti, improved by [ravel7524][ravel] |
+| 1 | **Patch 2: other group shapes** for passes of 1-8 tokens (this is P7, extended) | **4 ms** (0-9) | Built, not tested yet | The default may already be the best | Based on yoga-ai patch 0001 by francescobianco |
+| 2 | **Patch 3: write the state once.** Each delta-net layer writes its new state (2.1 MB) into its own result, and then a second step copies it into the cache. With the patch, it goes straight into the cache | **2.4 ms** (1.6-3.2) | Built, not tested yet | New code. A mistake would change the answers | [PR #27973][pr-27973] by PrajwalMukatti, improved by [ravel7524][ravel] |
 | 3 | `--backend-sampling`: the GPU picks the tokens (row 8) | 0-2 ms | One flag | Not tried with drafting | llama.cpp |
 | 4 | DFlash file as Q4_K instead of Q4_0, at the same size | 0 ms (4 faster to 3 slower) | No build | See below | Tried by francescobianco with another model |
 | 5 | Larger groups for one-token passes (a switch in patch 2) | Nothing per round; about 4 ms per token of plain writing | In patch 2 | | New |
@@ -155,9 +155,11 @@ Calculated, cool laptop, compared with the official engine without drafting (163
 
 ## 6. The tests
 
-**Changed at 10:24, before any test:** the build is not decided yet, so test 1 now has a version that needs none. All predictions and limits are the old ones. **Test 1 ran at 11:36,** and its result is below. The others are still open.
+**Changed at 10:24, before any test:** test 1 got a version that needs no build. All predictions and limits are the old ones. **Done so far:** test 1 at 11:36 (result below) and the build at 14:34. The others are still open.
 
-**Before the start:** `engines\IN-USE.txt` is gone, the lid is open, the charger is connected, and nothing else runs. All commands start in the project folder. `passes.py` holds the engine lock and saves everything in `results\patches\`.
+**Before the start:** `engines\IN-USE.txt` is gone, the lid is open, the charger is connected, and nothing else runs. All commands start in the project folder. `passes.py` asks nothing, holds the engine lock and saves everything in `results\patches\`.
+
+**To end a running test within seconds:** `python -B engines\patches\passes.py stop`. Its finished parts are kept.
 
 **Ready without a build**
 
@@ -170,18 +172,26 @@ Calculated, cool laptop, compared with the official engine without drafting (163
 
 Test 10 needs more than 10 quiet minutes, so it comes after the official session, together with a repeat of test 1.
 
-**Only if we decide to build**
+**With our own build**
 
 | Test | Command | Minutes | Prediction | Passed if |
 |---|---|---|---|---|
-| **2. Build** | `cmd /c engines\patches\build.cmd` | Unknown, uses all cores | Works at the first try: 50% | The last line starts with `Ready` |
-| **3. Shapes** (E036) | `python -B engines\patches\passes.py shapes` | 4 | The best shape is 2-4% faster than the control with 8 tokens | At least 2% faster: go on to test 4. The control must stay within 3% of the official DLL |
-| **4. Best shape again** (E036) | `python -B engines\patches\passes.py confirm NAME=VALUE ...` | 3 | 40% that it passes | With 8 tokens, at least 3% (6 ms) faster on average, and faster in all four pairs |
-| **5. State** (E037) | `python -B engines\patches\passes.py state` | 3 | 1.6-3.2 ms less with 8 tokens. 55% that it passes | At least 2 ms less on average, and faster in all four pairs |
-| **6. Are the results still right?** (E038) | `python -B engines\patches\passes.py check GGML_VK_GDN_DIRECT_STATE=1 GGML_VK_RM_KQ_INT=2 GGML_VK_MMV_MAX_COLS=32` | Unknown. Each of its four parts stops after 15 at the latest | All steps pass | Exactly as many steps pass with the variables as without. **Needed before any run in the harness** |
-| 9. Patch 1 (E039) | `python -B engines\patches\passes.py limit` | 6 | `research\vulkan-small-batches.md`, section 6 | Only if E032 passes |
+| **2. Build,** done at 14:34 | `cmd /c engines\patches\build.cmd` | 6.6, on the 8 slower cores | Works at the first try: 50%. **It did** | The last line starts with `Ready` |
+| **3. Shapes** (E036) | `python -B engines\patches\passes.py shapes` | 3 | The best shape is 2-4% faster than the control with 8 tokens | At least 2% faster: go on to test 4. The control must stay within 3% of the official DLL |
+| **4. Best shape again** (E036) | `python -B engines\patches\passes.py confirm NAME=VALUE ...` | 2 | 40% that it passes | With 8 tokens, at least 3% (6 ms) faster on average, and faster in all four pairs |
+| **5. State** (E037) | `python -B engines\patches\passes.py state` | 2 | 1.6-3.2 ms less with 8 tokens. 55% that it passes | At least 2 ms less on average, and faster in all four pairs |
+| **6. Are the results still right?** (E038) | `python -B engines\patches\passes.py check` | Unknown. Each of its four parts stops after 15 at the latest | All steps pass | Exactly as many steps pass with the variables as without. **Needed before any run in the harness** |
+| 9. Patch 1 (E039) | `python -B engines\patches\passes.py limit` | 6 | `research\vulkan-small-batches.md`, section 6 | Only if E032 passes. It did not, so this test waits until several chats at once (row 9) need it |
 
-In test 4, replace `NAME=VALUE ...` with the variables of the best shape. In test 6, do the same if another shape won.
+**One command for a short break:** `python -B engines\patches\passes.py break` runs tests 3, 5 and 4 in this order. I expect about 8 minutes (calculated). After 12 minutes it ends by itself, whatever is still missing.
+
+**How the shape for test 4 is chosen** (rule fixed at 14:45, before any run):
+
+- **It is the shape that is fastest with 8 tokens** compared with the controls right before and after it, if it saves at least 2%. If none does, test 4 is left out.
+- **The best shape for 1 token comes along** if it saves 2% there as well. Each run of test 3 tries one of each kind, because every switch acts on only one of the two. Alone, a gain with 1 token does not start test 4, because it does not make a round shorter.
+- **A shape whose run fails** is noted and cannot be chosen. If a control fails, everything ends.
+
+Test 6 takes the shape that was chosen last by itself. If none was, it uses `GGML_VK_RM_KQ_INT=2`. The switches of patches 1 and 3 are always on.
 
 **Test 1: what the result means**
 
@@ -192,7 +202,7 @@ In test 4, replace `NAME=VALUE ...` with the variables of the best shape. In tes
 | 36 GB/s or more | 15-20% of the RAM's speed is unused. Deeper work on the GPU programs would pay off |
 | Both chips together at least 10% above the better one alone | One chip cannot use the RAM fully. Sharing each matrix between the two (H5) deserves a look, although it is a large project |
 
-**With the Python reader, 36 GB/s or more is proof, but less is not.** Between two pieces of memory, each thread needs Python for some microseconds, so the reader may stay below the real limit. Then the first two rows are only likely. One hint: if the total of both chips stays the same with 4, 6 and 8 threads, the RAM is probably at its limit anyway. For certainty, `passes.py ram` repeats the test with a compiled reader, once the build is allowed.
+**With the Python reader, 36 GB/s or more is proof, but less is not.** Between two pieces of memory, each thread needs Python for some microseconds, so the reader may stay below the real limit. Then the first two rows are only likely. One hint: if the total of both chips stays the same with 4, 6 and 8 threads, the RAM is probably at its limit anyway. For certainty, `passes.py ram` repeats the test with a compiled reader, which came with the build.
 
 **Test 1: the result (24 December, 11:36, provisional)**
 
@@ -247,12 +257,13 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 
 ## 8. Not verified
 
-- **The patches have not been compiled.** An automatic check showed that each one fits the source, but I edited them by hand afterwards. Since then, I have only compared them with the source by reading. `build.cmd` applies them to a fresh copy and stops if one does not fit.
-- **`build.cmd` and `ram-read.cpp` have never run.** My one attempt to start `build.cmd` was stopped before it began. Whether we build is not decided, and nobody tries again before that.
+- **The patches are built, but not tested.** They compiled at the first try, and none of the five warnings comes from a line of ours. The DLL loads, finds the graphics chip and contains all three switches. Whether it is as fast as the official one, gives the same results and gains anything, only tests 3-6 will show.
+- **`passes.py break`, `check` and `stop`** were tested only with made-up numbers and a stand-in for the engine.
+- **`ram-read.exe`** was built as well, but has never run.
 - **The long RAM test has never run** (`passes.py ram-long`, test 10). The short one ran without an error.
 - How close the Python reader gets to the real limit of the RAM. While 4 or more threads were reading, the processor lowered its clock to 1.3-1.8 GHz, which may cost a little speed.
 - Why the RAM delivers less when both chips read. My guess: the single stick loses time by jumping between two places in memory.
-- That a DLL from the Microsoft compiler works with the official files, which were built with Clang.
+- That a DLL from the Microsoft compiler is as fast as the official one, which was built with Clang. Test 3 compares the two.
 - That the shares from the hot laptop, with the logger on, also hold for the cool one.
 - The split of the 42 ms, and the 7 ms for scoring the other seven tokens.
 

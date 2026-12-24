@@ -5,23 +5,34 @@ Without a build:
     python -B engines\patches\passes.py ram-long  does the RAM get slower when it is hot?             10 minutes, plus cooling
 
 After a build with build.cmd:
-    python -B engines\patches\passes.py ram       ram-py again, with the compiled reader              2 minutes, plus cooling
-    python -B engines\patches\passes.py shapes    patch 0002: which shape reads fastest?              4 minutes
-    python -B engines\patches\passes.py confirm GGML_VK_RM_KQ_INT=2 ...   the best one again          3 minutes
-    python -B engines\patches\passes.py state     patch 0003: the state goes straight into the cache  3 minutes
-    python -B engines\patches\passes.py limit     patch 0001: passes of 9 to 32 tokens                6 minutes
-    python -B engines\patches\passes.py check GGML_VK_GDN_DIRECT_STATE=1 ...   are the results still right?   length unknown
+    python -B engines\patches\passes.py break     shapes, then state, then confirm with the best      about 8 minutes, 12 at most
+                                                  shape. Left out if no shape saves 2%. "break 15" allows 15 minutes
+    python -B engines\patches\passes.py check     are the results still right? With the shape that    unknown, 60 minutes at most
+                                                  was chosen last, or with NAME=VALUE ... from the command line
 
-Each test holds the engine lock and saves everything in results\patches\<time>-<test>\. The RAM tests first wait until the laptop
-is as cool as for a benchmark, 10 minutes at most. The patches are compared with a control that takes turns with the variants:
-the same DLL without the variables. The harness in bench\ confirms what looks good here.
-Predictions and limits: research\round-anatomy.md, section 6.
+    python -B engines\patches\passes.py shapes    patch 0002: which shape reads fastest?              3 minutes
+    python -B engines\patches\passes.py state     patch 0003: the state goes straight into the cache  2 minutes
+    python -B engines\patches\passes.py confirm GGML_VK_RM_KQ_INT=2 ...   the best shape again        2 minutes
+    python -B engines\patches\passes.py limit     patch 0001: passes of 9 to 32 tokens                6 minutes
+    python -B engines\patches\passes.py ram       ram-py again, with the compiled reader              2 minutes, plus cooling
+
+To end a running test within seconds, from anywhere:
+    python -B engines\patches\passes.py stop
+
+No test asks anything. Each one holds the engine lock and saves everything in results\patches\<time>-<test>\. If it ends early, its
+finished parts stay there. The RAM tests first wait until the laptop is as cool as for a benchmark, 10 minutes at most, break
+only 1 minute. The patches are compared with a control that takes turns with the variants: the same DLL without the switches. The
+harness in bench\ confirms what looks good here. Predictions and limits: research\round-anatomy.md, section 6.
 """
+import _thread
+import contextlib
 import csv
+import ctypes
 import datetime as dt
 import json
 import os
 import re
+import signal
 import statistics
 import subprocess
 import sys
@@ -36,6 +47,8 @@ import bench  # noqa: E402
 import gpu_sensors  # noqa: E402
 import winsys  # noqa: E402
 
+RESULTS = ROOT / "results" / "patches"
+STOP = "STOP"  # while a file with this name lies in results\patches\, a running test ends and none starts
 OFFICIAL, PATCHED = "engines/llama.cpp-b13683-vulkan", "engines/llama.cpp-b13683-own"
 READERS = {"ram-py": ["engines/ov-export/venv/Scripts/python.exe", "-I", "-B", "engines/patches/ram_read.py"],  # the Python with numpy
            "ram": ["engines/src/ram-read/ram-read.exe"]}
@@ -47,11 +60,16 @@ THEORY = 41.6        # GB/s of one DDR5-5200 stick
 LIMIT_S = 180        # per process
 CHECK_LIMIT_S = 900
 
-# What llama.cpp's own check compares: matrix steps in the formats of the 9B and its helper, and the delta-net step.
-CHECKED = {"matrices": ["-o", "MUL_MAT", "-p", "type_a=(q4_K|q5_K|q6_K|q8_0|q4_0)"],
-           "states": ["-o", "GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION"]}
+# What llama.cpp's own check compares: the delta-net step, and matrix steps in the formats of the 9B and its helper.
+CHECKED = {"states": ["-o", "GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION"],
+           "matrices": ["-o", "MUL_MAT", "-p", "type_a=(q4_K|q5_K|q6_K|q8_0|q4_0)"]}
+STATE = {"GGML_VK_GDN_DIRECT_STATE": "1"}
+CHECK_WITH = {**STATE, "GGML_VK_MMV_MAX_COLS": "32"}  # plus a shape
+ANY_SHAPE = {"GGML_VK_RM_KQ_INT": "2"}  # if none was chosen
 
-# Each run tries one shape for passes of 8 tokens (integer programs) and one for 1 token (float programs).
+# Each run tries one shape for passes of 8 tokens and one for 1 token. Every switch acts on only one of the two.
+FOR_8 = {"GGML_VK_RM_KQ_INT", "GGML_VK_RM_STDQ_INT", "GGML_VK_MMVQ_SUBGROUP", "GGML_VK_MMVQ_LARGE_M"}  # integer programs
+FOR_1 = {"GGML_VK_RM_KQ", "GGML_VK_RM_STDQ", "GGML_VK_MMV_LARGE_M"}  # float programs
 SHAPES = [
     ("2 rows; 1 token: large groups up to 12288 rows", {"GGML_VK_RM_KQ_INT": "2", "GGML_VK_MMV_LARGE_M": "12288"}),
     ("4 rows; 1 token: 4 rows", {"GGML_VK_RM_KQ_INT": "4", "GGML_VK_RM_KQ": "4"}),
@@ -62,44 +80,85 @@ SHAPES = [
     ("large groups up to 12288 rows", {"GGML_VK_MMVQ_LARGE_M": "12288"}),
     ("2 rows, large groups up to 12288 rows", {"GGML_VK_RM_KQ_INT": "2", "GGML_VK_MMVQ_LARGE_M": "12288"}),
 ]
+SAVES_PCT = 2.0      # from here on, a shape gets the second test
+SAME_PCT = 3.0       # our build without switches may differ this much from the official one
+CONTROL = ("control", {}, PATCHED)
+
+
+class Ended(Exception):
+    """Why a test, or one of its programs, ended before its time."""
+
+
+@contextlib.contextmanager
+def session(name, minutes=None):
+    """The engine lock, the folder and the sensors of one test, and its end: by itself, by STOP, by Ctrl+C or after so many minutes."""
+    if (RESULTS / STOP).exists():
+        raise Ended(f"refused: results\\patches\\{STOP} exists. Delete it first")
+    ready()
+    signal.signal(signal.SIGINT, signal.default_int_handler)  # a background process may have inherited "ignore"
+    ctypes.windll.kernel32.SetErrorMode(0x8003)  # no error windows that wait for a click, also for the programs started here
+    with bench.engine_lock(f"short test, passes.py {name}"):
+        s = Session(name, minutes)
+        try:
+            yield s
+        except (KeyboardInterrupt, Ended, bench.RunError) as e:
+            reason = s.why or str(e) or "Ctrl+C"
+            s.save("Ended early", [f"**Reason:** {reason}", "", "What is above was finished before. A part without all its runs says so."])
+            raise Ended(f"ended early: {reason}") from None
+        finally:
+            s.close()
+
+
+def ready():
+    if winsys.laptop()["lid"] == "closed":
+        raise Ended("the lid is closed")
+    if not winsys.on_ac():
+        raise Ended("the charger is not connected")
 
 
 class Session:
-    """The engine lock, the sensors and the folder of one test."""
-
-    def __init__(self, name):
-        self.folder = ROOT / "results" / "patches" / f"{dt.datetime.now():%Y-%m-%d-%H%M}-{name}"
-        self.clean, self.step, self.over, self.sensors = bench.Sanitizer(), "start", threading.Event(), []
-        self.lock = bench.engine_lock(f"short test, passes.py {name}")
-
-    def __enter__(self):
-        if winsys.laptop()["lid"] == "closed" or not winsys.on_ac():
-            raise SystemExit("Open the lid and connect the charger first")
-        self.lock.__enter__()
+    def __init__(self, name, minutes):
+        self.name, self.minutes, self.why, self.step = name, minutes, None, "start"
+        self.folder = RESULTS / f"{dt.datetime.now():%Y-%m-%d-%H%M}-{name}"
         self.folder.mkdir(parents=True)
-        self.sampler = threading.Thread(target=self._sample, daemon=True)
-        self.sampler.start()
-        return self
+        self.clean, self.over, self.sensors, self.parts, self.running = bench.Sanitizer(), threading.Event(), [], [], []
+        self.end = time.monotonic() + 60 * minutes if minutes else float("inf")
+        self.threads = [threading.Thread(target=work, daemon=True) for work in (self._watch, self._sample)]
+        for thread in self.threads:
+            thread.start()
 
-    def __exit__(self, *error):
+    def close(self):
         self.over.set()
-        self.sampler.join(5)
-        self.lock.__exit__(*error)
+        for proc in self.running:
+            proc.stop()
+        for thread in self.threads:
+            thread.join(5)
         if self.sensors:
             with open(self.folder / "conditions.csv", "w", newline="", encoding="utf-8") as f:
                 out = csv.DictWriter(f, self.sensors[0])
                 out.writeheader()
                 out.writerows(self.sensors)
 
+    def _watch(self):
+        """Raises KeyboardInterrupt in the main thread when the test has to end."""
+        while not self.over.wait(0.5):
+            if (RESULTS / STOP).exists():
+                self.why = "somebody asked for it"
+            elif time.monotonic() > self.end:
+                self.why = f"its {self.minutes:g} minutes were over"
+            if self.why:
+                _thread.interrupt_main()
+                return
+
     def _sample(self):
         gpu, counters = gpu_sensors.GpuSensors(), winsys.Counters()
         while not self.over.wait(1):
-            g, c = gpu.read(), counters.read()
+            g, c, laptop = gpu.read(), counters.read(), winsys.laptop()
             zones = c.get("thermal_c", {})
             self.sensors.append({"unix_time": round(time.time(), 2), "clock": round(time.perf_counter(), 2), "step": self.step,
-                                 "lid": winsys.laptop()["lid"], "tzs0_c": zones.get("TZS0"), "tzs1_c": zones.get("TZS1"),
+                                 "lid": laptop["lid"], "tzs0_c": zones.get("TZS0"), "tzs1_c": zones.get("TZS1"),
                                  "gpu_mhz": g.get("gpu_mhz"), "gpu_limited_by": " + ".join(g.get("gpu_limited_by", [])),
-                                 "cpu_mhz": c.get("loaded_mhz"), "chip_w": g.get("package_w")})
+                                 "cpu_mhz": c.get("loaded_mhz"), "chip_w": g.get("package_w"), "user": laptop["user"]})
         gpu.close()
         counters.close()
 
@@ -117,27 +176,33 @@ class Session:
         files = [self.folder / f"{step}.{kind}" for kind in ("out", "log")]
         with open(files[0], "wb") as out, open(files[1], "wb") as log:
             proc = winsys.Proc([str(ROOT / cmd[0]), *cmd[1:]], out, log, {**env, **(extra or {})}, str(ROOT / folder))
+        self.running.append(proc)
         return proc, files
 
     def finish(self, proc, files, limit=LIMIT_S, must_pass=True):
+        """Waits for the program and returns its output and its log."""
+        end, code, texts = time.monotonic() + limit, None, []
         try:
-            code = proc.popen.wait(limit)
-        except subprocess.TimeoutExpired:
-            code = f"stopped after {limit} s"
+            while code is None and time.monotonic() < end:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    code = proc.popen.wait(0.5)
         finally:
             proc.stop()
-        texts = [f.read_text("utf-8", "replace") for f in files]
-        for f, text in zip(files, texts):  # without paths and names that belong to this computer
-            f.write_text(self.clean(text), encoding="utf-8", newline="\n")
+            for f in files:
+                texts.append(f.read_text("utf-8", "replace"))
+                f.write_text(self.clean(texts[-1]), encoding="utf-8", newline="\n")  # without paths and names of this computer
         if code != 0 and must_pass:
-            raise SystemExit(f"{files[0].stem} failed ({code}):\n{texts[1][-1500:]}")
+            what = f"stopped after {limit} s" if code is None else f"exit code {code}"
+            raise Ended(f"{files[0].stem} failed, {what}: {self.clean(texts[1][-600:]).strip()}")
         return texts
 
     def save(self, title, lines):
-        text = "\n".join([f"# {title}", "", f"{dt.datetime.now():%Y-%m-%d %H:%M}, one 32 GB RAM stick, llama.cpp b13683. "
-                          "A diagnosis, not a speed result.", "", *lines, ""])
-        (self.folder / "summary.md").write_text(text, encoding="utf-8", newline="\n")
-        print(text)
+        """Adds a part to the summary and writes the file again, so that an early end loses nothing."""
+        self.parts += [f"## {title}", "", *lines, ""]
+        head = [f"# passes.py {self.name}", "", f"{dt.datetime.now():%Y-%m-%d %H:%M}, one 32 GB RAM stick, llama.cpp b13683. A diagnosis, "
+                "not a speed result.", ""]
+        (self.folder / "summary.md").write_text("\n".join(head + self.parts), encoding="utf-8", newline="\n")
+        print("\n".join(["", f"## {title}", "", *lines, ""]), flush=True)
 
 
 def bench_cmd(sizes, reps, folder=PATCHED, written=0):
@@ -154,34 +219,203 @@ def middle(values):
     return statistics.median(values) if values else float("nan")
 
 
-def compare(name, title, runs, sizes, reps):
-    """Runs (label, variables, folder) one after the other. A run without variables is a control. Every other run is compared
-    with the mean of the controls before and after it, because warming up slows all of them."""
-    with Session(name) as s:
-        rows = []
-        for i, (label, extra, folder) in enumerate(runs):
-            step = f"{i + 1:02d}"
-            print(f"{dt.datetime.now():%H:%M:%S} {step} {label}", flush=True)
-            out, log = s.finish(*s.start(step, bench_cmd(sizes, reps, folder), extra))
-            missing = [f"{k}={v}" for k, v in extra.items() if f"ggml_vulkan: {k}={v}\n" not in log.replace("\r", "")]
-            if missing:
-                raise SystemExit(f"{label}: the log does not confirm {', '.join(missing)}")
-            rows.append((label, {n: statistics.median(ms) for n, ms in samples(out).items()}, not extra and folder == PATCHED, s.tzs1(step)))
-        counts = [int(n) for n in sizes.split(",")]
-        head = "| Run | " + " | ".join(f"{n} token{'s' if n > 1 else ''}, ms | against control" for n in counts) + " | TZS1 |"
-        lines = [head, "|---" * (head.count("|") - 1) + "|"]
-        for i, (label, ms, control, tzs1) in enumerate(rows):
-            before = next((r for r in reversed(rows[:i]) if r[2]), None)
-            after = next((r for r in rows[i + 1:] if r[2]), None)
-            near = [r for r in (before, after) if r]
-            cells = []
-            for n in counts:
-                other = statistics.mean(r[1][n] for r in near) if near else None
-                cells.append(f"{ms[n]:.1f} | {100 * (ms[n] / other - 1):+.1f}%" if other else f"{ms[n]:.1f} | ")
-            lines.append(f"| {label} | " + " | ".join(cells) + f" | {tzs1} |")
-        lines += ["", "Control rows show how much two identical runs differ. A variant counts only if it differs by clearly more."]
-        s.save(title, lines)
+def silent(extra, log):
+    """The switches that the log does not confirm."""
+    return [f"{k}={v}" for k, v in extra.items() if f"ggml_vulkan: {k}={v}\n" not in log.replace("\r", "")]
 
+
+def text(extra):
+    return " ".join(f"{k}={v}" for k, v in extra.items())
+
+
+# ---------------------------------------------------------------- the patches
+
+def compare(s, name, title, runs, sizes, reps, judge=lambda rows, complete: []):
+    """Runs (label, switches, folder) one after the other. A run without switches is a control. Every other run is compared with the
+    mean of the controls right before and after it, because warming up slows all of them. A variant that fails is noted, and the test
+    goes on. If a control fails, it ends."""
+    rows, counts = [], [int(n) for n in sizes.split(",")]
+    try:
+        for i, (label, extra, folder) in enumerate(runs):
+            step, ms, problem = f"{name}-{i + 1:02d}", {}, None
+            print(f"{dt.datetime.now():%H:%M:%S} {step} {label}", flush=True)
+            try:
+                out, log = s.finish(*s.start(step, bench_cmd(sizes, reps, folder), extra))
+                if silent(extra, log):
+                    raise Ended(f"the log does not confirm {', '.join(silent(extra, log))}")
+                ms = {n: statistics.median(times) for n, times in samples(out).items()}
+                if set(ms) != set(counts):
+                    raise Ended("times are missing")
+            except Ended as e:
+                if not extra:
+                    raise
+                ms, problem = {}, str(e)
+                print(f"  failed: {problem}", flush=True)
+            ready()  # if the lid was closed or the charger pulled out meanwhile, this run does not count
+            rows.append({"label": label, "extra": extra, "control": not extra and folder == PATCHED, "ms": ms, "tzs1": s.tzs1(step),
+                         "problem": problem})
+    finally:
+        complete = len(rows) == len(runs)
+        s.save(title, [*table(rows, counts), *([] if complete else ["", f"**Only {len(rows)} of {len(runs)} runs.**"]), "",
+                       *judge(rows, complete)])
+    return rows
+
+
+def against(rows, i, n):
+    """How many milliseconds, and how many percent, a pass of n tokens takes more than in the controls right before and after it."""
+    beside = [next((r["ms"][n] for r in part if r["control"]), None) for part in (reversed(rows[:i]), rows[i + 1:])]
+    beside = [ms for ms in beside if ms]
+    if not beside or n not in rows[i]["ms"]:
+        return None
+    other = statistics.mean(beside)
+    return rows[i]["ms"][n] - other, 100 * (rows[i]["ms"][n] / other - 1)
+
+
+def table(rows, counts):
+    head = "| Run | " + " | ".join(f"{n} token{'s' if n > 1 else ''}, ms | against control" for n in counts) + " | TZS1 |"
+    lines = [head, "|---" * (head.count("|") - 1) + "|"]
+    for i, r in enumerate(rows):
+        cells = []
+        for n in counts:
+            change = against(rows, i, n)
+            cells += [f"{r['ms'][n]:.1f}" if n in r["ms"] else "failed", f"{change[1]:+.1f}%" if change else ""]
+        lines.append(f"| {r['label']} | " + " | ".join(cells) + f" | {r['tzs1']} |")
+    failed = [f"- **{r['label']}** failed: {' '.join(r['problem'].split())}" for r in rows if r["problem"]]
+    return [*lines, "", "Control rows show how much two identical runs differ. A variant counts only if it differs by clearly more.",
+            *([""] if failed else []), *failed]
+
+
+def fastest(rows, group, n):
+    """(percent, label, switches) of the run that is fastest with n tokens, among those with a switch of this group."""
+    found = []
+    for i, r in enumerate(rows):
+        change, switches = against(rows, i, n), {k: v for k, v in r["extra"].items() if k in group}
+        if change and switches:
+            found.append((change[1], r["label"], switches))
+    return min(found, key=lambda x: x[0], default=None)
+
+
+def choose(rows):
+    """The switches for the second test, or {} if it is left out. The rule was fixed before the first run: with 8 tokens, the shape that
+    is fastest against its controls, if it saves at least 2%. The best shape for 1 token comes along, if it saves 2% there as well."""
+    best = [fastest(rows, group, n) for group, n in ((FOR_8, 8), (FOR_1, 1))]
+    good = [x[2] if x and x[0] <= -SAVES_PCT else {} for x in best]
+    return {**good[0], **good[1]} if good[0] else {}
+
+
+def judge_shapes(rows, complete):
+    if not complete:
+        return ["**No choice,** because runs are missing."]
+    lines = [f"- **The official build against ours without switches:** {against(rows, 0, 1)[1]:+.1f}% with 1 token, "
+             f"{against(rows, 0, 8)[1]:+.1f}% with 8. Up to {SAME_PCT:g}% is allowed."]
+    if max(abs(against(rows, 0, n)[1]) for n in (1, 8)) > SAME_PCT:
+        lines.append("- **That is too much.** The shapes can still be compared with each other, but not with the official build.")
+    for group, n in ((FOR_8, 8), (FOR_1, 1)):
+        best = fastest(rows, group, n)
+        lines.append(f"- **Fastest with {n} token{'s' if n > 1 else ''}:** " + (f"{best[1]}, {best[0]:+.1f}%, `{text(best[2])}`." if best else "none."))
+    chosen = choose(rows)
+    return lines + [f"- **Gets the second test:** `{text(chosen)}`." if chosen else
+                    f"- **No second test,** because no shape saves {SAVES_PCT:g}% with 8 tokens."]
+
+
+def judge_pairs(needed, unit):
+    """The limits of E036 and E037: with 8 tokens, shorter in every pair, and on average by at least so much."""
+    def judge(rows, complete):
+        found = [against(rows, i, 8) for i, r in enumerate(rows) if r["extra"]]
+        if not complete or None in found:
+            return ["**No verdict,** because runs are missing or failed."]
+        ms, percent = (statistics.mean(x[k] for x in found) for k in (0, 1))
+        shorter = sum(x[0] < 0 for x in found)
+        passed = -(percent if unit == "%" else ms) >= needed and shorter == len(found)
+        return [f"**{'Passed' if passed else 'Not passed'}.** A pass of 8 tokens takes {ms:+.1f} ms ({percent:+.1f}%) on average, and it is "
+                f"shorter in {shorter} of {len(found)} pairs. Needed: at least {needed}{unit} less, and shorter in every pair."]
+    return judge
+
+
+def shapes(s):
+    runs = [("official DLL", {}, OFFICIAL), CONTROL]
+    for i, (label, extra) in enumerate(SHAPES):
+        runs.append((label, extra, PATCHED))
+        if i % 2 or i == len(SHAPES) - 1:
+            runs.append(CONTROL)
+    chosen = choose(compare(s, "shapes", "Patch 0002: shapes of the few-token programs", runs, "1,8", 12, judge_shapes))
+    (s.folder / "choice.json").write_text(json.dumps(chosen), encoding="utf-8")
+    return chosen
+
+
+def state(s):
+    direct = ("state straight into the cache", STATE, PATCHED)
+    compare(s, "state", "Patch 0003: the state goes straight into the cache", [CONTROL, direct] * 4 + [CONTROL], "1,8", 20, judge_pairs(2, " ms"))
+
+
+def confirm(s, extra):
+    compare(s, "confirm", f"Patch 0002 again: {text(extra)}", [CONTROL, (text(extra), extra, PATCHED)] * 4 + [CONTROL], "1,8", 20,
+            judge_pairs(3, "%"))
+
+
+def limit(s):
+    runs = [(f"limit {n}", {"GGML_VK_MMV_MAX_COLS": str(n)}, PATCHED) for n in (16, 32, 32, 16)]
+    compare(s, "limit", "Patch 0001: the limit for the few-token programs", [CONTROL, *runs, CONTROL, ("official DLL", {}, OFFICIAL)],
+            "1,8,9,12,16,24,32,33", 8)
+
+
+def short_break(minutes):
+    """Everything that a break of about 10 minutes has room for."""
+    with session("break", minutes) as s:
+        cooled = bench.cool_down({**COOL, "cooldown_limit_s": 60})
+        s.save("Start", [f"{bench.degrees(cooled['thermal_c'])}{', still warm' * cooled['warm']}{', laptop busy' * cooled['busy']}."])
+        chosen = shapes(s)
+        state(s)
+        if chosen:
+            confirm(s, chosen)
+        s.save("Next", ["`passes.py check` compares the results with those of the processor. It is needed before any run in the harness."])
+
+
+def last_choice():
+    found = sorted(RESULTS.glob("*/choice.json"))
+    return json.loads(found[-1].read_text(encoding="utf-8")) if found else {}
+
+
+def check(extra):
+    """llama.cpp's own check: single steps on the GPU must give the same results as on the processor. First without the switches, then
+    with them. The delta-net steps come first, because patch 0003 changes the most there."""
+    with session("check") as s:
+        lines, found, logs, both = ["| Steps | Switches | Result | Minutes |", "|---|---|---|---|"], {}, "", (("without", {}), ("with", extra))
+        try:
+            for steps, args in CHECKED.items():
+                for name, switches in both:
+                    ready()
+                    step, clock = f"{steps}-{name}", time.monotonic()
+                    print(f"{dt.datetime.now():%H:%M:%S} {step}", flush=True)
+                    # The program takes its DLLs from the folder in which it runs.
+                    out, log = s.finish(*s.start(step, [CHECK, "test", "-b", "Vulkan0", *args], switches, PATCHED), CHECK_LIMIT_S, False)
+                    out = re.sub(r"\x1b\[[0-9;]*m", "", out)
+                    passed = re.findall(r"(\d+)/(\d+) tests passed", out)
+                    found[steps, name] = passed and passed[-1], set(re.findall(r"^\s*([A-Z]\w*\(.*\)): .*FAIL\s*$", out, re.M))
+                    logs += log
+                    lines.append(f"| {steps} | {name} | {'/'.join(passed[-1]) + ' passed' if passed else f'no result, see {step}.log'} | "
+                                 f"{(time.monotonic() - clock) / 60:.1f} |")
+        finally:
+            s.save("llama.cpp's own check of single GPU steps", [*lines, "", f"Switches: `{text(extra)}`.", "", *judge_check(found, silent(extra, logs))])
+
+
+def judge_check(found, missing):
+    """The limit of E038: exactly as many steps pass with the switches as without."""
+    lines, results = [], {steps: [found.get((steps, name), (None, set())) for name in ("without", "with")] for steps in CHECKED}
+    for steps, (without, with_) in results.items():
+        new = sorted(with_[1] - without[1])
+        if new:
+            lines += [f"**Fail only with the switches ({steps}), {len(new)} in total:**", "", *[f"- `{x}`" for x in new[:20]], ""]
+    if missing:
+        lines += [f"**Not confirmed by the log: {', '.join(missing)}.**", ""]
+    if missing or any(not r[0] or int(r[0][1]) == 0 for pair in results.values() for r in pair):
+        return [*lines, "**No verdict,** because results or confirmations are missing."]
+    passed = all(without[0] == with_[0] and not with_[1] - without[1] for without, with_ in results.values())
+    return [*lines, "**Passed:** exactly the same steps pass with the switches as without." if passed else
+            "**Not passed:** the results change with the switches."]
+
+
+# ---------------------------------------------------------------- the RAM
 
 def stretches(text):
     """What a RAM reader printed: {threads: [(start, end, GB/s), ...]}, with the times of time.perf_counter()."""
@@ -193,7 +427,7 @@ def stretches(text):
 
 def ram(name):
     """The processor alone, the GPU alone, then both at the same time. Each reads as fast as it can."""
-    with Session(name) as s:
+    with session(name) as s:
         cooled = bench.cool_down(COOL)
         print("the processor alone", flush=True)
         alone = stretches(s.finish(*s.start("cpu-alone", READERS[name]))[0])
@@ -255,7 +489,7 @@ def ram(name):
 
 def ram_long():
     """Does hot RAM get slower? The processor reads for 10 minutes without a pause, which also heats the laptop."""
-    with Session("ram-long") as s:
+    with session("ram-long") as s:
         cooled = bench.cool_down(COOL)
         print("the processor reads for 10 minutes", flush=True)
         reader = s.start("cpu-long", [*READERS["ram-py"], "--threads", "6", "--repeat", "600"])
@@ -274,56 +508,49 @@ def ram_long():
         s.save("Does the RAM get slower when it is hot?", lines)
 
 
-def check(extra):
-    """llama.cpp's own check: single steps on the GPU must give the same results as on the processor. First without the variables, then
-    with them."""
-    with Session("check") as s:
-        lines, logs = ["| Steps | Variables | Result |", "|---|---|---|"], ""
-        for name, variables in (("without", {}), ("with", extra)):
-            for steps, args in CHECKED.items():
-                step = f"{steps}-{name}"
-                print(f"{dt.datetime.now():%H:%M:%S} {step}", flush=True)
-                # The program takes its DLLs from the folder in which it runs.
-                out, log = s.finish(*s.start(step, [CHECK, "test", "-b", "Vulkan0", *args], variables, PATCHED), CHECK_LIMIT_S, False)
-                passed = re.findall(r"\d+/\d+ tests passed", out)
-                lines.append(f"| {steps} | {name} | {passed[-1] if passed else f'no result, see {step}.log'} |")
-                logs += log
-        silent = [f"{k}={v}" for k, v in extra.items() if f"ggml_vulkan: {k}={v}\n" not in logs.replace("\r", "")]
-        lines += ["", f"Variables: {', '.join(f'{k}={v}' for k, v in extra.items())}.",
-                  f"**Not confirmed by the log: {', '.join(silent)}.**" if silent else "The log confirms every one of them."]
-        s.save("llama.cpp's own check of single GPU steps", lines)
+# ---------------------------------------------------------------- the command line
+
+def stop():
+    """Ends a running test of this program, and waits until its engine is gone and the lock is free."""
+    def running():
+        return "passes.py" in (bench.lock_owner(ROOT / bench.LOCK) or "")
+    if not running():
+        return "nothing to stop: passes.py is not running"
+    (RESULTS / STOP).touch()
+    try:
+        end = time.monotonic() + 30
+        while running() and time.monotonic() < end:
+            time.sleep(0.2)
+    finally:
+        (RESULTS / STOP).unlink()
+    if running():
+        raise Ended(f"it still runs after 30 s: {bench.lock_owner(ROOT / bench.LOCK)}")
+    return "stopped, the engine lock is free"
 
 
 def main():
     test, given = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    control = ("control", {}, PATCHED)
+    switches = dict(x.split("=", 1) for x in given if "=" in x)
     if test in READERS:
         ram(test)
     elif test == "ram-long":
         ram_long()
-    elif test == "check" and given:
-        check(dict(x.split("=", 1) for x in given))
-    elif test == "shapes":
-        runs = [("official DLL", {}, OFFICIAL), control]
-        for i, (label, extra) in enumerate(SHAPES):
-            runs.append((label, extra, PATCHED))
-            if i % 2 or i == len(SHAPES) - 1:
-                runs.append(control)
-        compare(test, "Patch 0002: shapes of the few-token programs", runs, "1,8", 12)
-    elif test == "confirm" and given:
-        extra = dict(x.split("=", 1) for x in given)
-        compare(test, "Patch 0002 again: " + " ".join(given), [control, (" ".join(given), extra, PATCHED)] * 4 + [control], "1,8", 20)
-    elif test == "state":
-        direct = ("state straight into the cache", {"GGML_VK_GDN_DIRECT_STATE": "1"}, PATCHED)
-        compare(test, "Patch 0003: the state goes straight into the cache", [control, direct] * 4 + [control], "1,8", 20)
-    elif test == "limit":
-        runs = [(f"limit {n}", {"GGML_VK_MMV_MAX_COLS": str(n)}, PATCHED) for n in (16, 32, 32, 16)]
-        compare(test, "Patch 0001: the limit for the few-token programs", [control, *runs, control, ("official DLL", {}, OFFICIAL)],
-                "1,8,9,12,16,24,32,33", 8)
+    elif test == "break":
+        short_break(float(given[0]) if given else 12)
+    elif test == "check":
+        check(switches or {**CHECK_WITH, **(last_choice() or ANY_SHAPE)})
+    elif test in ("shapes", "state", "limit") or test == "confirm" and switches:
+        with session(test) as s:
+            {"shapes": shapes, "state": state, "limit": limit, "confirm": lambda s: confirm(s, switches)}[test](s)
+    elif test == "stop":
+        print(stop())
     else:
         raise SystemExit(__doc__)
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    main()
+    try:
+        main()
+    except (Ended, bench.RunError) as e:
+        raise SystemExit(str(e))

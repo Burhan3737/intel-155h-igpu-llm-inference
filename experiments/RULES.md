@@ -108,6 +108,7 @@ The second quality check, part of the final confirmation. Its rules were fixed o
 - **Before the test:** ledger, plan and ideas, right before the start, so that the hashes in the run's record match the commit. For runs of the harness, the commit has to be finished before the harness checks for a quiet laptop. **After it:** ledger and results. Never during a timed run.
 - **Order:** after a run, first `python -I tools\public_copy.py`. It writes the public copies of the run records and tables to `results\public\`, and the hashes of everything withheld to `results\withheld-sha256.txt`. Then stage files by name, run `python -I tools\check_public.py`, read the list of staged files, commit. With a single finding, there is no commit. `--accept` is only for harmless lines and needs a reason.
 - **Message:** what changed and why. No amending, rebasing or forcing, because the order is the evidence.
+- **Push:** right after every commit with `git push`, before the test starts, and never during a timed run.
 
 ## New ideas
 
@@ -127,7 +128,7 @@ The second quality check, part of the final confirmation. Its rules were fixed o
 
 **Early results may be published before these steps, labelled as early results.** So far: from 5.6 to about 13.5 tok/s with our DFlash, 2.4x at the median of the 20 prompts, short answers, measured twice, on a Core Ultra 7 155H with one 32 GB RAM stick. **Not to be claimed yet:** 3x and unchanged quality. **Never:** "the first" or "my own engine".
 
-**Evidence that predictions came first:** every run must store the hash of `LEDGER.md` and `PLAN.md`, and every session must save both files in `results\raw\plans\`. Since the pause of the official session, there is also a local git history: plan and predictions are committed before each test, the results after it. **Call this good evidence, never proof of the order:** the dates of local commits can be changed.
+**Evidence that predictions came first:** every run must store the hash of `LEDGER.md` and `PLAN.md`, and every session must save both files in `results\raw\plans\`. Since the pause of the official session, there is also a git history: plan and predictions are committed before each test, the results after it. Since 24 December, 17:08, every commit is also pushed to GitHub, which records the time of each push itself. **Call this good evidence, never proof of the order:** the dates of commits can be changed, and a push only shows what existed by then.
 
 **When a drafted answer is worded differently:** at the first token that differs, the plain setup is asked for its two likeliest tokens (`n_probs`). If they were almost equally likely, the difference is harmless. This comes on top of the ten questions, the reading back and the exam. It can explain a mistake, but never changes a verdict. It is switched on with the second merge.
 
@@ -161,7 +162,7 @@ Never multiply gains across these groups. Calculated limits, smoke tests and oth
 
 - Write only inside the project folder. No system-wide installs.
 - No BIOS, firmware-option, voltage, driver or security changes. **Do not disable or change Intel Dynamic Tuning or Lenovo's service.**
-- No publishing, pushing or posting anything, and no git remote, without explicit approval.
+- Commits are pushed to this repository on GitHub. Nothing else is published, pushed or posted without explicit approval.
 - **Never publish the text of the summary prompts** (`summary-2.txt` to `summary-4.txt`, `research\prompt-sources\spec-bench\`), even later: the copyright of the news articles is unclear. Check answers in the result files too, because they may repeat an article.
 - **While tuning, never open result files that contain held-out answers,** and never the held-out prompts.
 - **Only one engine at a time.** Whoever runs one holds `engines\IN-USE.txt`.

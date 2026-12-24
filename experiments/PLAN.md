@@ -22,13 +22,13 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 | 3 | The second merge of the harness, then DFlux (N11): quick quality check, first timed run, a recording of its rounds (E049-E052), first headline round with a baseline rerun (E047, plan in `bench-next\STATUS.md`) | 4-5 h, and 20-30 min for the recording |
 | 4 | **Our own engine changes:** P7 and P10 (E036, E037), directly after them N17 (E053), then the check that no result changes (E038) | About 10 min, 1 min, then up to 100 min |
 | 5 | Thinking on (C8, E048) | About 8 h, overnight |
-| 6 | Row 13: MiniCPM5, a mixture-of-experts model | Not estimated yet |
+| 6 | Row 13: MiniCPM5, a mixture-of-experts model (blocks 13a and 13b) | About 2 h 45 min |
 | 7 | **The best of the new ideas** from the rounds that run beside all these steps | Depends on the idea |
 | 8 | Final check of the winner on the held-out prompts, with both quality checks | About 4 h (calculated) |
 
 **The recording of DFlux's rounds** (`research\record_rounds.py`) runs right after DFlux's first timed run, which is part of E047, if DFlux passed the quick quality check and was faster than our DFlash in that run. Otherwise it waits for the result of the headline round. It counts guesses and times nothing, so this order changes no prediction and no limit. It starts with 11,500 MiB of free RAM, and its last part (E052) needs 13,500 MiB.
 
-E035 with a repeat of E034 needs a quiet laptop and follows the first timed run of DFlux at the earliest. After these steps come T2, CPU threads (row 2), splits between CPU and GPU (row 1), and the rest in the order of [IDEAS.md](IDEAS.md).
+E035 with a repeat of E034 needs a quiet laptop and follows the first timed run of DFlux at the earliest. After these steps come T2, CPU threads (row 2), splits between CPU and GPU (row 1), and the rest in the order of [IDEAS.md](IDEAS.md). **The rest of Phase 1, row 13 included, is prepared as an unattended batch** ([plan](../results/phase-1/plan.md)): 27 blocks, 205 timed runs, about 40 hours, with the predictions in E054-E083; only row 4 is done by hand.
 
 **Outlook: median of the 20 prompts, thinking off, one RAM stick.** Calculated unless marked (`research\better-drafts.md`, section "Do the planned engine changes work with DFlux?"). **Continuous writing decides the target.**
 

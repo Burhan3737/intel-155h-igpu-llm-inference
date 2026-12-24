@@ -197,7 +197,7 @@ These entries of `config.toml` belong to Phase 1 and are in no block:
 | `server-q4-0` | Not downloaded. Optional, see [IDEAS.md](../../experiments/IDEAS.md) |
 | `t1-gpu`, `t1-cpu` | Done (E020) |
 
-Also left out: `--prio 3`, because it can starve Windows, and the NPU in row 27, because Qwen3.5-4B crashes there and gives wrong results (OpenVINO issue #40218).
+Also left out: `--prio -1` and running only on the two low-power cores. Both belong to idea H3, have no entry yet and stay open in [IDEAS.md](../../experiments/IDEAS.md). `--prio 3` is out because it can starve Windows, and the NPU in row 27, because Qwen3.5-4B crashes there and gives wrong results (OpenVINO issue #40218).
 
 ## Cannot run yet
 

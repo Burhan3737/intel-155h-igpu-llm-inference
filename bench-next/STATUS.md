@@ -45,11 +45,12 @@ The shortest safe way. Whoever may run the 9B does steps 4 to 6, 8 and 9. All ti
 | 4 | 9B: `clock_probe.py`, then `bench.py check` | 3 min |
 | 5 | 9B: `quality server-igpu-dflux --cooldown-limit 15`. The reference already exists. If DFlux fails, it is not timed. Then step 9 (b) | 5 min |
 | 6 | 9B: `run server-default server-igpu-dflux server-igpu-dflash`. DFlux comes second, so its first speed is there after 40 minutes | 55 min |
+| 6b | 9B: record DFlux's rounds for E049-E052, **only if DFlux passed step 5 and was faster than our DFlash in step 6;** otherwise after step 8. In the project folder: `python -I -B research\record_rounds.py record`, then the same with `evaluate`. It takes the engine lock itself and needs 11,500 MiB of free RAM, 13,500 for its last part. It times nothing, so it needs no cool laptop | 20-30 min |
 | 7 | Tiny model: the check of `headline` and `ties` in `ENGINE-CHECKS.md` | 12 min |
 | 8 | 9B: `headline server-default server-igpu-dflash server-igpu-dflux --rerun-first`, one round | About 2 h 20 min |
 | 9 | 9B: read the headline texts back, the first of the two quality checks. Each command starts with `python -I -B research\read_back.py`, in the project folder. (a) After step 3: `check --work DIR` tests the script without an engine; DIR is a folder for temporary files. (b) After step 5: `trial` has to find 20 wrong tokens that it puts into three answers from round 1. (c) After step 8: `count` and the names of its four runs, as in `results\raw\` but without `.json` | (a) seconds, (b) 2 min, (c) 20-30 min |
 
-**So the first speed of DFlux is there about 1 hour after the session, and the headline round is finished after just under 4 hours.** Reading its texts back takes about half an hour more.
+**So the first speed of DFlux is there about 1 hour after the session, and the headline round is finished after just under 4 hours, or about 4 and a half with step 6b.** Reading its texts back takes about half an hour more.
 
 - **Step 9 gives a verdict on our DFlash and on DFlux:** PASSED, FAILED, OPEN or NOT VALID. OPEN means that the exam decides. The rules are in E047, the results in `results\read-back\`. If (a) or (b) fails, do not count. Parts (b) and (c) take the engine lock themselves and need 9 GB of free RAM. Nothing timed may run beside any of the three.
 - **So far, only part (a) of `read_back.py` has run.** It passed on 24 December, with the harness in `bench\` and with this one. Part (b) is its first run with the real engine. It comes early, so that a fault shows up hours before the texts are there.

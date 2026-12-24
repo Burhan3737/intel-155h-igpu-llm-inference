@@ -329,11 +329,11 @@ In their descriptions, and in a keyword search of the last two tools' code, I fo
 
 **Tuning published for this chip family:** [yoga-ai][yoga] (155H, Linux, faster RAM, mixture-of-experts models), [a 155H OpenVINO comparison][oak], and [Agent.xpu][agentxpu] (Core Ultra 5 125H). One llama.cpp user saw 20% swings from heat in simple one-by-one tests, and fixed them by alternating runs ([issue][i27425]).
 
-**What seems open:** a 9B model with DFlash on a 155H with one RAM stick, on Windows, with the slowdown measured and the failures published. Write "we found no published numbers for this", as `CONTEXT.md` says.
+**What seems open:** a 9B model with DFlash on a 155H with one RAM stick, on Windows, with the slowdown measured and the failures published. We found no published numbers for this.
 
 ## 11. How to record a failure
 
-One ledger row per test, plus this note for anything worth publishing:
+One ledger row per test, plus this note for every failure that is reported:
 
 ```
 ID and setting:

@@ -1,6 +1,6 @@
 # Baseline: default llama.cpp on this laptop
 
-**DRAFT, 24 December 2026, 08:36. Not ready to publish.** One of two configurations has a clean run. The other one was spoiled by a closed lid ([details](#the-power-limit-with-a-closed-lid)) and has to be measured again ([next steps](#what-remains)).
+**DRAFT, 24 December 2026, 08:36. Not final.** One of two configurations has a clean run. The other one was spoiled by a closed lid ([details](#the-power-limit-with-a-closed-lid)) and has to be measured again ([next steps](#what-remains)).
 
 ## Result so far
 

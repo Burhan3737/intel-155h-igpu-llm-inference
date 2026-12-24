@@ -157,7 +157,7 @@ Usable tokens on ordinary text, measured by others unless marked. "Temp." is the
 - **Nothing found for this 9B:** LiLiCorr, DSpark, P-EAGLE, xPress, JetSpec, Domino, DSpine, DSpruce, MFD, FlashMap, and any DFlash2 from z-lab, Red Hat or vLLM.
 - **Engines:** llama.cpp's main branch documents no newer helper type that matters here. OpenVINO GenAI 2026.5.1 accepts DFlash2 helpers as a preview ([PR #4847](https://github.com/openvinotoolkit/openvino.genai/pull/4847)), but I found no test with Qwen3.5.
 
-### Why DFlux is the best lead
+### Why DFlux comes first
 
 **1. The method wins when everything else is equal.** The authors trained four kinds of helpers for this very 9B on the same 80,000 samples ([paper](https://arxiv.org/abs/2611.33004), 7 guesses, temperature 1):
 

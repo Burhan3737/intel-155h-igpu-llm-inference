@@ -58,7 +58,7 @@ The chip sensor read only 70-85 °C. When the board cooled from 62 to 58 °C in 
 
 **Against it:** I found no way to read our module's temperature without administrator rights. The main alternative is a GPU that is short of power. Idea 1 separates the two.
 
-## The ideas, best first
+## The ideas, ranked
 
 | # | Idea | Prediction | Chance | Already yours? |
 |---|---|---|---|---|

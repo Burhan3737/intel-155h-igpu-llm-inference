@@ -8,7 +8,7 @@
 - **A checking pass has more room, at most 21%.** With 8 tokens, the GPU reads the same weights at only 26.5 GB/s, because it also has more to compute.
 - **Nothing outside the matrix work is worth much.** Waits between steps, handing results to the processor and picking tokens together take about 1% of a round, 3% at most.
 - **The code changes I found shorten a round from 244 to about 236 ms, or 226 if all of them go well.** At the median, that is 1.98x or 2.06x instead of 1.91x (calculated).
-- **The best this laptop could do is about 194 ms, or 2.4x.** If the smaller word table (idea N10) works as well, about 174 ms, or 2.7x. **So cheaper passes alone do not reach 3x at the median with today's helper.** That would take 155 ms.
+- **The calculated limit for a round on this laptop is about 194 ms, or 2.4x.** If the smaller word table (idea N10) works as well, it is about 174 ms, or 2.7x. **So cheaper passes alone do not reach 3x at the median with today's helper.** That would take 155 ms.
 - **Letting both chips work on the same matrix (idea H5) is not worth pursuing.** When both read at the same time, the RAM delivers 15% less in total, not more.
 
 **Recommendation:** test the two finished patches. They are built, and one command tests them in about 8 minutes (section 6). Put larger effort into the word table and into better guesses, not into more GPU code: the RAM leaves too little room for that.

@@ -14,7 +14,7 @@ The exact definitions, thresholds and counts are our own choices. **The measurin
 - confirmed on held-out prompts that no tuning run has used
 - both quality checks passed: [reading the answers back](#reading-the-answers-back) and the [quality exam](#quality-exam), which decides alone if the first one stays open; the ten questions in `research\models.md` are only a quick first check
 
-2x is recorded as a strong result, and work continues. It also continues after 3x: see [When to stop](#when-to-stop).
+2x is recorded as an intermediate result, and work continues. It also continues after 3x: see [When to stop](#when-to-stop).
 
 **Why without pauses:** a pause brings back the fast start of an answer, and a faster setup finishes its whole answer within that stretch. With equal pauses, a real gain of 2.6-2.7x would be reported as 3x. The speed of short answers is published beside the headline and labelled as such.
 

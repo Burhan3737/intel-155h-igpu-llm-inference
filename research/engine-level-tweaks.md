@@ -20,8 +20,8 @@ Labels:
 5. **Load options** (mmap, direct I/O, mlock) change loading time and RAM use, not speed. Repacking also happens at load, makes CPU prompts much faster, and is already on.
 6. **Recompiling the same source for this CPU** should gain nothing, and loses speed with Visual Studio's default detection.
 
-- **Best first experiment:** PR [#35550][p35550], a faster attention kernel for small batches, tested with speculative decoding on the CPU. A free check on the stock build comes first.
-- **Best stretch project:** get the Xe-LPG attention kernel from [issue #34152][i34152] working on Windows. It was written for this exact chip, under Linux.
+- **First experiment:** PR [#35550][p35550], a faster attention kernel for small batches, tested with speculative decoding on the CPU. A free check on the stock build comes first.
+- **Stretch project:** get the Xe-LPG attention kernel from [issue #34152][i34152] working on Windows. It was written for this exact chip, under Linux.
 
 ## Words used here
 

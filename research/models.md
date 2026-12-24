@@ -150,7 +150,7 @@ Do not download the `-LCO-GGUF` variants: they are for a different program, llam
 | Flags | `--spec-type draft-dflash --spec-draft-n-max 7` |
 
 - **Why this one:** its author tested it with the exact baseline file above, so the main model stays byte-identical before and after.
-- **Vendor speed claim:** 2.46x, on an RTX 4090. Nothing I found shows the gain on an Intel laptop. It could be small or negative, which is itself a result worth publishing.
+- **Vendor speed claim:** 2.46x, on an RTX 4090. Nothing I found shows the gain on an Intel laptop. It could be small or negative, which would be a result as well.
 - **Output can change:** the author saw different wording on 63 of 80 prompts even with greedy decoding, from near-ties. The quality check below matters most here.
 - **Trust:** a small third-party repo with 616 downloads.
 - **Fallback:** [unsloth/Qwen3.5-9B-MTP-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF), `Qwen3.5-9B-Q4_K_M.gguf`, 5.87 GB, with `--spec-type draft-mtp`. It needs no separate draft, but it is a different main file, so it needs its own "before" run.
@@ -181,9 +181,9 @@ Use `Qwen3.5-9B-Q4_K_M.gguf` in every optimization cycle.
 3. **Every lever applies.** Threads, CPU against integrated GPU, batch size, context and speculative decoding can all be tested without changing the file.
 4. **It is what a beginner would plausibly run**, so the "before" is fair.
 
-Expect a caveat in the story: near the memory ceiling, tuning alone may add little to generation speed. Prompt processing and speculative decoding have more room.
+An expected limitation: near the memory ceiling, tuning alone may add little to generation speed. Prompt processing and speculative decoding have more room.
 
-**Keep two claims separate when publishing:** "same model, better settings" and "a different model that suits this laptop better." Moving from Qwen3.5-9B to MiniCPM5 or Qwen4 is a model change, not an optimization.
+**Keep two claims separate:** "same model, better settings" and "a different model that suits this laptop better." Moving from Qwen3.5-9B to MiniCPM5 or Qwen4 is a model change, not an optimization.
 
 **Pin a build.** The llama.cpp v1.2.0 release page has no Windows binaries attached; they are on the `b` builds, such as [b13683](https://github.com/ggml-org/llama.cpp/releases/tag/b13683) (CPU, Vulkan, SYCL and OpenVINO zips). Several speed regressions are open, so use one build for a whole comparison.
 

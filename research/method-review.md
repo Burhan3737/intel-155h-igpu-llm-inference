@@ -1,4 +1,4 @@
-# Method review: will the results hold up in public?
+# Method review: are the planned comparisons reliable?
 
 24 December 2026. Checked against the raw logs, the test scripts and the project documents. No engine was run, and no other file was changed. All logs used here come from the old test scripts, because the new ones have not measured anything yet.
 
@@ -99,15 +99,15 @@ The default setup writes on the GPU, but the scripts log only the CPU clock, loa
 
 **Fix:** log the GPU clock and the reason for its limit in every run, not only in T3. This is possible: the project logged both once, during the clock fault. The script for that was not kept, so it has to be written again.
 
-### 8. One RAM stick belongs in the first sentence
+### 8. Every speed needs the note about the single RAM stick
 
-Writing speed is mostly limited by memory, and this laptop has one of two slots filled. A critic will say "just add a second stick". In a published test on an older Intel desktop, that alone raised CPU writing speed by 52-58%. The gain from drafting would probably be smaller there (expectation, not measured).
+Writing speed is mostly limited by memory, and this laptop has one of two slots filled. An obvious question is what a second stick would bring. In a published test on an older Intel desktop, adding one raised CPU writing speed by 52-58%. The gain from drafting would probably be smaller there (expectation, not measured).
 
 **Fix:** name the single stick wherever a speed appears, and say that a second one may help more than any setting, but was not tested.
 
 ### 9. The quality check only catches broken output
 
-The documents say this themselves. With every helper, at least four of five answers were worded differently from the plain ones, so readers will ask whether they got worse.
+The documents say this themselves. With every helper, at least four of five answers were worded differently from the plain ones, which raises the question whether they got worse.
 
 **Fix:** where two answers first differ, ask the plain setup for its two likeliest tokens at that point (`n_probs` in llama.cpp). If they were almost equally likely, the difference is harmless. The draft's author did a similar check. Keep saying "same model file", never "identical answers".
 
@@ -139,14 +139,14 @@ The last two ranges show the real uncertainty: five other prompts could give a v
 
 **4. Do the noise rules fit?** They protect well against false gains, but not against missed ones. The 5% and 10% limits are not based on this test (problem 5).
 
-**5. What would a critic attack first?** A short public statement is often one sentence about speed. So that sentence has to carry its own conditions, with a link to the rest. For example: "On my ThinkBook with a Core Ultra 7 155H and one 32 GB RAM stick, llama.cpp went from X to Y tok/s with the same Qwen3.5-9B file, over 20 prompts I had not tuned on."
+**5. Which objections are most likely?** A speed is often quoted in a single sentence. So that sentence has to carry its own conditions, with a link to the rest. For example: "On a ThinkBook with a Core Ultra 7 155H and one 32 GB RAM stick, llama.cpp went from X to Y tok/s with the same Qwen3.5-9B file, over 20 prompts not used for tuning."
 
-| Likely attack | Minimum evidence |
+| Likely objection | Minimum evidence |
 |---|---|
 | "Your timing favours the fast setup" | Both setups writing without pauses for the same time |
 | "You picked the prompts" | 20 held-out prompts, with every type shown |
 | "Your baseline is slow" | The baseline against itself, CPU-only in the same session, all runs published |
-| "It is one RAM stick" | You say it first |
+| "It is one RAM stick" | The single stick is named with every speed |
 | "The answers got worse" | The check for near-equal choices, plus the 10 questions |
 
 **6. What would help someone with a similar laptop most?**

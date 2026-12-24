@@ -4,10 +4,10 @@
 
 ## Answer first
 
-- **One idea could bring about what will still be missing for 3x after the planned engine changes (P7, P10, N10): stop throwing away the 9B's work behind a wrong guess.** The trick comes from processors, and three papers of this autumn show it for language models. With a helper trained for it, I expect about 6% more usable tokens: 2.60x becomes 2.75x, or 2.83x becomes 2.99x with these changes.
-- **The catch: it probably needs that training,** so a rented GPU and permission from the authors of DFlux, the best helper so far. Without training, I expect no gain.
+- **One idea could bring about what will still be missing for 3x after the planned engine changes (P7, P10, N10): keep the 9B's work behind a wrong guess instead of deleting it.** The method comes from processors, and three papers of this autumn show it for language models. With a helper trained for it, I expect about 6% more usable tokens: 2.60x becomes 2.75x, or 2.83x becomes 2.99x with these changes.
+- **The limitation: it probably needs that training,** so a rented GPU and permission from the authors of DFlux, the best helper so far. Without training, I expect no gain.
 - **Best next step: one small program, no build, about 30 minutes of engine time** (estimate). It tests all ideas below, idea 1 only untrained, and includes the count that is still missing for branches with DFlux (N4). It only makes sense if DFlux passes its first timed run (E047).
-- **Six other tricks failed on the existing logs,** each against a limit fixed beforehand.
+- **Six other ideas failed on the existing logs,** each against a limit fixed beforehand.
 
 ## Words and formula
 
@@ -30,7 +30,7 @@ Gains and chances are my estimates, and the limits were fixed on 24 December, be
 
 ## 1. Keep the discarded states for one more round
 
-- **The trick:** a processor works ahead on a guessed path and drops that work after a wrong guess, although both paths often meet again soon, so Intel engineers proposed to [reuse results from the wrong path][patent] (2003). Here, the 9B reads all 7 guesses, and its states from the first wrong one on are deleted: 4.1 of 7 per round with DFlux, 4.8 for prose (counted). Instead, DFlux would get them as extra context for exactly one more round.
+- **The method:** a processor works ahead on a guessed path and drops that work after a wrong guess, although both paths often meet again soon, so Intel engineers proposed to [reuse results from the wrong path][patent] (2003). Here, the 9B reads all 7 guesses, and its states from the first wrong one on are deleted: 4.1 of 7 per round with DFlux, 4.8 for prose (counted). Instead, DFlux would get them as extra context for exactly one more round.
 - **What is new:** it is not in `IDEAS.md`, and `new-angles-decoding.md` has only the headline number of one paper. **The idea itself is published:** [DFlow][dflow] (10-13% more usable tokens, helper trained from scratch), [Carryover][carry] (6.5-14.7%, trained helper trained further) and [ReAnchor][reanchor] (15%, no training, but one extra block of guesses per discarded state). All use 15 guesses and data-centre GPUs. I found no code or weights, and nothing for Qwen3.5-9B, llama.cpp or 7 guesses.
 - **Why the states and not the old guesses:** in Carryover's own comparison with Qwen3-4B on chat questions (MT-Bench), the helper's old guesses cost 2.4%, while the big model's states brought 9.6%. Our logs agree about the old guesses: I had already dropped them (see "Counted and dropped") when I found the papers.
 - **Gain:** formula above, with fewer wrong guesses at each of the 7 places than counted with DFlux:
@@ -50,7 +50,7 @@ Gains and chances are my estimates, and the limits were fixed on 24 December, be
 
 ## 2. One full recording, many experiments
 
-- **The trick:** processor designers record a program once and replay the recording through every new predictor. Our logs allow that only for our old DFlash, with 3 candidates per place. A recording with DFlux would hold its 16 candidates per place, the scores of all neighbouring pairs, and the 9B's scores for all 8 tokens.
+- **The method:** processor designers record a program once and replay the recording through every new predictor. Our logs allow that only for our old DFlash, with 3 candidates per place. A recording with DFlux would hold its 16 candidates per place, the scores of all neighbouring pairs, and the 9B's scores for all 8 tokens.
 - **What is new:** N4 needs a new count for DFlux, to see whether late guesses are better used as second choices for early ones. **This program delivers that count without a build.** DFlux also scores pairs, so each second choice gets a fitting continuation. [UBTree][ubtree] builds branches from such pair scores, but I found no figures for only 7 guesses.
 - **Gain:** about 9% (6-13) for the 12 prose prompts after 5 ms of extra time per round. That makes about 6% at the median of all 20, if both relate as in E015 (9.9 and 6.8%).
 - **Test and limit, as in E015:** go on only if the 12 prose prompts gain at least 10% at the median after these 5 ms.
@@ -58,14 +58,14 @@ Gains and chances are my estimates, and the limits were fixed on 24 December, be
 
 ## 3. The best path as a whole
 
-- **The trick:** speech recognition does not pick the best next word again and again, but the best path through all candidates. DFlux offers 16 candidates for each of 7 places, and llama.cpp always takes the best next step, although a guess only counts if all before it are right. The path with the most expected right guesses is the better target, and finding it takes microseconds.
+- **The method:** speech recognition does not pick the best next word again and again, but the best path through all candidates. DFlux offers 16 candidates for each of 7 places, and llama.cpp always takes the best next step, although a guess only counts if all before it are right. The path with the most expected right guesses is the better target, and finding it takes microseconds.
 - **What is new:** it is not in `IDEAS.md`, but it is published. The [OCRia-1 report][ocria] does this with a DFlash 2 helper and gets "slightly more" accepted tokens, without a number in the text; [DiffuSpec][diffuspec] also searches for a path. I found no pull request for llama.cpp.
 - **Test and limit:** on the recording, within seconds. Go on from +1% at the median, with no prompt type more than 1% worse.
 - **Most likely reason to fail:** step by step already finds the best path nearly every time.
 
 ## 4. A fixed correction for the 4-bit model
 
-- **The trick:** a radio receiver first removes the known distortion of its channel. DFlux learned from the states of the uncompressed 9B, but here it reads those of the 4-bit file. A correction could be multiplied into DFlux's first matrix in advance, so it would cost no time.
+- **The method:** a radio receiver first removes the known distortion of its channel. DFlux learned from the states of the uncompressed 9B, but here it reads those of the 4-bit file. A correction could be multiplied into DFlux's first matrix in advance, so it would cost no time.
 - **What is new:** it is not in `IDEAS.md`. [A study with Qwen3.5-4B][int4] trained the helper further for the 4-bit model and got 5.03 usable tokens, against 4.92 for the uncompressed pair. It does not say what is lost without that. I found nothing on a fixed correction.
 - **Test and limit:** first measure the most that could be won. The same texts run through the 4-bit and the 6-bit file of the 9B, and DFlux guesses from both. Go on only if the 6-bit states bring at least 4% more usable tokens; I expect 1.5% (0-4).
 - **Most likely reason to fail:** rounding errors are mostly noise, not a fixed distortion.

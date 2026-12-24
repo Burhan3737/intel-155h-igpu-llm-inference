@@ -8,7 +8,7 @@ Laptop: Core Ultra 7 155H with **one 32 GB RAM stick**. Model: Qwen3.5-9B, `Q4_K
 
 - **Question:** how much faster than default llama.cpp are three kinds of drafting, and how does the processor alone compare?
 - **First the quality check:** 10 questions per drafting setup. A setup that breaks answers is left out of the speed runs.
-- **Then one complete round of all five setups.** Rounds 2 and 3 follow after a break, but only with the setups that are still in the race. The rule for that was fixed before any result.
+- **Then one complete round of all five setups.** Rounds 2 and 3 follow after a break, but only with the setups that qualify. The rule for that was fixed before any result.
 - **One round is provisional.** Only three rounds can confirm a gain.
 
 ## Words

@@ -7,7 +7,7 @@
 - **3x as a median is not reachable from the decoding side alone while the 9B's own answers are kept.** Calculated medians: about 1.9x with DFlash as it is, 2.1x with idea 1 added, and 2.5x if ideas 1, 4 and 5 all match good published results.
 - **Only idea 3 (accepting near-misses) gets close to 3x:** 2.6-3.2x, and only if most of the other ideas work too. It **changes the answers**, so it must be reported separately. I would not promise it.
 - **Test first: idea 2.** It needs a short script and no rebuild, and its token counts are valid even while the CPU is clamped.
-- **Best new lead: the word table.** This is the last part of the model. It gives a score to each of the 248,320 possible tokens (words or parts of words). It is 16% of what one 9B pass reads, and 84% of what one MTP guess reads. Ideas 1 and 2 read less of it.
+- **New direction: the word table.** This is the last part of the model. It gives a score to each of the 248,320 possible tokens (words or parts of words). It is 16% of what one 9B pass reads, and 84% of what one MTP guess reads. Ideas 1 and 2 read less of it.
 
 ## How the numbers were made
 
@@ -40,7 +40,7 @@ Calculated speedups per prompt type:
 
 **Why 3x is so far away:** a round can never cost less than one pass, so even free guesses would need 3.0 usable tokens on the median prompt. At DFlash's price the need is about 4.4, and it delivers 2.85.
 
-## The ideas, best first
+## The ideas, ranked
 
 Order: effect on the median, then the chance that it works, then effort. Token numbers are for the factual prompt, which is the median in most setups.
 

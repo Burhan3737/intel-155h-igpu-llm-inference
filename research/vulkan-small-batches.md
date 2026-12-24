@@ -7,7 +7,7 @@
 ## Answer first
 
 - **Cause:** from 9 tokens on, llama.cpp switches to a different GPU program, made for long prompts. It always computes 32 tokens, even if only 9 are needed, and it keeps only part of this GPU busy. The switch itself is certain. Why the second program is so slow is about 80% sure.
-- **Best fix:** raise the limit for this switch from 8 to 16 tokens. That is a small change in the C++ code, and the GPU programs stay as they are. No flag, environment variable or newer official build does it.
+- **Proposed fix:** raise the limit for this switch from 8 to 16 tokens. That is a small change in the C++ code, and the GPU programs stay as they are. No flag, environment variable or newer official build does it.
 - **Expected cost after the fix:** 12 tokens take about 1.3 times as long as one token (now about 3.5), and 16 tokens about 1.5 times.
 - **Expected gain, with 11 guesses instead of 7:** about +14% on our own code and reasoning prompts, but only about +4% at the median of all 8 code and reasoning prompts (tokens counted, speeds calculated). **Nothing on factual, summary and creative prompts, and so nothing on the median of the 20 prompts.**
 - **The limit for going on was missed:** 1.24 times the usable tokens were needed on 4 of the 8 prompts, and only 2 reach it.
@@ -58,7 +58,7 @@ Cost of a pass compared with one token. **Longer drafts pay off only if 12 token
 | **Limit raised to 16 or 32** | **Small patch** | **1.3** (1.26-1.7) | **1.5** (1.4-2.3) | **1.9** (1.6-3.4) | **2.4** (1.8-4.6) | **Section 3** |
 | Narrow tiles for GPUs without matrix units | Large patch, new GPU code | 1.3-2.0 | 1.3-2.0 | 1.6-2.5 | 1.6-2.5 | Rough guess; not better than the line above |
 
-### Where the estimate for the best fix comes from
+### Where the estimate for the proposed fix comes from
 
 - **Low end:** the measured increase from 4 to 8 tokens (4.6 ms per token) simply continues.
 - **High end:** from 8 tokens on, the time grows in proportion to the tokens.

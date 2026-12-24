@@ -1,18 +1,18 @@
-# Published speedups, and what counts as impressive here
+# Published speedups, and how far they apply to this laptop
 
 Checked 2026-12-24 in papers, engine docs, pull requests and model cards. **Nothing was run on this laptop.** Every speed is someone else's, read in the source's own text, unless marked:
 
 - **[derived]**: my arithmetic from published numbers.
-- **[judgement]**: my opinion.
+- **[judgement]**: my own assessment.
 
 Section 9 lists what I could not confirm.
 
 ## 1. Short answer
 
-1. **Impressive for this laptop is about 1.5-2.5x writing speed** [judgement], for one user, with the same model file, averaged over varied prompts. 1.1-1.5x is solid. 2.5-3.5x is exceptional.
-2. **Our 3x target sits at the top of that scale.** Intel's own engineers report 2.8-3.4x for this same model, on a newer laptop with about 3.3 times our memory bandwidth ([Intel][intel-dflash]; bandwidth ratio derived). A proven 2x would already be a strong result.
-3. **"vLLM is 2-4x" is correct**, with two conditions. It is the total output for many users, and it is measured at the same waiting time as the systems it beat, such as FasterTransformer and Orca ([paper][vllm]). It is not a single-user speedup, so do not compare it with ours.
-4. **DFlash results on an Intel laptop already exist.** Intel published them on 30 July 2026, so never claim there are none. I found none for a Core Ultra 7 155H, for one RAM stick, or for llama.cpp on an Intel integrated GPU.
+1. **In tests by others, changes to the engine brought about 1.1-1.5x writing speed, and drafting often 1.5-2.5x.** Intel's own test of this model reached 2.8-3.4x. Section 4 has the sources; where one range ends and the next begins is my choice [judgement]. A result from this laptop is comparable only for one user, with the same model file, averaged over varied prompts.
+2. **Our target of 3x lies within Intel's range.** Intel's own engineers report 2.8-3.4x for this same model, on a newer laptop with about 3.3 times our memory bandwidth ([Intel][intel-dflash]; bandwidth ratio derived). 2x would be close to the [2.05x][890m] that one user measured with DFlash on an AMD integrated GPU, with another model.
+3. **"vLLM is 2-4x" is correct**, with two conditions. It is the total output for many users, and it is measured at the same waiting time as the systems it beat, such as FasterTransformer and Orca ([paper][vllm]). It is not a single-user speedup, so it cannot be compared with ours.
+4. **DFlash results on an Intel laptop already exist.** Intel published them on 30 July 2026. I found none for a Core Ultra 7 155H, for one RAM stick, or for llama.cpp on an Intel integrated GPU.
 5. **For one user and an unchanged model file, only drafting can pass the RAM limit** of about 8 tokens per second. Settings, kernels and core scheduling can only get closer to it.
 
 ## 2. Words used here
@@ -60,35 +60,35 @@ Section 9 lists what I could not confirm.
 - In the community thread, Core Ultra 300 chips read about 56 times faster than they write (1380 against 24.5 tok/s). Core Ultra 100 chips, our generation, manage about 23 times (185.5 against 8.2) [derived].
 - One user of a Core Ultra 9 285H found that drafting with an MoE model [slowed the integrated GPU down][285h]. They blamed missing matrix units, which are hardware for bulk multiplication. Our driver does not offer them either (`hardware.md`), so test drafting on the CPU too.
 
-## 4. Reading guide [judgement]
+## 4. What a result here can be compared with
 
-For **writing speed**, with one user, the same file and laptop, averaged over varied prompts:
+For **writing speed**, with one user, the same file and laptop, averaged over varied prompts. The limits between the ranges are my choice [judgement]:
 
-| Change | My reading | Why |
+| Speedup | How to read it | Sources and reasons |
 |---|---|---|
 | Under 1.05x | Noise | Normal variation between runs |
-| 1.05-1.1x | Unproven here | `CONTEXT.md` records an unexplained 8% gap between two identical runs |
-| 1.1-1.5x | **Solid** | Where good engine work lands: [1.23x][sycl] from a new GPU kernel on our chip generation, [1.09-1.22x][hybrid] from sharing work better between fast and slow cores, [1.39x][yoga] from picking tokens on the GPU of a 155H |
-| 1.5-2.5x | **Impressive** | Where drafting often lands in outside tests: 1.1-3.0x across methods in [Spec-Bench][specbench], [2.05x][890m] on an AMD integrated GPU, [1.64x][b65] on an Intel desktop card |
-| 2.5-3.5x | **Exceptional.** Publish commands and logs so others can rerun it | Equals Intel's own result for this model on much stronger hardware |
-| Above 3.5x on average | **Suspicious** until explained | Close to the most our RAM could allow, see below |
-| Past about 8 tok/s **without drafting** | **Measurement error** | One stick delivers at most 41.6 GB/s, and each token needs about 5.1 GB |
+| 1.05-1.1x | Not proven here | An unexplained 8% gap between two identical runs is on record (`method-review.md`, problem 5) |
+| 1.1-1.5x | Changes to the engine, in tests by others | [1.23x][sycl] from a new GPU kernel on our chip generation, [1.09-1.22x][hybrid] from sharing work better between fast and slow cores, [1.39x][yoga] from picking tokens on the GPU of a 155H |
+| 1.5-2.5x | Drafting, in many tests by others | 1.1-3.0x across methods in [Spec-Bench][specbench], [2.05x][890m] on an AMD integrated GPU, [1.64x][b65] on an Intel desktop card |
+| 2.5-3.5x | Intel's own result for this model, 2.8-3.4x | [Measured][intel-dflash] on a laptop with about 3.3 times our memory bandwidth. A result in this range needs its commands and logs, so that others can repeat it |
+| Above 3.5x on average | Needs an explanation first | Close to the most our RAM could allow, see below |
+| Past about 8 tok/s **without drafting** | A measurement error | One stick delivers at most 41.6 GB/s, and each token needs about 5.1 GB |
 
 - **The RAM limit with drafting** [derived]: with 7 guesses, Intel's laptop got 4.3-5.4 usable tokens per round. Here, a round must read the main model plus the draft, about 6.05 GB, or 1.19 normal tokens' worth. So RAM allows at most 3.6-4.6x, before counting any computing time.
 - **A more realistic range** [judgement]: Intel's rounds cost about 1.5-1.6 normal tokens [derived]. If ours cost 2-3, the same guesses would give about 1.4-2.7x. Measure the cost of one round early, because it predicts the result.
 - **Settings have little room.** If the default wrote at 6.5 tok/s, perfect tuning would be only 1.26x (8.2 / 6.5). Report how close we got to the limit, not only the multiplier.
 
-Other measurements need their own scale:
+Other measurements need their own comparison:
 
-- **Reading speed:** 1.3-1.6x is typical of good CPU kernel work (section 6). Above 3x, look for cached text, a 16-bit file, or a gain that only appears in long prompts. Moving from CPU to GPU is not a tuning win, because llama.cpp's default already uses the GPU.
+- **Reading speed:** 1.3-1.6x is typical of CPU kernel work (section 6). Above 3x, look for cached text, a 16-bit file, or a gain that only appears in long prompts. Moving from CPU to GPU is not a tuning win, because llama.cpp's default already uses the GPU.
 - **First-token wait:** no fair range exists, because it depends on how much text repeats. Report a first question and a follow-up question separately.
 - **Total output:** always a separate number. On one AMD integrated GPU, drafting made one user 1.9x faster but [four users together 26% slower][strix-users].
 
-## 5. How large multipliers mislead
+## 5. Why large multipliers are hard to compare
 
 | Trap | Real example | How we avoid it |
 |---|---|---|
-| **Weak "before"** | vLLM's launch post claims up to 24x against plain Hugging Face code, but [2.2-2.5x against a real rival][vllm-blog] in the same test. One Intel laptop owner's ["2.2x"][x7-358h] came from undoing a setting that kept part of the model on the CPU | Use untouched llama.cpp as "before", and say so |
+| **Weak "before"** | vLLM's launch post claims up to 24x against plain Hugging Face code, but [2.2-2.5x against another serving engine][vllm-blog] in the same test. One Intel laptop owner's ["2.2x"][x7-358h] came from undoing a setting that kept part of the model on the CPU | Use untouched llama.cpp as "before", and say so |
 | **Broken "before"** | An [open llama.cpp bug][moe-bug] makes one MoE model 2.5x slower on an Intel integrated GPU in newer builds. In 2024, an update made a 155H [1.25-1.5x slower][155h-bug] on the CPU | Check the "before" against the RAM limit, and against an older build if it looks low |
 | **All users added together** | NVIDIA's ["15x"][nvidia] is total output at a fixed speed per user. The same post gives an average of 2.3x per user for the same model | Report one-user speed |
 | **Best prompt only** | Same model and settings: [8.08x writing quicksort, 1.49x planning a day trip][dflash-pr] | Average over varied prompts, and show the worst |
@@ -104,7 +104,7 @@ Other measurements need their own scale:
 
 **Relevant to our MoE tests (rows 13 and 14):** the open bug above was reported on 23 December 2026 against build b13597. Ours, b13683, is newer. It was seen on another chip with one Qwen4-35B file, so it may not affect us. Run once with `GGML_VK_DISABLE_FUSION=1` before trusting an MoE baseline.
 
-## 6. Landmark results
+## 6. Results by technique
 
 | Technique | Published speedup | Measured on | Compared with | Same model? | Checked by others? |
 |---|---|---|---|---|---|
@@ -153,15 +153,15 @@ Writing speed for one user with the same main model file, unless stated. Most ro
 - **Chat length:** on Strix Halo, one user's DFlash gain faded from 1.8x in an empty chat to 1.02x at 32K tokens, while the newer DFlash2 held about 2x ([PR #27342][dflash2-pr]).
 - **Model type:** MoE models gain less, and some get slower.
 
-## 8. Safe wording
+## 8. How to state a result from this laptop
 
-Safe, once we have results:
+Supported by the sources, once we have results:
 
-- "On my laptop, Qwen3.5-9B went from X to Y tokens per second, for one user, with the same model file, averaged over N prompts."
+- "On this laptop, Qwen3.5-9B went from X to Y tokens per second, for one user, with the same model file, averaged over N prompts."
 - "For comparison, Intel reports 2.8-3.4x for this model on a newer laptop, using its own software."
 - "I couldn't find published numbers for this chip with one RAM stick."
 
-Avoid:
+Not supported, or misleading:
 
 - "First", or "nobody has tried DFlash on an Intel laptop". Intel has.
 - "As big as vLLM's 2-4x". That is total output for many users.

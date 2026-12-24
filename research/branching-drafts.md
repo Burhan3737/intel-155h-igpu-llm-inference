@@ -4,7 +4,7 @@
 
 ## Answer first
 
-**Don't build it now.** The count on 12 prose prompts missed its limit by a hair: +9.9% after costs, and 10% was needed (section 5). At the median of all 20 tuning prompts, branches would turn 2.15x into 2.29x (calculated).
+**Don't build it now.** The count on 12 prose prompts missed its limit: +9.9% after costs, and 10% was needed (section 5). At the median of all 20 tuning prompts, branches would turn 2.15x into 2.29x (calculated).
 
 - **What is left after the costs on our own prompts:** about +6 to +7% on the factual prompt, +9 to +10% on the summary and +12 to +13% on the creative one. Code and reasoning gain nothing. The calculated median of our five prompts rises from 1.92x to 2.03-2.06x, far from 3x.
 - **Copying the running state is not the obstacle.** I had assumed so, and it was wrong: the state (50 MB) does not have to be copied for each branch. Kept inside the GPU, all branches of a round together cost about 1-2% of its time.

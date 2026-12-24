@@ -178,7 +178,7 @@ python -I research\select_prompts.py --write --too-short ID ID    # would replac
 - It writes to `bench-next\prompts\`. Add `--prompts bench\prompts` for the other folder.
 - SHA-256 of the script, unchanged since before the draw: `ceee8658e2696c3546514591c1151338c8edca195f87daecb8a8c7686c905937`
 
-## 9. What a critic could still say
+## 9. Known limitations of the prompt set
 
 1. **The prompts are public and well known.** The model and its drafts may have seen them in training. The [page of the DFlash draft](https://huggingface.co/z-lab/Qwen3.5-9B-DFlash) names GSM8K and MT-Bench as its own test sets, and 24 of the 30 prompts come from those two. The [DFlash paper](https://arxiv.org/abs/2602.06036) names other data for training, but we found no check for overlap in it. Holding prompts back does not solve this, because both halves come from the same sets. **Counter-check:** our ten self-written prompts are unpublished, so report them separately. If they gain clearly less, the public prompts flatter drafting.
 2. **There are few of them.** With three per type and set, one unusual prompt can move the result of its type. Spec-Bench has only ten coding prompts, so all ten are used, and the draw only decided their order.

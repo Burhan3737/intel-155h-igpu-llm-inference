@@ -1,0 +1,105 @@
+{
+ "run_id": "20261224T143636Z_server-cpu_quality-reference_ab6e",
+ "kind": "quality-reference",
+ "session": "20261224T142107Z-quality",
+ "purpose": "benchmark",
+ "runs": [
+  "20261224T142128Z_server-cpu_quality_8ed1",
+  "20261224T142848Z_server-cpu_quality_a842"
+ ],
+ "config": {
+  "engine": "llama-server",
+  "build": "llama_cpp",
+  "model": "main",
+  "draft_model": null,
+  "track": "A",
+  "args": [
+   "-dev",
+   "none"
+  ],
+  "env": {},
+  "mode": "standard",
+  "prompt_set": "standard",
+  "caching": false,
+  "disk_cache": false,
+  "parallel": 1,
+  "fresh_server": false,
+  "repetitions": 1,
+  "thinking": false,
+  "temperature": 0,
+  "top_p": null,
+  "top_k": null,
+  "min_p": null,
+  "warmup": 1,
+  "context": 8192,
+  "max_tokens": 600,
+  "seed": 42,
+  "rep_delay_s": 5,
+  "headline_warmup_minutes": 5,
+  "headline_minutes": 25,
+  "request_timeout_s": 1800,
+  "request_limit_s": 3600,
+  "load_timeout_s": 600,
+  "start_temp_c": {
+   "TZS0": 52,
+   "TZS1": 45
+  },
+  "start_load_pct": 5,
+  "cooldown_limit_s": 15,
+  "name": "server-cpu",
+  "row": 1,
+  "base": "server-default",
+  "note": "CPU only, default threads (16)",
+  "prompts": [
+   "quality/01-arithmetic",
+   "quality/02-average-speed",
+   "quality/03-date",
+   "quality/04-code-output",
+   "quality/05-balanced-brackets",
+   "quality/06-merge-intervals",
+   "quality/07-binary-search",
+   "quality/08-json",
+   "quality/09-sort-words",
+   "quality/10-locker-code"
+  ]
+ },
+ "model": {
+  "name": "main",
+  "file": "models/gguf/Qwen3.5-9B-Q4_K_M.gguf",
+  "size_bytes": 5680522464,
+  "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+  "source": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+  "prompt_prefix": "<|im_start|>user\n",
+  "prompt_suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+ },
+ "counted": [
+  "02-average-speed",
+  "04-code-output",
+  "05-balanced-brackets",
+  "06-merge-intervals",
+  "07-binary-search",
+  "10-locker-code"
+ ],
+ "dropped": {
+  "01-arithmetic": "failed in the reference: last number is 409.0, expected 430.0",
+  "03-date": "failed in the reference: reached the token limit",
+  "08-json": "failed in the reference: wrong content: {\"name\": \"Priya\", \"qty\": 5, \"total\": 24.25}",
+  "09-sort-words": "failed in the reference: last line is 'apple, banana, fig, kiwi, pear'"
+ },
+ "texts": {
+  "01-arithmetic": "409",
+  "02-average-speed": "To find the average speed for the whole trip, we must use the formula:\n\n$$ \\text{Average Speed} = \\frac{\\text{Total Distance}}{\\text{Total Time}} $$\n\n**Important Note:** Average speed is **not** the simple arithmetic mean of the two speeds ($\\frac{60+80}{2} = 70$). It is the total distance divided by the total time taken.\n\n### Step 1: Calculate the time for each segment\n\n**Segment 1:**\n*   Distance ($d_1$) = $180 \\text{ km}$\n*   Speed ($v_1$) = $60 \\text{ km/h}$\n*   Time ($t_1$) = $\\frac{d_1}{v_1} = \\frac{180}{60} = 3 \\text{ hours}$\n\n**Segment 2:**\n*   Distance ($d_2$) = $240 \\text{ km}$\n*   Speed ($v_2$) = $80 \\text{ km/h}$\n*   Time ($t_2$) = $\\frac{d_2}{v_2} = \\frac{240}{80} = 3 \\text{ hours}$\n\n### Step 2: Calculate the totals\n\n*   **Total Distance ($D$):**\n    $$ D = d_1 + d_2 = 180 + 240 = 420 \\text{ km} $$\n\n*   **Total Time ($T$):**\n    $$ T = t_1 + t_2 = 3 + 3 = 6 \\text{ hours} $$\n\n### Step 3: Calculate the average speed\n\n$$ \\text{Average Speed} = \\frac{420 \\text{ km}}{6 \\text{ h}} = 70 \\text{ km/h} $$\n\n*(Note: In this specific case, the result happens to be the arithmetic mean because the time spent at each speed was equal.)*\n\n### Final Answer\nThe average speed for the whole trip is **70 km/h**.",
+  "03-date": "To find the date 100 days after February 27, 2024, we need to account for the number of days in each month and the fact that 2024 is a leap year.\n\n### Step 1: Determine if 2024 is a leap year\nA year is a leap year if it is divisible by 4 (except for end-of-century years, which must be divisible by 400).\n$2024 \\div 4 = 506$ with no remainder.\nTherefore, **2024 is a leap year**, and February has **29 days**.\n\n### Step 2: Calculate remaining days in February\nStart date: February 27, 2024.\nDays remaining in February (including the 27th? No, we count forward from the 27th).\n- Days left in February after the 27th: $29 - 27 = 2$ days (Feb 28 and Feb 29).\n- Days used so far: 2.\n- Days remaining to reach 100: $100 - 2 = 98$ days.\n\n### Step 3: Subtract days from subsequent months\nNow we move to March and subtract the full days of each month until we reach the target count.\n\n- **March**: 31 days\n  - Remaining days needed: $98 - 31 = 67$\n  - Current date: March 31, 2024\n\n- **April**: 30 days\n  - Remaining days needed: $67 - 30 = 37$\n  - Current date: April 30, 2024\n\n- **May**: 31 days\n  - Remaining days needed: $37 - 31 = 6$\n  - Current date: May 31, 2024\n\n### Step 4: Add the final remaining days\nWe have 6 days left to add to the end of May.\n- Start: May 31\n- Add 6 days:\n  - June 1 (1 day)\n  - June 2 (2 days)\n  - June 3 (3 days)\n  - June 4 (4 days)\n  - June 5 (5 days)\n  - June 6 (6 days)\n\nThe final date is June 6, 2024.\n\n### Verification\nLet's sum the days:\n- Feb 27 to Feb 29: 2 days\n- March: 31 days\n- April: 30 days\n- May: 31 days\n- June 1 to June 6: 6 days",
+  "04-code-output": "To determine the output, let's trace the execution of the function `f` step-by-step with the input list `[3, 4, 7, 10, 5]`.\n\nThe function iterates through the list using `enumerate`, which provides both the index `i` and the value `x`.\n- If `x` is even (`x % 2 == 0`), it appends `x * i` to the end of the list `out`.\n- If `x` is odd, it inserts `x` at the **beginning** of the list `out` (index 0). This operation shifts all existing elements to the right.\n\n**Initial State:**\n`out = []`\n\n**Iteration 1:**\n- `i = 0`, `x = 3`\n- `3` is odd.\n- Action: `out.insert(0, 3)`\n- `out` becomes: `[3]`\n\n**Iteration 2:**\n- `i = 1`, `x = 4`\n- `4` is even.\n- Action: `out.append(4 * 1)` $\\rightarrow$ `out.append(4)`\n- `out` becomes: `[3, 4]`\n\n**Iteration 3:**\n- `i = 2`, `x = 7`\n- `7` is odd.\n- Action: `out.insert(0, 7)`\n- `out` becomes: `[7, 3, 4]`\n\n**Iteration 4:**\n- `i = 3`, `x = 10`\n- `10` is even.\n- Action: `out.append(10 * 3)` $\\rightarrow$ `out.append(30)`\n- `out` becomes: `[7, 3, 4, 30]`\n\n**Iteration 5:**\n- `i = 4`, `x = 5`\n- `5` is odd.\n- Action: `out.insert(0, 5)`\n- `out` becomes: `[5, 7, 3, 4, 30]`\n\nThe function returns `[5, 7, 3, 4, 30]`.\n\n```python\n[5, 7, 3, 4, 30]\n```",
+  "05-balanced-brackets": "```python\ndef is_balanced(s):\n    stack = []\n    pairs = {')': '(', ']': '[', '}': '{'}\n    opening = set(pairs.values())\n    \n    for char in s:\n        if char in opening:\n            stack.append(char)\n        elif char in pairs:\n            if not stack or stack[-1] != pairs[char]:\n                return False\n            stack.pop()\n    \n    return len(stack) == 0\n```",
+  "06-merge-intervals": "```python\ndef merge_intervals(x):\n    if not x:\n        return []\n    \n    # Sort intervals by start time\n    x.sort(key=lambda interval: interval[0])\n    \n    merged = [x[0]]\n    \n    for current_start, current_end in x[1:]:\n        last_start, last_end = merged[-1]\n        \n        # If the current interval overlaps or touches the last one, merge them\n        if current_start <= last_end:\n            # Update the end of the last interval to the maximum of both ends\n            merged[-1] = [last_start, max(last_end, current_end)]\n        else:\n            # No overlap, add the current interval as a new one\n            merged.append([current_start, current_end])\n    \n    return merged\n```",
+  "07-binary-search": "```python\ndef find(a, x):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        m = (lo + hi) // 2\n        if a[m] == x:\n            return m\n        if a[m] < x:\n            lo = m + 1\n        else:\n            hi = m\n    return -1\n```",
+  "08-json": "{\n  \"name\": \"Priya\",\n  \"qty\": 5,\n  \"total\": 24.25\n}",
+  "09-sort-words": "apple, banana, fig, kiwi, pear",
+  "10-locker-code": "Based on the notes provided, the locker code is **7Q4-MANGO-58**.\n\nThis is found in the paragraph discussing arrival procedures: \"Valuables belong in the grey locker next to the window, which all volunteers share. The locker code is 7Q4-MANGO-58.\""
+ },
+ "public_copy": {
+  "original_sha256": "1a2d6ef6a1d025d320b008e05329ef10160cfc7e44342e2b1c1a9337e91bcdbe",
+  "left_out": "whether somebody was at the laptop and when the lid moved; texts and token numbers of the answers about news articles"
+ }
+}

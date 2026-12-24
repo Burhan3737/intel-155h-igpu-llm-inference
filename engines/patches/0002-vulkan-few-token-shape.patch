@@ -1,0 +1,112 @@
+ggml-vulkan: adjustable shape of the few-token programs
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b). Apply with: git apply -p1 <this file>
+
+The GPU works through a matrix in small groups of workers. How many matrix rows a group handles, how many workers it has
+and how many of them share a hardware thread is fixed per vendor. This patch lets the environment choose, so that the
+best shape for this GPU can be found without new builds. Not set, or 0: everything as before.
+
+For passes of 2 or more tokens (integer programs):
+  GGML_VK_RM_KQ_INT=1|2|4|8       rows per group, Q3_K to Q6_K (the 9B). Default on Intel: 1
+  GGML_VK_RM_STDQ_INT=1|2|4|8     rows per group, Q4_0 and Q8_0 (the DFlash helper). Default on Intel: 2
+  GGML_VK_MMVQ_SUBGROUP=8|16|32   workers per hardware thread. Default on Intel: the smallest that the driver offers
+  GGML_VK_MMVQ_LARGE_M=<rows>     groups 4 times as large for matrices of up to this many rows. Default on Intel: never
+For passes of 1 token (float programs):
+  GGML_VK_RM_KQ=1|2|4|8           rows per group, Q2_K to Q6_K. Default on Intel: 2
+  GGML_VK_RM_STDQ=1|2|4|8         rows per group, Q8_0; Q4_0 gets twice as many. Default on Intel: 2
+  GGML_VK_MMV_LARGE_M=<rows>      groups 4 times as large for matrices of up to this many rows.
+                                  Default on Intel: 8192, for Q6_K 4095
+
+Proof:   the log says "ggml_vulkan: <variable>=<value>" once for each variable that is in use, as a warning, because
+         llama-server hides less important lines by default. For a value that the GPU cannot use, the line ends with
+         " is not supported and has no effect".
+Credit:  based on patch 0001 of yoga-ai by francescobianco (MIT), who tuned the same chip with faster memory. New here:
+         the check of the values, the log line, GGML_VK_MMVQ_SUBGROUP and GGML_VK_MMV_LARGE_M.
+Details: research\round-anatomy.md
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1907,6 +1907,28 @@ static uint32_t ggml_vk_gated_delta_net_shmem_size(uint32_t v, bool coopmat2, bo
+     return qk + state + p_inv + delta_solved + lower + scan;
+ }
+
++// Reads a power of two from the environment. Returns 0 if nothing changes. WARN, because llama-server hides INFO by default.
++static uint32_t ggml_vk_env_pow2(const char * name, uint32_t lowest, uint32_t highest) {
++    const char * s = getenv(name);
++    const uint32_t value = s ? (uint32_t) atoi(s) : 0;
++    if (!value) {
++        return 0;
++    }
++    const bool ok = value >= lowest && value <= highest && (value & (value - 1)) == 0;
++    GGML_LOG_WARN("ggml_vulkan: %s=%u%s\n", name, value, ok ? "" : " is not supported and has no effect");
++    return ok ? value : 0;
++}
++
++// The same for a number of matrix rows
++static uint32_t ggml_vk_env_rows(const char * name) {
++    const char * s = getenv(name);
++    const int value = s ? std::max(atoi(s), 0) : 0;
++    if (value) {
++        GGML_LOG_WARN("ggml_vulkan: %s=%d\n", name, value);
++    }
++    return (uint32_t) value;
++}
++
+ // Specialization constants of ssm_scan_cm2.comp and ssm_scan_prefill.comp.
+ static constexpr uint32_t GGML_VK_SSM_CM2_T = 32;
+ static constexpr uint32_t GGML_VK_SSM_CM2_ROWS = 32;
+@@ -3952,6 +3974,16 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+         rm_stdq = 2;
+         rm_stdq_int = 2;
+     }
++    // Matrix rows per workgroup. _INT: the integer programs, which Intel uses for 2 or more columns.
++    // KQ: Q3_K to Q6_K, STDQ: Q4_0, Q8_0 and the other formats without a K.
++    static const uint32_t env_stdq     = ggml_vk_env_pow2("GGML_VK_RM_STDQ",     1, 8);
++    static const uint32_t env_kq       = ggml_vk_env_pow2("GGML_VK_RM_KQ",       1, 8);
++    static const uint32_t env_stdq_int = ggml_vk_env_pow2("GGML_VK_RM_STDQ_INT", 1, 8);
++    static const uint32_t env_kq_int   = ggml_vk_env_pow2("GGML_VK_RM_KQ_INT",   1, 8);
++    rm_stdq     = env_stdq     ? env_stdq     : rm_stdq;
++    rm_kq       = env_kq       ? env_kq       : rm_kq;
++    rm_stdq_int = env_stdq_int ? env_stdq_int : rm_stdq_int;
++    rm_kq_int   = env_kq_int   ? env_kq_int   : rm_kq_int;
+     const bool is_rdna3_or_4 = device->vendor_id == VK_VENDOR_ID_AMD && (device->architecture == AMD_RDNA3 || device->architecture == AMD_RDNA4);
+     // RDNA3/4 and NVIDIA except pre-Turing: use 4 rows for MUL_MAT_ID MMVQ.
+     auto const &rm_id = [&](uint32_t rows) {
+@@ -4082,7 +4114,12 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             create_mat_vec_pipelines(device->pipeline_dequant_mul_mat_vec_f16[w][GGML_TYPE_F8_E4M3][i], FP8_DMMV_SHADERS(arr_dmmv_f8_e4m3_f16, reduc16), mul_mat_vec_num_bindings, sizeof(vk_mat_vec_push_constants), {rm_iq, 1, 1}, {wg_size_subgroup16, rm_iq, i+1}, true, use_subgroups16, force_subgroup_size16);
+ 
+             if (device->integer_dot_product) {
+-                const uint32_t subgroup_size_int = (device->vendor_id == VK_VENDOR_ID_INTEL && device->subgroup_size_control) ? device->subgroup_min_size : device->subgroup_size;
++                uint32_t subgroup_size_int = (device->vendor_id == VK_VENDOR_ID_INTEL && device->subgroup_size_control) ? device->subgroup_min_size : device->subgroup_size;
++                // Workers per hardware thread, within the limits of the driver
++                static const uint32_t env_subgroup = ggml_vk_env_pow2("GGML_VK_MMVQ_SUBGROUP", device->subgroup_min_size, device->subgroup_size_control ? device->subgroup_max_size : 0);
++                if (env_subgroup) {
++                    subgroup_size_int = env_subgroup;
++                }
+                 const uint32_t wg_size_subgroup_int = (w == DMMV_WG_SIZE_SUBGROUP) ? subgroup_size_int : (subgroup_size_int * 4);
+ 
+                 const struct {
+@@ -7314,6 +7351,11 @@ static vk_pipeline ggml_vk_get_dequantize_mul_mat_vec(ggml_backend_vk_context *
+                 dmmv_wg = DMMV_WG_SIZE_LARGE;
+             }
+         }
++        // GGML_VK_MMV_LARGE_M: use the larger workgroups for up to this many rows, whatever the type
++        static const uint32_t large_m = ggml_vk_env_rows("GGML_VK_MMV_LARGE_M");
++        if (large_m) {
++            dmmv_wg = m <= large_m && k >= 1024 ? DMMV_WG_SIZE_LARGE : DMMV_WG_SIZE_SUBGROUP;
++        }
+     } else if (ctx->device->architecture == vk_device_architecture::AMD_RDNA3 && m <= 8192) {
+         // Quantized types only gain on large matrices with a single column.
+         const bool large = ggml_is_quantized(a_type) ? (num_cols == 1 && m >= 4096 && k >= 8192)
+@@ -7326,7 +7368,9 @@ static vk_pipeline ggml_vk_get_dequantize_mul_mat_vec(ggml_backend_vk_context *
+     const size_t dst_idx = d_type == GGML_TYPE_BF16;
+     if (b_type == GGML_TYPE_Q8_1) {
+         if (ctx->device->vendor_id == VK_VENDOR_ID_INTEL) {
+-            dmmv_wg = DMMV_WG_SIZE_SUBGROUP;
++            // GGML_VK_MMVQ_LARGE_M: use the larger workgroups for up to this many rows. Small matrices do not fill the GPU otherwise.
++            static const uint32_t large_m = ggml_vk_env_rows("GGML_VK_MMVQ_LARGE_M");
++            dmmv_wg = m <= large_m ? DMMV_WG_SIZE_LARGE : DMMV_WG_SIZE_SUBGROUP;
+         }
+         return ctx->device->pipeline_dequant_mul_mat_vec_q8_1[dmmv_wg][a_type][num_cols-1][dst_idx];
+     }

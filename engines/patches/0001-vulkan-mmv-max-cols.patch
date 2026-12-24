@@ -1,0 +1,71 @@
+ggml-vulkan: adjustable limit for the few-token programs
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b). Apply with: git apply -p1 <this file>
+
+llama.cpp has fast GPU programs for matrix steps with up to 8 tokens (mul_mat_vec). From 9 tokens on, it uses the
+programs for many tokens, which are about 3 times slower per pass on this GPU. This patch creates the few-token
+programs for up to 32 tokens and lets the environment choose the limit.
+
+Switch:  GGML_VK_MMV_MAX_COLS=1..32. Not set, 0 or 8: as before.
+Proof:   with any other limit, the log says "ggml_vulkan: GGML_VK_MMV_MAX_COLS=<limit>" once, as a warning, because
+         llama-server hides less important lines by default.
+Credit:  idea and name of the variable from PR #27652 and vulkancliff by djcdevelopment (MIT).
+Details: research\vulkan-small-batches.md
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -453,7 +453,10 @@ struct vk_queue {
+     bool transfer_only;
+ };
+ 
+-static constexpr uint32_t mul_mat_vec_max_cols = 8;
++// The mul_mat_vec programs exist for up to mul_mat_vec_max_cols columns (tokens). By default, they are used for up to
++// mul_mat_vec_default_cols of them, see ggml_vk_mul_mat_vec_max_cols.
++static constexpr uint32_t mul_mat_vec_max_cols     = 32;
++static constexpr uint32_t mul_mat_vec_default_cols = 8;
+ 
+ static constexpr uint32_t p021_max_gqa_ratio = 8;
+ 
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1886,7 +1886,19 @@ static vk_xe_fa_tuning_params get_xe_fa_tuning_params(const vk_device& device, c
+ 
+ // CM2 uses narrow tiles for 5 <= N <= 32; CM1 uses them for 9 <= N <= 32.
+ static uint32_t ggml_vk_mul_mat_vec_max_cols(const vk_device & device) {
+-    return device->coopmat2 && !device->disable_narrow_mul_mat ? 4u : mul_mat_vec_max_cols;
++    if (device->coopmat2 && !device->disable_narrow_mul_mat) {
++        return 4u;
++    }
++    // GGML_VK_MMV_MAX_COLS=1..32: use the mul_mat_vec programs for up to this many columns instead of 8. 0: no change
++    static const uint32_t limit = [] {
++        const char * s = getenv("GGML_VK_MMV_MAX_COLS");
++        const uint32_t cols = s && atoi(s) > 0 ? std::min((uint32_t) atoi(s), mul_mat_vec_max_cols) : mul_mat_vec_default_cols;
++        if (cols != mul_mat_vec_default_cols) {
++            GGML_LOG_WARN("ggml_vulkan: GGML_VK_MMV_MAX_COLS=%u\n", cols); // llama-server hides INFO by default
++        }
++        return cols;
++    }();
++    return limit;
+ }
+ 
+ static uint32_t ggml_vk_gated_delta_net_shmem_size(uint32_t v, bool coopmat2, bool replay = false) {
+@@ -9424,7 +9436,7 @@ static bool ggml_vk_can_use_mul_mat_small_k(const ggml_backend_vk_context * ctx,
+     return ctx->num_additional_fused_ops == 0 &&
+         src0->ne[0] <= mul_mat_small_k_max_k && src0->ne[1] <= ggml_vk_mul_mat_small_k_max_m(ctx->device) &&
+         // shapes that mul_mat_vec can take on any device keep their path, and their fused epilogues
+-        src1->ne[1] > mul_mat_vec_max_cols &&
++        src1->ne[1] > mul_mat_vec_default_cols &&
+         ctx->device->pipeline_mul_mat_small_k[src0->type] != nullptr &&
+         src1->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 &&
+         ggml_is_contiguous(dst) && ggml_nelements(dst) <= INT32_MAX;
+@@ -9819,7 +9831,7 @@ vk_mul_mat_path ggml_vk_mul_mat_path(const ggml_backend_vk_context * ctx, const
+         dst->type == GGML_TYPE_F32 &&
+         (src0->type == GGML_TYPE_F32 || src0->type == GGML_TYPE_F16) &&
+         (src1->type == GGML_TYPE_F32 || src1->type == GGML_TYPE_F16 || src1->type == GGML_TYPE_BF16 || ggml_is_quantized(src1->type)) &&
+-        dst->ne[0] == 1 && dst->ne[1] > mul_mat_vec_max_cols &&
++        dst->ne[0] == 1 && dst->ne[1] > mul_mat_vec_default_cols &&
+         src0->ne[2] == 1 && src0->ne[3] == 1 &&
+         src1->ne[2] == 1 && src1->ne[3] == 1 &&
+         ggml_is_contiguous(src0) && ggml_is_contiguous(src1) && ggml_is_contiguous(dst) &&

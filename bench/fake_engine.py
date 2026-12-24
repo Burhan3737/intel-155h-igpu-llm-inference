@@ -1,0 +1,206 @@
+"""A stand-in for llama-server and llama-bench, used only by test_bench.py.
+
+It loads no model and calculates nothing. It answers in the formats of build 13683, remembers prompts like a real
+prompt cache, and misbehaves on purpose when the variable LLAMA_FAKE names a fault.
+"""
+import itertools
+import json
+import math
+import os
+import re
+import sys
+import threading
+import time
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+FAULT = os.environ.get("LLAMA_FAKE", "")
+FAULT_ON = os.environ.get("LLAMA_FAKE_ON", "")  # the faults "loop", "silent" and "pause" only strike prompts with this text
+ROUND = int(os.environ.get("LLAMA_FAKE_ROUND", 2)) if "--spec-type" in sys.argv else 1  # with drafting, tokens come in groups
+SPEED = float(os.environ.get("LLAMA_FAKE_TPS", 500))  # tokens per second when writing; reading is ten times faster
+ANSWERS = {  # part of a quality question: a correct answer
+    "17 * 23": "430", "240 km at 80": "The average speed is **70 km/h**.", "100 days after": "It is 2024-06-06.",
+    "What does this print": "[5, 7, 3, 4, 30]",
+    "is_balanced": "```python\ndef is_balanced(s):\n    stack = []\n    for c in s:\n        if c in '([{':\n"
+                   "            stack.append(c)\n        elif c in ')]}':\n            if not stack or stack.pop() + c "
+                   "not in ('()', '[]', '{}'):\n                return False\n    return not stack\n```",
+    "merge_intervals(x)": "```python\ndef merge_intervals(x):\n    out = []\n    for a, b in sorted(x):\n"
+                          "        if out and a <= out[-1][1]:\n            out[-1][1] = max(out[-1][1], b)\n"
+                          "        else:\n            out.append([a, b])\n    return out\n```",
+    "binary search": "```python\ndef find(a, x):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        m = (lo + hi) // 2\n"
+                     "        if a[m] == x:\n            return m\n        if a[m] < x:\n            lo = m + 1\n"
+                     "        else:\n            hi = m\n    return -1\n```",
+    "Priya": '{"name": "Priya", "qty": 5, "total": 28.0}', "Sort by length": "fig, kiwi, pear, apple, banana",
+    "HARBOUR MUSEUM": "The code is 7Q4-MANGO-58."}
+
+
+def arg(flag, default=None):
+    return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else default
+
+
+def log(line):
+    print(line, file=sys.stderr, flush=True)
+
+
+def tokens(text):
+    return re.findall(r"\s*\w+|\s*[^\w\s]", text)
+
+
+def token_id(text):
+    """The same number for the same word, like in a real vocabulary. 0 ends an answer."""
+    return zlib.crc32(text.encode()) % 100000 + 1
+
+
+def template(messages, thinking):
+    text = "".join(f"<|im_start|>{m['role']}\n{m['content']}<|im_end|>\n" for m in messages)
+    return text + "<|im_start|>assistant\n" + ("<think>\n" if thinking else "<think>\n\n</think>\n\n") + "x" * (FAULT == "template")
+
+
+class Handler(BaseHTTPRequestHandler):
+    memory = {}  # slot: tokens it still knows
+    free = list(range(int(arg("-np", 1))))
+    lock = threading.Condition()
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, data, status=200):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def event(self, data):
+        self.wfile.write(f"data: {json.dumps(data) if data != '[DONE]' else data}\n\n".encode())
+        self.wfile.flush()
+
+    def do_GET(self):
+        self.reply({"status": "ok"})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        think = body.get("chat_template_kwargs", {}).get("enable_thinking", arg("--reasoning") != "off")
+        if self.path == "/tokenize":
+            return self.reply({"tokens": [token_id(t) for t in tokens(body["content"])]})
+        if body.get("n_probs"):
+            return self.reply(self.likeliest(body["prompt"]))
+        if self.path == "/apply-template":
+            return self.reply({"prompt": template(body["messages"], think)})
+        if self.path.startswith("/slots/0"):
+            file = Path(arg("--slot-save-path"), body["filename"])
+            if self.path.endswith("save"):
+                file.write_text(json.dumps(self.memory[0]), encoding="utf-8")
+            else:
+                self.memory[0] = json.loads(file.read_text(encoding="utf-8"))
+            return self.reply({})
+        chat = self.path == "/v1/chat/completions"
+        prompt = template(body["messages"], think) if chat else body["prompt"]
+        with self.lock:
+            while not self.free:
+                self.lock.wait()
+            slot = self.free.pop(0)
+        try:
+            self.answer(slot, prompt, body, chat, think and chat)
+        finally:
+            with self.lock:
+                self.free.append(slot)
+                self.lock.notify()
+
+    @staticmethod
+    def text(prompt):
+        text = next((a for q, a in ANSWERS.items() if q in prompt), " ".join(f"w{i}" for i in range(40)))
+        if FAULT == "wrong-answer" and text == "430":
+            text = "431"
+        # Another setup that goes over to another word in the middle, as drafting can do. "stops": it ends the answer there.
+        return text.replace(" w20 ", " other " if FAULT == "other-word" else " w20 ").split(" w20" if FAULT == "stops" else "\0")[0]
+
+    def likeliest(self, prompt):
+        """The next word after a started answer has 41%, "other" 40.5%, the end 10%."""
+        start, *ids = prompt
+        rest = [t for t in tokens(self.text(start))][len(ids):]
+        found = [(rest[0], 0.41), (" other", 0.405), ("", 0.1)] if rest else [("", 0.9), (" other", 0.05)]
+        return {"completion_probabilities": [{"top_logprobs": [
+            {"id": token_id(t) if t else 0, "token": t, "logprob": math.log(p)} for t, p in found]}]}
+
+    def answer(self, slot, prompt, body, chat, think):
+        self.send_response(200)
+        self.end_headers()
+        read, limit = tokens(prompt), body.get("max_tokens") or body["n_predict"]
+        known, cached = self.memory.get(slot, []), 0
+        if body["cache_prompt"] and "--no-cache-prompt" not in sys.argv:
+            while cached < min(len(known), len(read) - 1) and known[cached] == read[cached]:
+                cached += 1
+        cached = 5 if FAULT == "cache" else cached
+        t0 = time.perf_counter()
+        time.sleep((len(read) - cached) / SPEED / 10)
+        t1 = time.perf_counter()
+        text = self.text(prompt)
+        thoughts = tokens(" ".join(f"t{i}" for i in range(int(arg("--reasoning-budget", 40))))) if think else []
+        written = [*[(t, True) for t in thoughts], *[(t, False) for t in tokens(text)]]
+        stop, written = "limit" if len(written) > limit else "eos", written[:limit]
+        stuck = FAULT in ("loop", "silent", "pause") and FAULT_ON in prompt
+        if stuck and FAULT == "loop":
+            written = itertools.chain(written, itertools.repeat((" again", False)))
+        for i, (t, thought) in enumerate(written):
+            if FAULT == "die" and i == 3:
+                os._exit(3)
+            if stuck and FAULT == "silent" and i == 3:
+                time.sleep(600)
+            if stuck and FAULT == "pause" and i == 20:
+                time.sleep(1.5)
+                t1 += 1.5
+            due = -(-i // ROUND) * ROUND  # the first token comes from reading the prompt, then whole rounds
+            time.sleep(max(0, t1 + due / SPEED - time.perf_counter()))
+            self.event({"choices": [{"delta": {"reasoning_content" if thought else "content": t}}]} if chat
+                       else {"index": 0, "content": t, "tokens": [token_id(t)], "stop": False, "id_slot": -1, "tokens_predicted": i + 1,
+                             "tokens_evaluated": len(read)})
+        t2 = time.perf_counter()
+        self.memory[slot] = read + [t for t, _ in written]
+        n, new = len(written), len(read) - cached
+        timings = {"cache_n": cached, "prompt_n": new, "prompt_ms": (t1 - t0) * 1e3, "prompt_per_second": new / (t1 - t0),
+                   "predicted_n": n, "predicted_ms": (t2 - t1) * 1e3, "predicted_per_second": (n - 1) / (t2 - t1)}
+        if "--spec-type" in sys.argv:
+            timings.update(draft_n=n, draft_n_accepted=n // 2)
+        if chat:  # the reason and the timings in separate messages, the less convenient of the two possible forms
+            self.event({"choices": [{"delta": {}, "finish_reason": "length" if stop == "limit" else "stop"}]})
+            self.event({"choices": [], "timings": timings})
+            self.event("[DONE]")
+        else:
+            self.event({"content": "", "stop": True, "id_slot": slot, "stop_type": stop, "timings": timings, "prompt": f"secret copy: {prompt}"})
+        for name, ms, count, tps in (("prompt eval", timings["prompt_ms"], new, timings["prompt_per_second"]),
+                                     ("       eval", timings["predicted_ms"], n, timings["predicted_per_second"])):
+            tps *= 1.1 if FAULT == "speed" else 1
+            log(f"0.01.000.000 I slot print_timing: id  {slot} | task {id(body)} | {name} time = {ms:10.2f} ms / {count:5d} tokens "
+                f"({ms / count:8.2f} ms per token, {tps:8.2f} tokens per second)")
+
+
+def server():
+    if "--no-such-flag" in sys.argv:
+        log("error: invalid argument: --no-such-flag")
+        sys.exit(1)
+    log("load_tensors:   CPU_Mapped model buffer size =   100.00 MiB")
+    ThreadingHTTPServer.allow_reuse_address = False
+    ThreadingHTTPServer(("127.0.0.1", int(arg("--port"))), Handler).serve_forever()
+
+
+def bench():
+    several = {f: [int(x) for x in arg(f, "0").split(",")] for f in ("-p", "-n", "-d")}
+    rows = []
+    for depth in several["-d"]:
+        for p, n in [(p, 0) for p in several["-p"] if p] + [(0, n) for n in several["-n"] if n]:
+            took = []
+            for _ in range(int(arg("-r"))):
+                t0 = time.perf_counter_ns()
+                time.sleep((p / 10 + n) / SPEED)
+                took.append(time.perf_counter_ns() - t0)
+            speeds = [(p + n) / (ns / 1e9) for ns in took]
+            rows.append(json.dumps({"build_number": 13683, "n_prompt": p, "n_gen": n, "n_depth": depth, "stddev_ts": 0,
+                                    "avg_ts": sum(speeds) / len(speeds) * (1.1 if FAULT == "speed" else 1), "samples_ns": took}))
+            if FAULT != "late":
+                print(rows.pop(), flush=True)
+    print("\n".join(rows))
+
+
+bench() if "jsonl" in sys.argv else server()

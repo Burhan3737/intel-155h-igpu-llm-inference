@@ -1,0 +1,170 @@
+# Benchmark configuration. All paths are relative to the project root.
+# See README.md for the commands and the meaning of each figure.
+
+[defaults]
+repetitions = 5          # measured repetitions per prompt; fewer than 5 is rejected
+warmup = 1               # discarded repetitions per prompt; recorded, never counted
+context = 4096
+max_tokens = 256         # generation stops earlier if the model ends its answer
+seed = 42                # temperature is always 0
+prompt_set = "standard"
+cooldown_s = 60          # idle time before every run except the first
+rep_delay_s = 5          # idle time before every measured repetition
+sustained_minutes = 10   # default length of the "sustain" command
+request_timeout_s = 1800 # longest silence allowed from an engine
+load_timeout_s = 600
+
+[engines.llama_cpp]
+dir = "engines/llama.cpp-b13683-vulkan"
+version = "13683"
+port = 18080
+
+[prompt_sets]
+standard = ["code", "factual", "summary", "creative", "reasoning"]
+short = ["factual"]
+
+# ---------------------------------------------------------------- models
+# prompt_prefix / prompt_suffix are the model's chat template around one user message,
+# with thinking turned off. The harness compares them with the template inside the file.
+
+[models.main]
+path = "models/gguf/Qwen3.5-9B-Q4_K_M.gguf"
+sha256 = "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+source = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF"
+prompt_prefix = "<|im_start|>user\n"
+prompt_suffix = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+
+[models.main-dflash]     # draft for models.main; see research/speculative-decoding.md
+path = "models/gguf/qwen3.5-9b-zlab-dflash-Q4_0-raw-d2t98k-Q4_0.gguf"
+sha256 = "41a2b502a840a5823c0495ca6e60d34cda248798e6ba6f0ab869dbac7085d8cc"
+source = "https://huggingface.co/oneiron-dev/Qwen3.5-9B-DFlash-GGUF"
+draft_only = true
+
+[models.smoke]
+path = "models/smoke/Qwen3-0.6B-Q4_0.gguf"
+sha256 = "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
+source = "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF"
+prompt_prefix = "<|im_start|>user\n"
+prompt_suffix = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+smoke = true             # results go to results/smoke/, never to the real results
+
+# ---------------------------------------------------------------- real runs
+# track: A = same model file, B = different model, C = other quantization, D = hardware.
+# args go to the engine unchanged. Change one thing at a time. A draft model goes in draft_model.
+
+[runs.server-default]
+engine = "llama-server"
+model = "main"
+track = "A"
+note = "No tuning flags. This Vulkan build then picks the integrated GPU by itself."
+
+[runs.server-cpu]
+engine = "llama-server"
+model = "main"
+track = "A"
+args = ["-dev", "none"]
+note = "CPU only, default threads"
+
+[runs.server-cpu-pcores]
+engine = "llama-server"
+model = "main"
+track = "A"
+args = ["-dev", "none", "-t", "6", "-C", "0x55401", "--cpu-strict", "1", "-tb", "14", "-Cb", "0x557FD", "--cpu-strict-batch", "1"]
+
+[runs.server-cpu-dflash]
+engine = "llama-server"
+model = "main"
+draft_model = "main-dflash"
+track = "A"
+args = ["-dev", "none", "--spec-type", "draft-dflash", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0"]
+
+[runs.server-igpu-dflash]
+engine = "llama-server"
+model = "main"
+draft_model = "main-dflash"
+track = "A"
+args = ["-dev", "Vulkan0", "-ngl", "all", "-ngld", "all", "--spec-type", "draft-dflash", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0"]
+
+[runs.bench-default]
+engine = "llama-bench"
+model = "main"
+track = "A"
+n_prompt = [512, 2048]
+n_gen = [128]
+note = "No tuning flags. This Vulkan build then picks the integrated GPU by itself."
+
+[runs.bench-cpu]
+engine = "llama-bench"
+model = "main"
+track = "A"
+n_prompt = [512, 2048]
+n_gen = [128]
+args = ["-dev", "none"]
+
+[runs.bench-cpu-6p]
+engine = "llama-bench"
+model = "main"
+track = "A"
+n_prompt = [512, 2048]
+n_gen = [128]
+args = ["-dev", "none", "-t", "6", "-C", "0x55401", "--cpu-strict", "1"]
+
+[runs.bench-cpu-6p8e]
+engine = "llama-bench"
+model = "main"
+track = "A"
+n_prompt = [512, 2048]
+n_gen = [128]
+args = ["-dev", "none", "-t", "14", "-C", "0x557FD", "--cpu-strict", "1"]
+
+# ---------------------------------------------------------------- smoke tests
+# They prove that the harness works. They are not findings.
+
+[runs.smoke-server-cpu]
+engine = "llama-server"
+model = "smoke"
+max_tokens = 128
+cooldown_s = 5
+rep_delay_s = 0
+args = ["-dev", "none"]
+
+[runs.smoke-server-default]
+engine = "llama-server"
+model = "smoke"
+max_tokens = 128
+cooldown_s = 5
+rep_delay_s = 0
+
+[runs.smoke-server-draft]
+engine = "llama-server"
+model = "smoke"
+draft_model = "smoke"    # the model drafts for itself: useless for speed, but it exercises the path
+prompt_set = "short"
+max_tokens = 128
+cooldown_s = 5
+rep_delay_s = 0
+args = ["-dev", "none", "--spec-type", "draft-simple", "--spec-draft-n-max", "4"]
+
+[runs.smoke-server-bad]
+engine = "llama-server"
+model = "smoke"
+cooldown_s = 5
+args = ["--no-such-flag"]
+note = "Must be recorded as failed"
+
+[runs.smoke-bench-cpu]
+engine = "llama-bench"
+model = "smoke"
+cooldown_s = 5
+rep_delay_s = 0
+n_prompt = [512]
+n_gen = [128]
+args = ["-dev", "none"]
+
+[runs.smoke-bench-default]
+engine = "llama-bench"
+model = "smoke"
+cooldown_s = 5
+rep_delay_s = 0
+n_prompt = [512]
+n_gen = [128]

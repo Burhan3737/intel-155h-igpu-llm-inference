@@ -1,0 +1,695 @@
+# Not speed results: CPU was clamped. Any time or speed in this file is invalid.
+0.00.018.714 I srv  llama_server: initializing ...
+0.00.039.319 I load_backend: loaded RPC backend from <project>\engines\llama.cpp-b13683-openvino\ggml-rpc.dll
+0.00.097.705 I ggml-openvino: settings from the environment: GGML_OPENVINO_DEVICE=GPU
+0.00.998.341 I OpenVINO: using device GPU
+0.00.998.660 I load_backend: loaded OPENVINO backend from <project>\engines\llama.cpp-b13683-openvino\ggml-openvino.dll
+0.01.014.774 I load_backend: loaded CPU backend from <project>\engines\llama.cpp-b13683-openvino\ggml-cpu-alderlake.dll
+0.01.014.850 I cmn  common_param: common_params_print_info: build 13683 (d5805a310) with Clang 22.1.8 for Windows x86_64
+0.01.014.851 I cmn  common_param: common_params_print_info: verbosity = 4 (adjust with the `-lv N` CLI arg)
+0.01.014.854 I cmn  common_param: device_info:
+0.01.014.864 I cmn  common_param:   - OPENVINO0: GGML_OPENVINO_DEVICE=CPU - Intel(R) Core(TM) Ultra 7 155H (32072 MiB, 24309 MiB free)
+0.01.014.933 I cmn  common_param:   - OPENVINO1: GGML_OPENVINO_DEVICE=GPU (selected) - Intel(R) Graphics (iGPU) (16734 MiB, 16734 MiB free)
+0.01.014.952 I cmn  common_param:   - OPENVINO2: GGML_OPENVINO_DEVICE=NPU - Intel(R) AI Boost (NPU 3720) (16384 MiB, 16384 MiB free)
+0.01.014.953 I cmn  common_param:   - CPU     : Intel(R) Core(TM) Ultra 7 155H (32072 MiB, 24308 MiB free)
+0.01.014.986 I cmn  common_param: system_info: n_threads = 16 (n_threads_batch = 16) / 22 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX_VNNI = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.01.015.104 I srv  init_listene: running without SSL
+0.01.015.575 I srv  init_listene: The UI is disabled
+0.01.015.576 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable
+0.01.015.606 I srv          init: using 21 threads for HTTP server
+0.01.015.708 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.01.025.896 I srv    load_model: loading model 'models/gguf/Qwen3.5-9B-Q4_K_M.gguf'
+0.01.025.901 I srv    load_model: local path 'models/gguf/Qwen3.5-9B-Q4_K_M.gguf'
+0.01.026.522 I cmn  common_fit_a: fitting params to device memory ...
+0.01.026.528 I cmn  common_fit_a: (for bugs during this step try to reproduce them with -fit off, or provide --verbose logs if the bug only occurs with -fit on)
+0.01.026.585 I common_params_fit_impl: getting device memory data for initial parameters:
+0.01.532.863 I common_memory_breakdown_print: | memory breakdown [MiB]                                                         | total    free    self   model   context   compute    unaccounted |
+0.01.532.878 I common_memory_breakdown_print: |   - OPENVINO1 (GGML_OPENVINO_DEVICE=GPU (selected) - Intel(R) Graphics (iGPU)) | 16734 = 16734 + (5879 =  5611 +     188 +      80) +       -5879 |
+0.01.532.878 I common_memory_breakdown_print: |   - Host                                                                       |                   990 =   970 +       0 +      20                |
+0.01.618.750 I operator(): getting device memory data for the extra model at a context size of 4096:
+0.02.132.663 I common_memory_breakdown_print: | memory breakdown [MiB]                                                         | total    free    self   model   context   compute    unaccounted |
+0.02.132.676 I common_memory_breakdown_print: |   - OPENVINO1 (GGML_OPENVINO_DEVICE=GPU (selected) - Intel(R) Graphics (iGPU)) | 16734 = 16734 + (5879 =  5611 +     188 +      80) +       -5879 |
+0.02.132.676 I common_memory_breakdown_print: |   - Host                                                                       |                   990 =   970 +       0 +      20                |
+0.02.542.795 I common_memory_breakdown_print: | memory breakdown [MiB]                                                         | total    free    self   model   context   compute    unaccounted |
+0.02.542.809 I common_memory_breakdown_print: |   - OPENVINO1 (GGML_OPENVINO_DEVICE=GPU (selected) - Intel(R) Graphics (iGPU)) | 16734 = 16734 + (1859 =  1078 +      96 +     685) +       -1859 |
+0.02.542.810 I common_memory_breakdown_print: |   - Host                                                                       |                     8 =     0 +       0 +       8                |
+0.02.705.593 I common_params_fit_impl: projected to use 7658 MiB of device memory vs. 16734 MiB of free device memory
+0.02.705.605 I common_params_fit_impl: will leave 9075 >= 1024 MiB of free device memory, no changes needed
+0.02.705.607 I common_fit_params: successfully fit params to free device memory
+0.02.705.618 I common_fit_params: fitting params to free memory took 1.68 seconds
+0.02.852.951 I llama_model_loader: loaded meta data with 46 key-value pairs and 427 tensors from models/gguf/Qwen3.5-9B-Q4_K_M.gguf (version GGUF V3 (latest))
+0.02.853.000 I llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+0.02.853.006 I llama_model_loader: - kv   0:                       general.architecture str              = qwen35
+0.02.853.008 I llama_model_loader: - kv   1:                               general.type str              = model
+0.02.853.010 I llama_model_loader: - kv   2:                               general.name str              = Qwen3.5-9B
+0.02.853.011 I llama_model_loader: - kv   3:                           general.basename str              = Qwen3.5-9B
+0.02.853.013 I llama_model_loader: - kv   4:                       general.quantized_by str              = Unsloth
+0.02.853.014 I llama_model_loader: - kv   5:                         general.size_label str              = 9B
+0.02.853.015 I llama_model_loader: - kv   6:                            general.license str              = apache-2.0
+0.02.853.021 I llama_model_loader: - kv   7:                       general.license.link str              = https://huggingface.co/Qwen/Qwen3.5-9...
+0.02.853.023 I llama_model_loader: - kv   8:                           general.repo_url str              = https://huggingface.co/unsloth
+0.02.853.025 I llama_model_loader: - kv   9:                   general.base_model.count u32              = 1
+0.02.853.027 I llama_model_loader: - kv  10:                  general.base_model.0.name str              = Qwen3.5 9B
+0.02.853.028 I llama_model_loader: - kv  11:          general.base_model.0.organization str              = Qwen
+0.02.853.031 I llama_model_loader: - kv  12:              general.base_model.0.repo_url str              = https://huggingface.co/Qwen/Qwen3.5-9B
+0.02.853.037 I llama_model_loader: - kv  13:                               general.tags arr[str,2]       = ["unsloth", "image-text-to-text"]
+0.02.853.038 I llama_model_loader: - kv  14:                         qwen35.block_count u32              = 32
+0.02.853.039 I llama_model_loader: - kv  15:                      qwen35.context_length u32              = 262144
+0.02.853.041 I llama_model_loader: - kv  16:                    qwen35.embedding_length u32              = 4096
+0.02.853.042 I llama_model_loader: - kv  17:                 qwen35.feed_forward_length u32              = 12288
+0.02.853.043 I llama_model_loader: - kv  18:                qwen35.attention.head_count u32              = 16
+0.02.853.044 I llama_model_loader: - kv  19:             qwen35.attention.head_count_kv u32              = 4
+0.02.853.047 I llama_model_loader: - kv  20:             qwen35.rope.dimension_sections arr[i32,4]       = [11, 11, 10, 0]
+0.02.853.055 I llama_model_loader: - kv  21:                      qwen35.rope.freq_base f32              = 10000000.000000
+0.02.853.059 I llama_model_loader: - kv  22:    qwen35.attention.layer_norm_rms_epsilon f32              = 0.000001
+0.02.853.061 I llama_model_loader: - kv  23:                qwen35.attention.key_length u32              = 256
+0.02.853.062 I llama_model_loader: - kv  24:              qwen35.attention.value_length u32              = 256
+0.02.853.063 I llama_model_loader: - kv  25:                     qwen35.ssm.conv_kernel u32              = 4
+0.02.853.065 I llama_model_loader: - kv  26:                      qwen35.ssm.state_size u32              = 128
+0.02.853.066 I llama_model_loader: - kv  27:                     qwen35.ssm.group_count u32              = 16
+0.02.853.067 I llama_model_loader: - kv  28:                  qwen35.ssm.time_step_rank u32              = 32
+0.02.853.069 I llama_model_loader: - kv  29:                      qwen35.ssm.inner_size u32              = 4096
+0.02.853.071 I llama_model_loader: - kv  30:             qwen35.full_attention_interval u32              = 4
+0.02.853.072 I llama_model_loader: - kv  31:                qwen35.rope.dimension_count u32              = 64
+0.02.853.073 I llama_model_loader: - kv  32:                       tokenizer.ggml.model str              = gpt2
+0.02.853.074 I llama_model_loader: - kv  33:                         tokenizer.ggml.pre str              = qwen35
+0.02.853.080 I llama_model_loader: - kv  34:                      tokenizer.ggml.tokens arr[str,248320]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+0.02.853.085 I llama_model_loader: - kv  35:                  tokenizer.ggml.token_type arr[i32,248320]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+0.02.853.090 I llama_model_loader: - kv  36:                      tokenizer.ggml.merges arr[str,247587]  = ["Ġ Ġ", "ĠĠ ĠĠ", "i n", "Ġ t",...
+0.02.853.092 I llama_model_loader: - kv  37:                tokenizer.ggml.eos_token_id u32              = 248046
+0.02.853.093 I llama_model_loader: - kv  38:            tokenizer.ggml.padding_token_id u32              = 248055
+0.02.853.101 I llama_model_loader: - kv  39:                    tokenizer.chat_template str              = {%- set image_count = namespace(value...
+0.02.853.102 I llama_model_loader: - kv  40:               general.quantization_version u32              = 2
+0.02.853.104 I llama_model_loader: - kv  41:                          general.file_type u32              = 15
+0.02.853.107 I llama_model_loader: - kv  42:                      quantize.imatrix.file str              = Qwen3.5-9B-GGUF/imatrix_unsloth.gguf
+0.02.853.109 I llama_model_loader: - kv  43:                   quantize.imatrix.dataset str              = unsloth_calibration_Qwen3.5-9B.txt
+0.02.853.110 I llama_model_loader: - kv  44:             quantize.imatrix.entries_count u32              = 248
+0.02.853.111 I llama_model_loader: - kv  45:              quantize.imatrix.chunks_count u32              = 80
+0.02.853.113 I llama_model_loader: - type  f32:  177 tensors
+0.02.853.114 I llama_model_loader: - type q8_0:   48 tensors
+0.02.853.115 I llama_model_loader: - type q4_K:  132 tensors
+0.02.853.116 I llama_model_loader: - type q5_K:   48 tensors
+0.02.853.117 I llama_model_loader: - type q6_K:   22 tensors
+0.02.853.120 I print_info: file format = GGUF V3 (latest)
+0.02.853.121 I print_info: file type   = Q4_K - Medium
+0.02.853.124 I print_info: file size   = 5.28 GiB (5.07 BPW) 
+0.02.853.345 I llama_prepare_model_devices: using device OPENVINO1 (GGML_OPENVINO_DEVICE=GPU (selected) - Intel(R) Graphics (iGPU)) (unknown id) - 16734 MiB free
+0.03.074.056 I load: 0 unused tokens
+0.03.134.565 I load: printing all EOG tokens:
+0.03.134.574 I load:   - 248044 ('<|endoftext|>')
+0.03.134.574 I load:   - 248046 ('<|im_end|>')
+0.03.134.575 I load:   - 248063 ('<|fim_pad|>')
+0.03.134.575 I load:   - 248064 ('<|repo_name|>')
+0.03.134.575 I load:   - 248065 ('<|file_sep|>')
+0.03.135.166 I load: special tokens cache size = 33
+0.03.169.067 I load: token to piece cache size = 1.7581 MB
+0.03.169.092 I print_info: arch                  = qwen35
+0.03.169.093 I print_info: vocab_only            = 0
+0.03.169.093 I print_info: no_alloc              = 0
+0.03.169.094 I print_info: n_ctx_train           = 262144
+0.03.169.094 I print_info: n_embd_inp            = 4096
+0.03.169.095 I print_info: n_embd                = 4096
+0.03.169.095 I print_info: n_embd_out            = 4096
+0.03.169.096 I print_info: n_layer               = 32
+0.03.169.096 I print_info: n_layer_all           = 32
+0.03.169.110 I print_info: n_head                = 16
+0.03.169.112 I print_info: n_head_kv             = 4
+0.03.169.113 I print_info: n_rot                 = 64
+0.03.169.113 I print_info: n_swa                 = 0
+0.03.169.114 I print_info: is_swa_any            = 0
+0.03.169.114 I print_info: non_causal_type       = 0
+0.03.169.115 I print_info: n_embd_head_k         = 256
+0.03.169.115 I print_info: n_embd_head_v         = 256
+0.03.169.117 I print_info: n_gqa                 = 4
+0.03.169.119 I print_info: n_embd_k_gqa          = 1024
+0.03.169.121 I print_info: n_embd_v_gqa          = 1024
+0.03.169.123 I print_info: f_norm_eps            = 0.0e+00
+0.03.169.124 I print_info: f_norm_rms_eps        = 1.0e-06
+0.03.169.125 I print_info: f_clamp_kqv           = 0.0e+00
+0.03.169.125 I print_info: f_max_alibi_bias      = 0.0e+00
+0.03.169.126 I print_info: f_logit_scale         = 0.0e+00
+0.03.169.126 I print_info: f_attn_scale          = 0.0e+00
+0.03.169.127 I print_info: f_attn_value_scale    = 0.0000
+0.03.169.129 I print_info: n_ff                  = 12288
+0.03.169.130 I print_info: n_expert              = 0
+0.03.169.130 I print_info: n_expert_used         = 0
+0.03.169.131 I print_info: n_expert_groups       = 0
+0.03.169.131 I print_info: n_group_used          = 0
+0.03.169.131 I print_info: causal attn           = 1
+0.03.169.132 I print_info: pooling type          = -1
+0.03.169.132 I print_info: rope type             = 40
+0.03.169.133 I print_info: rope scaling          = linear
+0.03.169.134 I print_info: freq_base_train       = 10000000.0
+0.03.169.136 I print_info: freq_scale_train      = 1
+0.03.169.136 I print_info: n_ctx_orig_yarn       = 262144
+0.03.169.137 I print_info: rope_yarn_log_mul     = 0.0000
+0.03.169.137 I print_info: rope_finetuned        = unknown
+0.03.169.138 I print_info: mrope sections        = [11, 11, 10, 0]
+0.03.169.139 I print_info: ssm_d_conv            = 4
+0.03.169.139 I print_info: ssm_d_inner           = 4096
+0.03.169.140 I print_info: ssm_d_state           = 128
+0.03.169.140 I print_info: ssm_dt_rank           = 32
+0.03.169.140 I print_info: ssm_n_group           = 16
+0.03.169.141 I print_info: ssm_dt_b_c_rms        = 0
+0.03.169.142 I print_info: model type            = 9B
+0.03.169.143 I print_info: model params          = 8.95 B
+0.03.169.143 I print_info: general.name          = Qwen3.5-9B
+0.03.169.145 I print_info: vocab type            = BPE
+0.03.169.145 I print_info: n_vocab               = 248320
+0.03.169.145 I print_info: n_merges              = 247587
+0.03.169.146 I print_info: BOS token             = 11 ','
+0.03.169.147 I print_info: EOS token             = 248046 '<|im_end|>'
+0.03.169.147 I print_info: EOT token             = 248046 '<|im_end|>'
+0.03.169.147 I print_info: PAD token             = 248055 '<|vision_pad|>'
+0.03.169.148 I print_info: LF token              = 198 'Ċ'
+0.03.169.149 I print_info: FIM PRE token         = 248060 '<|fim_prefix|>'
+0.03.169.149 I print_info: FIM SUF token         = 248062 '<|fim_suffix|>'
+0.03.169.150 I print_info: FIM MID token         = 248061 '<|fim_middle|>'
+0.03.169.150 I print_info: FIM PAD token         = 248063 '<|fim_pad|>'
+0.03.169.151 I print_info: FIM REP token         = 248064 '<|repo_name|>'
+0.03.169.151 I print_info: FIM SEP token         = 248065 '<|file_sep|>'
+0.03.169.152 I print_info: EOG token             = 248044 '<|endoftext|>'
+0.03.169.152 I print_info: EOG token             = 248046 '<|im_end|>'
+0.03.169.153 I print_info: EOG token             = 248063 '<|fim_pad|>'
+0.03.169.153 I print_info: EOG token             = 248064 '<|repo_name|>'
+0.03.169.153 I print_info: EOG token             = 248065 '<|file_sep|>'
+0.03.169.156 I print_info: max token length      = 256
+0.03.169.249 I load_tensors: loading model tensors, this can take a while... (load_mode = mmap)
+0.03.942.350 I load_tensors: offloading output layer to GPU
+0.03.942.361 I load_tensors: offloading 31 repeating layers to GPU
+0.03.942.362 I load_tensors: offloaded 33/33 layers to GPU
+0.03.942.371 I load_tensors:   CPU_Mapped model buffer size =   545.62 MiB
+0.03.942.372 I load_tensors:    OPENVINO1 model buffer size =  5611.03 MiB
+0.30.285.793 I cmn  common_init_: added <|endoftext|> logit bias = -inf
+0.30.285.815 I cmn  common_init_: added <|im_end|> logit bias = -inf
+0.30.285.818 I cmn  common_init_: added <|fim_pad|> logit bias = -inf
+0.30.285.820 I cmn  common_init_: added <|repo_name|> logit bias = -inf
+0.30.285.821 I cmn  common_init_: added <|file_sep|> logit bias = -inf
+0.30.286.007 I llama_context: constructing llama_context
+0.30.286.035 I llama_context: n_seq_max             = 1
+0.30.286.036 I llama_context: n_ctx                 = 4096
+0.30.286.037 I llama_context: n_ctx_seq             = 4096
+0.30.286.038 I llama_context: n_batch               = 2048
+0.30.286.039 I llama_context: n_ubatch              = 512
+0.30.286.041 I llama_context: causal_attn           = 1
+0.30.286.042 I llama_context: flash_attn            = auto
+0.30.286.043 I llama_context: kv_unified            = false
+0.30.286.049 I llama_context: freq_base             = 10000000.0
+0.30.286.054 I llama_context: freq_scale            = 1
+0.30.286.055 I llama_context: n_rs_seq              = 7
+0.30.286.056 I llama_context: rs_replay             = true
+0.30.286.057 I llama_context: n_outputs_max         = 8
+0.30.286.058 I llama_context: n_outputs_max_per_seq = 8
+0.30.286.061 I llama_context: n_ctx_seq (4096) < n_ctx_train (262144) -- the full capacity of the model will not be utilized
+0.30.286.848 I llama_context: OPENVINO1_HOST  output buffer size =     0.95 MiB
+0.30.330.729 I llama_kv_cache:  OPENVINO1 KV buffer size =   128.00 MiB
+0.30.330.746 I llama_kv_cache: size =  128.00 MiB (  4096 cells,   8 layers,  1/1 seqs), K (f16):   64.00 MiB, V (f16):   64.00 MiB
+0.30.330.771 I llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 256
+0.30.330.773 I llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 256
+0.30.349.180 I llama_memory_recurrent:  OPENVINO1 RS buffer size =    60.80 MiB
+0.30.349.215 I llama_memory_recurrent: size =   60.80 MiB (     1 cells,  32 layers,  1 seqs  7 rs_seq replay), R (f32):    8.25 MiB, S (f32):   52.55 MiB, P (f32):    0.00 MiB
+0.30.349.235 I sched_reserve: reserving ...
+0.30.362.759 I resolve_fused_ops: Flash Attention enabled
+0.30.362.778 I resolve_fused_ops: resolving fused DeepSeek V4 HC support:
+0.30.366.817 I resolve_fused_ops: fused DeepSeek V4 HC pre enabled
+0.30.370.447 I resolve_fused_ops: fused DeepSeek V4 HC comb enabled
+0.30.373.833 I resolve_fused_ops: fused DeepSeek V4 HC post enabled
+0.30.388.512 I sched_reserve:  OPENVINO1 compute buffer size =    80.00 MiB
+0.30.388.529 I sched_reserve: OPENVINO1_HOST compute buffer size =    20.02 MiB
+0.30.388.535 I sched_reserve: graph: nodes = 3138, splits = 1, input objects = 4, input tensors = 12
+0.30.388.538 I sched_reserve: reserve took 39.30 ms, sched copies = 1
+0.30.388.921 I cmn          init: llama threadpool init, n_threads = 16
+0.30.388.955 I cmn  common_init_: warming up the model with an empty run - please wait ... (--no-warmup to disable)
+1.57.024.561 I common_speculative_init_result: loading draft model 'models/gguf/qwen3.5-9b-zlab-dflash-Q4_0-raw-d2t98k-Q4_0.gguf'
+1.57.179.462 I llama_model_loader: loaded meta data with 37 key-value pairs and 71 tensors from models/gguf/qwen3.5-9b-zlab-dflash-Q4_0-raw-d2t98k-Q4_0.gguf (version GGUF V3 (latest))
+1.57.179.496 I llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+1.57.179.503 I llama_model_loader: - kv   0:                       general.architecture str              = dflash
+1.57.179.507 I llama_model_loader: - kv   1:                               general.type str              = model
+1.57.179.513 I llama_model_loader: - kv   2:                               general.name str              = 5fc3b3d474760f18c516db87d84c37edbfd3ede6
+1.57.179.516 I llama_model_loader: - kv   3:                           general.finetune str              = 5fc3b3d474760f18c516db87d84c37edbfd3ede6
+1.57.179.520 I llama_model_loader: - kv   4:                         general.size_label str              = 1.3B
+1.57.179.522 I llama_model_loader: - kv   5:                            general.license str              = apache-2.0
+1.57.179.526 I llama_model_loader: - kv   6:                   general.base_model.count u32              = 1
+1.57.179.527 I llama_model_loader: - kv   7:                  general.base_model.0.name str              = Qwen3.5 9B
+1.57.179.529 I llama_model_loader: - kv   8:          general.base_model.0.organization str              = Qwen
+1.57.179.533 I llama_model_loader: - kv   9:              general.base_model.0.repo_url str              = https://huggingface.co/Qwen/Qwen3.5-9B
+1.57.179.543 I llama_model_loader: - kv  10:                               general.tags arr[str,12]      = ["dflash", "speculative-decoding", "s...
+1.57.179.545 I llama_model_loader: - kv  11:                         dflash.block_count u32              = 6
+1.57.179.547 I llama_model_loader: - kv  12:                      dflash.context_length u32              = 262144
+1.57.179.550 I llama_model_loader: - kv  13:                    dflash.embedding_length u32              = 4096
+1.57.179.552 I llama_model_loader: - kv  14:                 dflash.feed_forward_length u32              = 12288
+1.57.179.554 I llama_model_loader: - kv  15:                dflash.attention.head_count u32              = 32
+1.57.179.556 I llama_model_loader: - kv  16:             dflash.attention.head_count_kv u32              = 8
+1.57.179.566 I llama_model_loader: - kv  17:                      dflash.rope.freq_base f32              = 10000000.000000
+1.57.179.571 I llama_model_loader: - kv  18:    dflash.attention.layer_norm_rms_epsilon f32              = 0.000001
+1.57.179.573 I llama_model_loader: - kv  19:                dflash.attention.key_length u32              = 128
+1.57.179.575 I llama_model_loader: - kv  20:              dflash.attention.value_length u32              = 128
+1.57.179.577 I llama_model_loader: - kv  21:                          dflash.block_size u32              = 16
+1.57.179.583 I llama_model_loader: - kv  22:                       dflash.target_layers arr[i32,8]       = [2, 6, 10, 14, 18, 22, 26, 30]
+1.57.179.585 I llama_model_loader: - kv  23:            dflash.attention.sliding_window u32              = 4096
+1.57.179.590 I llama_model_loader: - kv  24:    dflash.attention.sliding_window_pattern arr[bool,6]      = [true, true, true, true, true, false]
+1.57.179.594 I llama_model_loader: - kv  25:             dflash.rope.dimension_sections arr[i32,4]       = [64, 0, 0, 0]
+1.57.179.595 I llama_model_loader: - kv  26:               tokenizer.ggml.mask_token_id u32              = 248077
+1.57.179.597 I llama_model_loader: - kv  27:                       tokenizer.ggml.model str              = gpt2
+1.57.179.599 I llama_model_loader: - kv  28:                         tokenizer.ggml.pre str              = qwen35
+1.57.179.606 I llama_model_loader: - kv  29:                      tokenizer.ggml.tokens arr[str,248320]  = ["!", "\"", "#", "$", "%", "&", "'", ...
+1.57.179.613 I llama_model_loader: - kv  30:                  tokenizer.ggml.token_type arr[i32,248320]  = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+1.57.179.619 I llama_model_loader: - kv  31:                      tokenizer.ggml.merges arr[str,247587]  = ["Ġ Ġ", "ĠĠ ĠĠ", "i n", "Ġ t",...
+1.57.179.621 I llama_model_loader: - kv  32:                tokenizer.ggml.eos_token_id u32              = 248046
+1.57.179.623 I llama_model_loader: - kv  33:            tokenizer.ggml.padding_token_id u32              = 248055
+1.57.179.631 I llama_model_loader: - kv  34:                    tokenizer.chat_template str              = {%- set image_count = namespace(value...
+1.57.179.633 I llama_model_loader: - kv  35:               general.quantization_version u32              = 2
+1.57.179.634 I llama_model_loader: - kv  36:                          general.file_type u32              = 2
+1.57.179.636 I llama_model_loader: - type  f32:   26 tensors
+1.57.179.638 I llama_model_loader: - type q4_0:   44 tensors
+1.57.179.640 I llama_model_loader: - type  i64:    1 tensors
+1.57.179.642 I print_info: file format = GGUF V3 (latest)
+1.57.179.644 I print_info: file type   = Q4_0
+1.57.179.648 I print_info: file size   = 909.97 MiB (4.50 BPW) 
+1.57.180.164 I llama_prepare_model_devices: using device OPENVINO1 (GGML_OPENVINO_DEVICE=GPU (selected) - Intel(R) Graphics (iGPU)) (unknown id) - 15024 MiB free
+1.57.180.364 I load_arch_hparams: DFlash extract_layers = [2, 6, 10, 14, 18, 22, 26, 30]
+1.57.515.998 I load: 0 unused tokens
+1.57.596.489 I load: printing all EOG tokens:
+1.57.596.504 I load:   - 248044 ('<|endoftext|>')
+1.57.596.505 I load:   - 248046 ('<|im_end|>')
+1.57.596.506 I load:   - 248063 ('<|fim_pad|>')
+1.57.596.507 I load:   - 248064 ('<|repo_name|>')
+1.57.596.508 I load:   - 248065 ('<|file_sep|>')
+1.57.597.216 I load: special tokens cache size = 33
+1.57.656.237 I load: token to piece cache size = 1.7581 MB
+1.57.656.280 I print_info: arch                  = dflash
+1.57.656.281 I print_info: vocab_only            = 0
+1.57.656.282 I print_info: no_alloc              = 0
+1.57.656.283 I print_info: n_ctx_train           = 262144
+1.57.656.284 I print_info: n_embd_inp            = 4096
+1.57.656.285 I print_info: n_embd                = 4096
+1.57.656.285 I print_info: n_embd_out            = 4096
+1.57.656.286 I print_info: n_layer               = 6
+1.57.656.287 I print_info: n_layer_all           = 6
+1.57.656.311 I print_info: n_head                = 32
+1.57.656.314 I print_info: n_head_kv             = 8
+1.57.656.314 I print_info: n_rot                 = 128
+1.57.656.315 I print_info: n_swa                 = 4096
+1.57.656.315 I print_info: is_swa_any            = 1
+1.57.656.316 I print_info: non_causal_type       = 0
+1.57.656.317 I print_info: n_embd_head_k         = 128
+1.57.656.318 I print_info: n_embd_head_v         = 128
+1.57.656.320 I print_info: n_gqa                 = 4
+1.57.656.323 I print_info: n_embd_k_gqa          = 1024
+1.57.656.325 I print_info: n_embd_v_gqa          = 1024
+1.57.656.328 I print_info: f_norm_eps            = 0.0e+00
+1.57.656.330 I print_info: f_norm_rms_eps        = 1.0e-06
+1.57.656.331 I print_info: f_clamp_kqv           = 0.0e+00
+1.57.656.331 I print_info: f_max_alibi_bias      = 0.0e+00
+1.57.656.332 I print_info: f_logit_scale         = 0.0e+00
+1.57.656.334 I print_info: f_attn_scale          = 0.0e+00
+1.57.656.335 I print_info: f_attn_value_scale    = 0.0000
+1.57.656.338 I print_info: n_ff                  = 12288
+1.57.656.338 I print_info: n_expert              = 0
+1.57.656.339 I print_info: n_expert_used         = 0
+1.57.656.340 I print_info: n_expert_groups       = 0
+1.57.656.340 I print_info: n_group_used          = 0
+1.57.656.341 I print_info: causal attn           = 1
+1.57.656.342 I print_info: pooling type          = -1
+1.57.656.343 I print_info: rope type             = 8
+1.57.656.343 I print_info: rope scaling          = linear
+1.57.656.345 I print_info: freq_base_train       = 10000000.0
+1.57.656.348 I print_info: freq_scale_train      = 1
+1.57.656.349 I print_info: freq_base_swa         = 10000000.0
+1.57.656.350 I print_info: freq_scale_swa        = 1
+1.57.656.350 I print_info: n_embd_head_k_swa     = 128
+1.57.656.351 I print_info: n_embd_head_v_swa     = 128
+1.57.656.351 I print_info: n_rot_swa             = 128
+1.57.656.352 I print_info: n_ctx_orig_yarn       = 262144
+1.57.656.353 I print_info: rope_yarn_log_mul     = 0.0000
+1.57.656.354 I print_info: rope_finetuned        = unknown
+1.57.656.355 I print_info: mrope sections        = [64, 0, 0, 0]
+1.57.656.357 I print_info: model type            = ?B
+1.57.656.358 I print_info: model params          = 1.69 B
+1.57.656.360 I print_info: general.name          = 5fc3b3d474760f18c516db87d84c37edbfd3ede6
+1.57.656.362 I print_info: vocab type            = BPE
+1.57.656.362 I print_info: n_vocab               = 248320
+1.57.656.363 I print_info: n_merges              = 247587
+1.57.656.364 I print_info: BOS token             = 11 ','
+1.57.656.365 I print_info: EOS token             = 248046 '<|im_end|>'
+1.57.656.366 I print_info: EOT token             = 248046 '<|im_end|>'
+1.57.656.366 I print_info: PAD token             = 248055 '<|vision_pad|>'
+1.57.656.367 I print_info: MASK token            = 248077 '[PAD248077]'
+1.57.656.368 I print_info: LF token              = 198 'Ċ'
+1.57.656.369 I print_info: FIM PRE token         = 248060 '<|fim_prefix|>'
+1.57.656.370 I print_info: FIM SUF token         = 248062 '<|fim_suffix|>'
+1.57.656.370 I print_info: FIM MID token         = 248061 '<|fim_middle|>'
+1.57.656.371 I print_info: FIM PAD token         = 248063 '<|fim_pad|>'
+1.57.656.371 I print_info: FIM REP token         = 248064 '<|repo_name|>'
+1.57.656.372 I print_info: FIM SEP token         = 248065 '<|file_sep|>'
+1.57.656.373 I print_info: EOG token             = 248044 '<|endoftext|>'
+1.57.656.374 I print_info: EOG token             = 248046 '<|im_end|>'
+1.57.656.374 I print_info: EOG token             = 248063 '<|fim_pad|>'
+1.57.656.375 I print_info: EOG token             = 248064 '<|repo_name|>'
+1.57.656.375 I print_info: EOG token             = 248065 '<|file_sep|>'
+1.57.656.376 I print_info: max token length      = 256
+1.57.656.797 I load_tensors: loading model tensors, this can take a while... (load_mode = mmap)
+1.57.657.004 I load_arch_tensors: DFlash using d2t mapping (draft_vocab_size = 98304)
+1.57.899.339 I load_tensors: offloading output layer to GPU
+1.57.899.357 I load_tensors: offloading 5 repeating layers to GPU
+1.57.899.358 I load_tensors: offloaded 7/7 layers to GPU
+1.57.899.368 I load_tensors:    OPENVINO1 model buffer size =  1078.16 MiB
+1.57.901.739 E ggml_backend_openvino_buffer_set_tensor: failed to process weight tensor for d2t: Exception from ggml-quants.cpp:1422:
+Unsupported weight tensor type: i64
+
+2.02.776.421 I llama_context: constructing llama_context
+2.02.776.529 I llama_context: n_seq_max             = 1
+2.02.776.533 I llama_context: n_ctx                 = 4096
+2.02.776.535 I llama_context: n_ctx_seq             = 4096
+2.02.776.538 I llama_context: n_batch               = 2048
+2.02.776.541 I llama_context: n_ubatch              = 512
+2.02.776.546 I llama_context: causal_attn           = 1
+2.02.776.551 I llama_context: flash_attn            = auto
+2.02.776.555 I llama_context: kv_unified            = false
+2.02.776.572 I llama_context: freq_base             = 10000000.0
+2.02.776.583 I llama_context: freq_scale            = 1
+2.02.776.586 I llama_context: n_rs_seq              = 0
+2.02.776.589 I llama_context: rs_replay             = false
+2.02.776.592 I llama_context: n_outputs_max         = 2048
+2.02.776.595 I llama_context: n_outputs_max_per_seq = 8
+2.02.776.601 I llama_context: n_ctx_seq (4096) < n_ctx_train (262144) -- the full capacity of the model will not be utilized
+2.02.780.519 I llama_context: OPENVINO1_HOST  output buffer size =     0.95 MiB
+2.02.780.584 I llama_kv_cache_iswa: creating non-SWA KV cache, size = 4096 cells
+2.03.199.627 I llama_kv_cache:  OPENVINO1 KV buffer size =    16.00 MiB
+2.03.199.640 I llama_kv_cache: size =   16.00 MiB (  4096 cells,   1 layers,  1/1 seqs), K (f16):    8.00 MiB, V (f16):    8.00 MiB
+2.03.199.651 I llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 128
+2.03.199.652 I llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 128
+2.03.199.659 I llama_kv_cache_iswa: creating     SWA KV cache, size = 4096 cells
+2.03.216.964 I llama_kv_cache:  OPENVINO1 KV buffer size =    80.00 MiB
+2.03.216.974 I llama_kv_cache: size =   80.00 MiB (  4096 cells,   5 layers,  1/1 seqs), K (f16):   40.00 MiB, V (f16):   40.00 MiB
+2.03.216.983 I llama_kv_cache: n_rot_k = 0, n_embd_head_k_all = 128
+2.03.216.984 I llama_kv_cache: n_rot_v = 0, n_embd_head_k_all = 128
+2.03.217.002 I sched_reserve: reserving ...
+2.03.218.210 I sched_new: sharing the compute buffers of the parent context
+2.03.218.906 I resolve_fused_ops: Flash Attention enabled
+2.03.218.912 I resolve_fused_ops: resolving fused DeepSeek V4 HC support:
+2.03.219.350 I resolve_fused_ops: fused DeepSeek V4 HC pre enabled
+2.03.219.884 I resolve_fused_ops: fused DeepSeek V4 HC comb enabled
+2.03.220.397 I resolve_fused_ops: fused DeepSeek V4 HC post enabled
+2.03.223.451 I sched_reserve:  OPENVINO1 compute buffer size =   685.00 MiB
+2.03.223.462 I sched_reserve: OPENVINO1_HOST compute buffer size =    20.02 MiB
+2.03.223.466 I sched_reserve: graph: nodes = 219, splits = 1, input objects = 3, input tensors = 8
+2.03.223.469 I sched_reserve: reserve took 6.46 ms, sched copies = 1
+2.03.226.404 I cmn  common_conte: the context supports bounded partial sequence removal
+2.03.226.417 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 4096, kv_unified = 'false'
+2.03.226.782 I common_speculative_impl_draft_dflash: adding speculative implementation 'draft-dflash'
+2.03.226.795 I common_speculative_impl_draft_dflash: - n_max=7, n_min=0, p_min=0.00
+2.03.226.796 I common_speculative_impl_draft_dflash: - block_size=16, mask_token_id=248077, n_extract=8
+2.03.228.471 I layer_inp_dev_alloc:  OPENVINO1 layer input buffer size =   256.00 MiB (8 layers)
+2.03.228.481 I init: DFlash target features via device buffer
+2.03.232.845 I sched_reserve: reserving ...
+2.03.235.576 I sched_reserve:  OPENVINO1 compute buffer size =   978.95 MiB
+2.03.235.589 I sched_reserve: OPENVINO1_HOST compute buffer size =    20.02 MiB
+2.03.235.593 I sched_reserve: graph: nodes = 260, splits = 1, input objects = 4, input tensors = 8
+2.03.235.595 I sched_reserve: reserve took 2.74 ms, sched copies = 1
+2.25.095.811 I ov_restore_weight_buffers: wrote 4861 MB of host weights again from the model file in 21.9 s
+2.30.788.991 E GGML OpenVINO backend std::exception: Unexpected weight tensor type: d2t with type i64
+2.30.789.013 E graph_compute: ggml_backend_sched_graph_compute_async failed with error -1
+2.30.789.015 E process_ubatch: failed to compute graph, compute status: -1
+2.30.789.020 W decode: removing memory module entries for seq_id = 0, pos = [0, +inf)
+2.30.789.055 E cmn  common_conte: llama_process() failed: -3
+2.31.070.447 I srv    load_model: speculative decoding context initialized
+2.31.070.468 I srv    load_model: prompt sharing between slots is disabled: single slot
+2.31.070.472 I slot   load_model: id  0 | task -1 | new slot, n_ctx = 4096
+2.31.071.041 I srv    load_model: prompt cache is disabled - use `--cache-ram N` to enable it
+2.31.071.050 I srv    load_model: for more info see https://github.com/ggml-org/llama.cpp/pull/16391
+2.31.071.053 I srv    load_model: context checkpoints enabled, max = 32, min spacing = 8192
+2.31.071.097 W srv          init: --cache-idle-slots requires --cache-ram, disabling
+2.31.078.582 I srv          init: init: chat template, example_format: '<|im_start|>system
+You are a helpful assistant<|im_end|>
+<|im_start|>user
+Hello<|im_end|>
+<|im_start|>assistant
+Hi there<|im_end|>
+<|im_start|>user
+How are you?<|im_end|>
+<|im_start|>assistant
+<think>
+'
+2.31.079.349 I srv          init: init: chat template, thinking = 1
+2.31.079.404 I srv          init: preserve_reasoning kwarg: not supported by template
+2.31.079.449 I srv  server_run_i: model loaded
+2.31.079.683 I srv  server_on_li: listening on http://localhost:18091
+2.31.079.840 I srv  update_slots: all slots are idle
+2.31.284.117 I srv  server_strea: conv_id= (empty=1)
+2.31.284.797 I slot       select: id  0 | task -1 |  - skipping, slot is empty
+2.31.284.808 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+2.31.284.871 I slot launch_slot_: id  0 | task -1 | sampler chain: logits -> ?penalties -> ?dry -> ?top-n-sigma -> top-k -> ?typical -> top-p -> min-p -> ?xtc -> temp-ext -> greedy 
+2.31.284.890 I slot launch_slot_: id  0 | task -1 | sampler params: 
+	repeat_last_n = 64, repeat_penalty = 1.000, frequency_penalty = 0.000, presence_penalty = 0.000
+	dry_multiplier = 0.000, dry_base = 1.750, dry_allowed_length = 2, dry_penalty_last_n = 64
+	top_k = 40, top_p = 0.950, min_p = 0.050, xtc_probability = 0.000, xtc_threshold = 0.100, typical_p = 1.000, top_n_sigma = -1.000, temp = 0.000
+	mirostat = 0, mirostat_lr = 0.100, mirostat_ent = 5.000, adaptive_target = -1.000, adaptive_decay = 0.900
+2.31.284.895 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+2.31.284.914 I slot   operator(): id  0 | task 0 | new prompt, n_ctx_slot = 4096, n_keep = 0, task.n_tokens = 87
+2.31.284.938 I slot   operator(): id  0 | task 0 | cached n_tokens = 0, memory_seq_rm [0, end)
+2.31.285.154 I sched_reserve: reserving ...
+2.31.299.521 I sched_reserve:  OPENVINO1 compute buffer size =   978.95 MiB
+2.31.299.536 I sched_reserve: OPENVINO1_HOST compute buffer size =    20.03 MiB
+2.31.299.541 I sched_reserve: graph: nodes = 3162, splits = 1, input objects = 5, input tensors = 13
+2.31.299.544 I sched_reserve: reserve took 14.38 ms, sched copies = 1
+2.31.330.904 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_22'
+2.31.330.957 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-0 (view)', src[0]: 'k_conv_predelta-0'
+2.31.330.961 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-0 (view)', src[0]: 'v_conv_predelta-0'
+2.31.330.964 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-0 (reshaped) (view)', src[0]: 'gate-0 (reshaped)'
+2.31.330.968 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-0 (view)', src[0]: 'beta_sigmoid-0'
+2.31.330.994 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_139'
+2.31.331.034 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-1 (view)', src[0]: 'k_conv_predelta-1'
+2.31.331.038 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-1 (view)', src[0]: 'v_conv_predelta-1'
+2.31.331.041 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-1 (reshaped) (view)', src[0]: 'gate-1 (reshaped)'
+2.31.331.046 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-1 (view)', src[0]: 'beta_sigmoid-1'
+2.31.331.074 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_256'
+2.31.331.116 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-2 (view)', src[0]: 'k_conv_predelta-2'
+2.31.331.120 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-2 (view)', src[0]: 'v_conv_predelta-2'
+2.31.331.124 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-2 (reshaped) (view)', src[0]: 'gate-2 (reshaped)'
+2.31.331.128 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-2 (view)', src[0]: 'beta_sigmoid-2'
+2.31.331.358 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_413'
+2.31.331.395 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-4 (view)', src[0]: 'k_conv_predelta-4'
+2.31.331.399 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-4 (view)', src[0]: 'v_conv_predelta-4'
+2.31.331.403 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-4 (reshaped) (view)', src[0]: 'gate-4 (reshaped)'
+2.31.331.407 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-4 (view)', src[0]: 'beta_sigmoid-4'
+2.31.331.434 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_530'
+2.31.331.471 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-5 (view)', src[0]: 'k_conv_predelta-5'
+2.31.331.475 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-5 (view)', src[0]: 'v_conv_predelta-5'
+2.31.331.479 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-5 (reshaped) (view)', src[0]: 'gate-5 (reshaped)'
+2.31.331.484 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-5 (view)', src[0]: 'beta_sigmoid-5'
+2.31.331.509 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_647'
+2.31.331.551 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-6 (view)', src[0]: 'k_conv_predelta-6'
+2.31.331.554 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-6 (view)', src[0]: 'v_conv_predelta-6'
+2.31.331.558 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-6 (reshaped) (view)', src[0]: 'gate-6 (reshaped)'
+2.31.331.562 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-6 (view)', src[0]: 'beta_sigmoid-6'
+2.31.331.622 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_804'
+2.31.331.664 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-8 (view)', src[0]: 'k_conv_predelta-8'
+2.31.331.668 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-8 (view)', src[0]: 'v_conv_predelta-8'
+2.31.331.672 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-8 (reshaped) (view)', src[0]: 'gate-8 (reshaped)'
+2.31.331.676 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-8 (view)', src[0]: 'beta_sigmoid-8'
+2.31.331.703 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_921'
+2.31.331.744 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-9 (view)', src[0]: 'k_conv_predelta-9'
+2.31.331.748 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-9 (view)', src[0]: 'v_conv_predelta-9'
+2.31.331.752 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-9 (reshaped) (view)', src[0]: 'gate-9 (reshaped)'
+2.31.331.756 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-9 (view)', src[0]: 'beta_sigmoid-9'
+2.31.331.785 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1038'
+2.31.331.829 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-10 (view)', src[0]: 'k_conv_predelta-10'
+2.31.331.833 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-10 (view)', src[0]: 'v_conv_predelta-10'
+2.31.331.837 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-10 (reshaped) (view)', src[0]: 'gate-10 (reshaped)'
+2.31.331.841 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-10 (view)', src[0]: 'beta_sigmoid-10'
+2.31.331.897 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1195'
+2.31.331.937 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-12 (view)', src[0]: 'k_conv_predelta-12'
+2.31.331.941 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-12 (view)', src[0]: 'v_conv_predelta-12'
+2.31.331.945 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-12 (reshaped) (view)', src[0]: 'gate-12 (reshaped)'
+2.31.331.950 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-12 (view)', src[0]: 'beta_sigmoid-12'
+2.31.331.980 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1312'
+2.31.332.022 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-13 (view)', src[0]: 'k_conv_predelta-13'
+2.31.332.026 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-13 (view)', src[0]: 'v_conv_predelta-13'
+2.31.332.030 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-13 (reshaped) (view)', src[0]: 'gate-13 (reshaped)'
+2.31.332.035 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-13 (view)', src[0]: 'beta_sigmoid-13'
+2.31.332.065 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1429'
+2.31.332.104 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-14 (view)', src[0]: 'k_conv_predelta-14'
+2.31.332.108 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-14 (view)', src[0]: 'v_conv_predelta-14'
+2.31.332.112 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-14 (reshaped) (view)', src[0]: 'gate-14 (reshaped)'
+2.31.332.117 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-14 (view)', src[0]: 'beta_sigmoid-14'
+2.31.332.173 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1586'
+2.31.332.211 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-16 (view)', src[0]: 'k_conv_predelta-16'
+2.31.332.215 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-16 (view)', src[0]: 'v_conv_predelta-16'
+2.31.332.219 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-16 (reshaped) (view)', src[0]: 'gate-16 (reshaped)'
+2.31.332.223 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-16 (view)', src[0]: 'beta_sigmoid-16'
+2.31.332.248 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1703'
+2.31.332.292 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-17 (view)', src[0]: 'k_conv_predelta-17'
+2.31.332.296 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-17 (view)', src[0]: 'v_conv_predelta-17'
+2.31.332.300 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-17 (reshaped) (view)', src[0]: 'gate-17 (reshaped)'
+2.31.332.304 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-17 (view)', src[0]: 'beta_sigmoid-17'
+2.31.332.332 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1820'
+2.31.332.372 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-18 (view)', src[0]: 'k_conv_predelta-18'
+2.31.332.377 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-18 (view)', src[0]: 'v_conv_predelta-18'
+2.31.332.381 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-18 (reshaped) (view)', src[0]: 'gate-18 (reshaped)'
+2.31.332.385 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-18 (view)', src[0]: 'beta_sigmoid-18'
+2.31.332.443 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1977'
+2.31.332.484 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-20 (view)', src[0]: 'k_conv_predelta-20'
+2.31.332.488 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-20 (view)', src[0]: 'v_conv_predelta-20'
+2.31.332.491 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-20 (reshaped) (view)', src[0]: 'gate-20 (reshaped)'
+2.31.332.495 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-20 (view)', src[0]: 'beta_sigmoid-20'
+2.31.332.526 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2094'
+2.31.332.570 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-21 (view)', src[0]: 'k_conv_predelta-21'
+2.31.332.574 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-21 (view)', src[0]: 'v_conv_predelta-21'
+2.31.332.578 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-21 (reshaped) (view)', src[0]: 'gate-21 (reshaped)'
+2.31.332.582 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-21 (view)', src[0]: 'beta_sigmoid-21'
+2.31.332.609 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2211'
+2.31.332.650 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-22 (view)', src[0]: 'k_conv_predelta-22'
+2.31.332.654 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-22 (view)', src[0]: 'v_conv_predelta-22'
+2.31.332.658 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-22 (reshaped) (view)', src[0]: 'gate-22 (reshaped)'
+2.31.332.661 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-22 (view)', src[0]: 'beta_sigmoid-22'
+2.31.332.721 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2368'
+2.31.332.764 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-24 (view)', src[0]: 'k_conv_predelta-24'
+2.31.332.768 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-24 (view)', src[0]: 'v_conv_predelta-24'
+2.31.332.772 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-24 (reshaped) (view)', src[0]: 'gate-24 (reshaped)'
+2.31.332.776 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-24 (view)', src[0]: 'beta_sigmoid-24'
+2.31.332.802 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2485'
+2.31.332.842 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-25 (view)', src[0]: 'k_conv_predelta-25'
+2.31.332.846 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-25 (view)', src[0]: 'v_conv_predelta-25'
+2.31.332.849 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-25 (reshaped) (view)', src[0]: 'gate-25 (reshaped)'
+2.31.332.854 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-25 (view)', src[0]: 'beta_sigmoid-25'
+2.31.332.882 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2602'
+2.31.332.922 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-26 (view)', src[0]: 'k_conv_predelta-26'
+2.31.332.926 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-26 (view)', src[0]: 'v_conv_predelta-26'
+2.31.332.930 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-26 (reshaped) (view)', src[0]: 'gate-26 (reshaped)'
+2.31.332.934 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-26 (view)', src[0]: 'beta_sigmoid-26'
+2.31.332.992 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2759'
+2.31.333.100 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-28 (view)', src[0]: 'k_conv_predelta-28'
+2.31.333.106 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-28 (view)', src[0]: 'v_conv_predelta-28'
+2.31.333.110 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-28 (reshaped) (view)', src[0]: 'gate-28 (reshaped)'
+2.31.333.115 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-28 (view)', src[0]: 'beta_sigmoid-28'
+2.31.333.148 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2876'
+2.31.333.200 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-29 (view)', src[0]: 'k_conv_predelta-29'
+2.31.333.204 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-29 (view)', src[0]: 'v_conv_predelta-29'
+2.31.333.208 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-29 (reshaped) (view)', src[0]: 'gate-29 (reshaped)'
+2.31.333.213 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-29 (view)', src[0]: 'beta_sigmoid-29'
+2.31.333.244 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2993'
+2.31.333.290 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-30 (view)', src[0]: 'k_conv_predelta-30'
+2.31.333.293 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-30 (view)', src[0]: 'v_conv_predelta-30'
+2.31.333.299 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-30 (reshaped) (view)', src[0]: 'gate-30 (reshaped)'
+2.31.333.303 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-30 (view)', src[0]: 'beta_sigmoid-30'
+2.37.512.041 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_22'
+2.37.512.079 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-0 (view)', src[0]: 'k_conv_predelta-0'
+2.37.512.081 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-0 (view)', src[0]: 'v_conv_predelta-0'
+2.37.512.083 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-0 (reshaped) (view)', src[0]: 'gate-0 (reshaped)'
+2.37.512.086 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-0 (view)', src[0]: 'beta_sigmoid-0'
+2.37.512.110 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_139'
+2.37.512.157 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-1 (view)', src[0]: 'k_conv_predelta-1'
+2.37.512.162 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-1 (view)', src[0]: 'v_conv_predelta-1'
+2.37.512.167 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-1 (reshaped) (view)', src[0]: 'gate-1 (reshaped)'
+2.37.512.173 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-1 (view)', src[0]: 'beta_sigmoid-1'
+2.37.512.204 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_256'
+2.37.512.252 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-2 (view)', src[0]: 'k_conv_predelta-2'
+2.37.512.257 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-2 (view)', src[0]: 'v_conv_predelta-2'
+2.37.512.262 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-2 (reshaped) (view)', src[0]: 'gate-2 (reshaped)'
+2.37.512.267 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-2 (view)', src[0]: 'beta_sigmoid-2'
+2.37.512.338 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_413'
+2.37.512.385 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-4 (view)', src[0]: 'k_conv_predelta-4'
+2.37.512.390 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-4 (view)', src[0]: 'v_conv_predelta-4'
+2.37.512.396 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-4 (reshaped) (view)', src[0]: 'gate-4 (reshaped)'
+2.37.512.401 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-4 (view)', src[0]: 'beta_sigmoid-4'
+2.37.512.435 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_530'
+2.37.512.485 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-5 (view)', src[0]: 'k_conv_predelta-5'
+2.37.512.490 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-5 (view)', src[0]: 'v_conv_predelta-5'
+2.37.512.496 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-5 (reshaped) (view)', src[0]: 'gate-5 (reshaped)'
+2.37.512.502 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-5 (view)', src[0]: 'beta_sigmoid-5'
+2.37.512.535 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_647'
+2.37.512.588 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-6 (view)', src[0]: 'k_conv_predelta-6'
+2.37.512.600 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-6 (view)', src[0]: 'v_conv_predelta-6'
+2.37.512.606 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-6 (reshaped) (view)', src[0]: 'gate-6 (reshaped)'
+2.37.512.612 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-6 (view)', src[0]: 'beta_sigmoid-6'
+2.37.512.682 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_804'
+2.37.512.733 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-8 (view)', src[0]: 'k_conv_predelta-8'
+2.37.512.738 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-8 (view)', src[0]: 'v_conv_predelta-8'
+2.37.512.743 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-8 (reshaped) (view)', src[0]: 'gate-8 (reshaped)'
+2.37.512.749 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-8 (view)', src[0]: 'beta_sigmoid-8'
+2.37.512.786 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_921'
+2.37.512.837 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-9 (view)', src[0]: 'k_conv_predelta-9'
+2.37.512.842 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-9 (view)', src[0]: 'v_conv_predelta-9'
+2.37.512.848 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-9 (reshaped) (view)', src[0]: 'gate-9 (reshaped)'
+2.37.512.855 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-9 (view)', src[0]: 'beta_sigmoid-9'
+2.37.512.888 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1038'
+2.37.512.939 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-10 (view)', src[0]: 'k_conv_predelta-10'
+2.37.512.945 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-10 (view)', src[0]: 'v_conv_predelta-10'
+2.37.512.950 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-10 (reshaped) (view)', src[0]: 'gate-10 (reshaped)'
+2.37.512.956 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-10 (view)', src[0]: 'beta_sigmoid-10'
+2.37.513.023 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1195'
+2.37.513.073 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-12 (view)', src[0]: 'k_conv_predelta-12'
+2.37.513.079 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-12 (view)', src[0]: 'v_conv_predelta-12'
+2.37.513.084 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-12 (reshaped) (view)', src[0]: 'gate-12 (reshaped)'
+2.37.513.089 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-12 (view)', src[0]: 'beta_sigmoid-12'
+2.37.513.124 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1312'
+2.37.513.178 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-13 (view)', src[0]: 'k_conv_predelta-13'
+2.37.513.183 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-13 (view)', src[0]: 'v_conv_predelta-13'
+2.37.513.189 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-13 (reshaped) (view)', src[0]: 'gate-13 (reshaped)'
+2.37.513.195 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-13 (view)', src[0]: 'beta_sigmoid-13'
+2.37.513.237 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1429'
+2.37.513.289 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-14 (view)', src[0]: 'k_conv_predelta-14'
+2.37.513.295 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-14 (view)', src[0]: 'v_conv_predelta-14'
+2.37.513.300 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-14 (reshaped) (view)', src[0]: 'gate-14 (reshaped)'
+2.37.513.306 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-14 (view)', src[0]: 'beta_sigmoid-14'
+2.37.513.376 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1586'
+2.37.513.427 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-16 (view)', src[0]: 'k_conv_predelta-16'
+2.37.513.432 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-16 (view)', src[0]: 'v_conv_predelta-16'
+2.37.513.437 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-16 (reshaped) (view)', src[0]: 'gate-16 (reshaped)'
+2.37.513.443 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-16 (view)', src[0]: 'beta_sigmoid-16'
+2.37.513.474 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1703'
+2.37.513.528 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-17 (view)', src[0]: 'k_conv_predelta-17'
+2.37.513.533 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-17 (view)', src[0]: 'v_conv_predelta-17'
+2.37.513.539 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-17 (reshaped) (view)', src[0]: 'gate-17 (reshaped)'
+2.37.513.545 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-17 (view)', src[0]: 'beta_sigmoid-17'
+2.37.513.579 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1820'
+2.37.513.622 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-18 (view)', src[0]: 'k_conv_predelta-18'
+2.37.513.624 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-18 (view)', src[0]: 'v_conv_predelta-18'
+2.37.513.627 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-18 (reshaped) (view)', src[0]: 'gate-18 (reshaped)'
+2.37.513.630 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-18 (view)', src[0]: 'beta_sigmoid-18'
+2.37.513.668 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_1977'
+2.37.513.695 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-20 (view)', src[0]: 'k_conv_predelta-20'
+2.37.513.697 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-20 (view)', src[0]: 'v_conv_predelta-20'
+2.37.513.700 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-20 (reshaped) (view)', src[0]: 'gate-20 (reshaped)'
+2.37.513.703 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-20 (view)', src[0]: 'beta_sigmoid-20'
+2.37.513.723 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2094'
+2.37.513.750 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-21 (view)', src[0]: 'k_conv_predelta-21'
+2.37.513.752 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-21 (view)', src[0]: 'v_conv_predelta-21'
+2.37.513.755 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-21 (reshaped) (view)', src[0]: 'gate-21 (reshaped)'
+2.37.513.758 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-21 (view)', src[0]: 'beta_sigmoid-21'
+2.37.513.775 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2211'
+2.37.513.806 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-22 (view)', src[0]: 'k_conv_predelta-22'
+2.37.513.808 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-22 (view)', src[0]: 'v_conv_predelta-22'
+2.37.513.810 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-22 (reshaped) (view)', src[0]: 'gate-22 (reshaped)'
+2.37.513.813 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-22 (view)', src[0]: 'beta_sigmoid-22'
+2.37.513.850 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2368'
+2.37.513.877 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-24 (view)', src[0]: 'k_conv_predelta-24'
+2.37.513.880 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-24 (view)', src[0]: 'v_conv_predelta-24'
+2.37.513.883 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-24 (reshaped) (view)', src[0]: 'gate-24 (reshaped)'
+2.37.513.886 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-24 (view)', src[0]: 'beta_sigmoid-24'
+2.37.513.902 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2485'
+2.37.513.927 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-25 (view)', src[0]: 'k_conv_predelta-25'
+2.37.513.930 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-25 (view)', src[0]: 'v_conv_predelta-25'
+2.37.513.933 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-25 (reshaped) (view)', src[0]: 'gate-25 (reshaped)'
+2.37.513.935 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-25 (view)', src[0]: 'beta_sigmoid-25'
+2.37.513.954 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2602'
+2.37.513.981 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-26 (view)', src[0]: 'k_conv_predelta-26'
+2.37.513.984 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-26 (view)', src[0]: 'v_conv_predelta-26'
+2.37.513.987 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-26 (reshaped) (view)', src[0]: 'gate-26 (reshaped)'
+2.37.513.990 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-26 (view)', src[0]: 'beta_sigmoid-26'
+2.37.514.028 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2759'
+2.37.514.057 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-28 (view)', src[0]: 'k_conv_predelta-28'
+2.37.514.059 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-28 (view)', src[0]: 'v_conv_predelta-28'
+2.37.514.062 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-28 (reshaped) (view)', src[0]: 'gate-28 (reshaped)'
+2.37.514.065 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-28 (view)', src[0]: 'beta_sigmoid-28'
+2.37.514.082 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2876'
+2.37.514.111 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-29 (view)', src[0]: 'k_conv_predelta-29'
+2.37.514.113 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-29 (view)', src[0]: 'v_conv_predelta-29'
+2.37.514.116 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-29 (reshaped) (view)', src[0]: 'gate-29 (reshaped)'
+2.37.514.119 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-29 (view)', src[0]: 'beta_sigmoid-29'
+2.37.514.136 W ggml-openvino: dynamic dim value mismatch for VIEW node ' (view)', src[0]: 'node_2993'
+2.37.514.162 W ggml-openvino: dynamic dim value mismatch for VIEW node 'k_conv_predelta-30 (view)', src[0]: 'k_conv_predelta-30'
+2.37.514.164 W ggml-openvino: dynamic dim value mismatch for VIEW node 'v_conv_predelta-30 (view)', src[0]: 'v_conv_predelta-30'
+2.37.514.167 W ggml-openvino: dynamic dim value mismatch for VIEW node 'gate-30 (reshaped) (view)', src[0]: 'gate-30 (reshaped)'
+2.37.514.169 W ggml-openvino: dynamic dim value mismatch for VIEW node 'beta_sigmoid-30 (view)', src[0]: 'beta_sigmoid-30'

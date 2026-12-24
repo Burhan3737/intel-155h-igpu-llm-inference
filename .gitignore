@@ -1,0 +1,91 @@
+# Everything stays out unless a line below lets it in, because what is committed once stays in the history.
+# Before each commit, tools/check_public.py checks the staged files again.
+
+/*
+!/.gitattributes
+!/.gitignore
+!/LICENSE
+!/README.md
+!/THIRD-PARTY.md
+!/bench/
+!/bench-next/
+!/bench-old/
+!/engines/
+!/experiments/
+!/models/
+!/research/
+!/results/
+!/tools/
+
+# Engines: only our own texts, patches and small sources. No binaries and no downloaded code.
+/engines/*
+!/engines/VERSIONS.md
+!/engines/patches/
+!/engines/ov-export/
+/engines/ov-export/*
+!/engines/ov-export/env.sh
+!/engines/ov-export/requirements.lock.txt
+!/engines/src/
+/engines/src/*
+!/engines/src/ram-read/
+
+# Models: only the list with sources and hashes.
+/models/*
+!/models/MANIFEST.md
+
+# News articles (their copyright is unclear) and held-out prompts. How to rebuild the drawn ones: research/prompt-selection.md
+held-out/
+/bench*/prompts/summary-[2-9].txt
+/research/prompt-sources/*/*.jsonl
+
+# Results that hold answers about those articles, or that note whether somebody was at the laptop.
+/results/raw/*.json
+/results/raw/*_lid.txt
+/results/raw/plans/
+/results/summary-*.csv
+!/results/summary-standard.csv
+/results/first-session/*_log.csv
+/results/first-session/*_session.json
+/results/drafting-ideas/e015.json
+/results/feasibility/dflux-7-tuning.json
+
+# Smoke tests: they only prove that something works and are never quoted.
+/results/smoke/
+
+# Lists installed software and security settings. What matters for the tests is in research/hardware.md
+/research/hardware.json
+
+# Scratch, locks, caches, secrets
+.agentTempWork/
+.work/
+__pycache__/
+IN-USE.txt
+STOP
+*.done
+*.running
+*.tmp
+.env
+.env.*
+*.key
+*.pem
+
+# Weights, binaries, archives: the check cannot look inside them
+*.7z
+*.bin
+*.dll
+*.exe
+*.gguf
+*.gz
+*.lib
+*.npy
+*.npz
+*.obj
+*.onnx
+*.pdb
+*.pyc
+*.pyd
+*.safetensors
+*.spv
+*.tar
+*.whl
+*.zip

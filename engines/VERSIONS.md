@@ -1,0 +1,74 @@
+# Engine versions
+
+Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), plus one other engine, OpenVINO Model Server.
+
+| Build | Directory | Used for | Run on this laptop? |
+|---|---|---|---|
+| Vulkan | `llama.cpp-b13683-vulkan/` | Reference for every test | Yes |
+| SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | **Unfinished:** still warming up after 7 minutes on the clamped CPU (`results\feasibility.md`) |
+| OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
+| OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
+
+**Vulkan**
+- **URL:** https://github.com/ggml-org/llama.cpp/releases/download/b13683/llama-b13683-bin-win-vulkan-x64.zip
+- **Size:** 31,161,518 bytes
+- **SHA-256:** `1ead5466700663b7229ec90b5634e68352a88eb206726462352778610ce95f3a`
+- **Self-reported version:** `1.2.0-dev (build 13683, commit d5805a310)`, built with Clang 22.1.8
+
+**SYCL**
+- **URL:** https://github.com/ggml-org/llama.cpp/releases/download/b13683/llama-b13683-bin-win-sycl-x64.zip
+- **Size:** 179,534,331 bytes (570 MB unpacked)
+- **SHA-256:** `f7cf23e466314e18e279e33288b6ca3a60d37af68a4baabd756ec6786cf85bf3`
+- **Adds:** `ggml-sycl.dll` and Intel's runtime libraries
+
+**OpenVINO 2026.5.1**
+- **URL:** https://github.com/ggml-org/llama.cpp/releases/download/b13683/llama-b13683-bin-win-openvino-2026.5.1-x64.zip
+- **Size:** 110,756,674 bytes (319 MB unpacked)
+- **SHA-256:** `8a5c56ea0e5db04b8e517ae9597b5a7dd68ca0d85368a505bf7c13d1c2c35429`
+- **Adds:** `ggml-openvino.dll` and the OpenVINO runtime, with its CPU, GPU and NPU plugins
+
+**All three llama.cpp builds**
+- **Check:** each hash was computed locally on 2026-12-24 before unpacking; identical to the digest in the GitHub release API. A match proves the download equals what GitHub hosts.
+- **GitHub marks this release as a pre-release**, as the project does for its automatic builds.
+- **Install:** unpacked inside this project only. Nothing was installed system-wide.
+
+## OpenVINO Model Server (row 15)
+
+- **What it is:** Intel's own engine and web server. It does not read GGUF files as they are, so row 15 uses a converted model.
+- **URL:** https://github.com/openvinotoolkit/model_server/releases/download/v2026.5.1/ovms_windows.zip
+- **Size:** 147,895,668 bytes (390 MB unpacked, 2,705 files)
+- **SHA-256:** `c78aea96296e15919b18c57c53cfdfde2e521844a56471df140930f46e7a680a`, computed locally before unpacking; identical to the digest in the GitHub release API
+- **Self-reported versions:** OpenVINO Model Server 2026.5.1.e44fe29f8, OpenVINO 2026.5.1-23908-ab249a03430, OpenVINO GenAI 2026.5.1.0-3735-bda821b6f4f
+- **Needs two variables for its own process only:** `PYTHONHOME` = its `python` folder, and `PATH` with its folder and that `python` folder. Nothing was changed in Windows.
+- **Export tool for its draft model:** `ov-export/`, a separate Python environment inside this project (optimum-intel 2.3.0, openvino 2026.5.1, nncf 3.5.0, torch 2.15.0, transformers 5.15.1; full list in `ov-export/requirements.lock.txt`). Before using it, run `source engines/ov-export/env.sh` in Git Bash: it keeps every cache inside the project and turns telemetry off.
+
+## What differs between the llama.cpp builds
+
+Compared file by file on 2026-12-24, without running anything. The SYCL and OpenVINO folders each contain 52 of the 53 files in the Vulkan folder, **byte for byte the same**, including `llama-server`, `llama-bench`, `libomp.dll` and all 14 CPU variants. The one they lack is `ggml-vulkan.dll`. A comparison between builds is therefore a comparison of backends, not of llama.cpp versions.
+
+## Vulkan build: backends seen on this laptop
+
+- **GPU:** `Vulkan0: Intel(R) Graphics (18281 MiB)`
+- **CPU:** loads `ggml-cpu-alderlake.dll` (AVX2, AVX-VNNI) out of the 14 CPU variants in the zip
+- **Without any device flag this build uses the integrated GPU.** CPU-only runs need `-dev none`.
+
+## Source code for our own builds
+
+**Nothing is built yet.** This is the source for a changed `ggml-vulkan.dll`, downloaded on 24 December 2026 at 09:07 into `engines\src\`. Each archive lies in its own folder. Nothing was installed. In total 54.2 MB of downloads and 393 MB on disk.
+
+| Package | Archive in `engines\src\` | Commit | Bytes | SHA-256 |
+|---|---|---|---|---|
+| llama.cpp b13683 | `llama.cpp-b13683\llama.cpp-b13683.tar.gz` | `d5805a310531ead22814f7be4c148252bb0bcb4b` | 41,816,790 | `6ce8c80039dccf45df5bfaf726b57f3b7adfae16681b8ce34ecbd36ab0b55f62` |
+| Vulkan-Headers 1.4.357 | `vulkan-headers-1.4.357\vulkan-headers-e3b1eec.tar.gz` | `e3b1eec08173d6b825cd3ac88c885a63b621504a` | 3,376,893 | `f492279345cbc10708b64fcd432b3ff6c8246a5837c4db2b649abba00cf82208` |
+| Shaderc v2026.4 | `shaderc-2026.4\shaderc-b64fd42.tar.gz` | `b64fd42c4a2a9d501c47aca5d3571f7673a5e9cc` | 237,669 | `b0f73c2f50df5f24e78fae6d04f1e95131c65ea3ea13fd8998a317a5d632a51f` |
+| glslang | `glslang-e1b562a\glslang-e1b562a.tar.gz` | `e1b562a8bed273a02f30b59b66a5d499793cede5` | 4,641,535 | `907174a24713c6202c146f164bf81783f1fbc79c8cb821a30f18f159eb980312` |
+| SPIRV-Tools | `spirv-tools-ef96ed7\spirv-tools-ef96ed7.tar.gz` | `ef96ed763b43b59b33b31b362f09a02b729fa1c9` | 3,559,528 | `82c62146083fd558735a3171cf97cfc47903ca7d368482e87f94bd44883c0f00` |
+| SPIRV-Headers | `spirv-headers-04fd3ca\spirv-headers-04fd3ca.tar.gz` | `04fd3caa1e8267e4d95c806cad901181728e1006` | 594,644 | `392f4801409aad9c4f1b77745f179952fd6264e4c8bd0fc1bc45dfa6807bf6d0` |
+
+- **URLs:** `https://codeload.github.com/<repository>/tar.gz/<commit>`, with the repositories `KhronosGroup/Vulkan-Headers`, `google/shaderc`, `KhronosGroup/glslang`, `KhronosGroup/SPIRV-Tools` and `KhronosGroup/SPIRV-Headers`. For llama.cpp: `https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/b13683`.
+- **Checked, last four:** the hashes are the ones that llama.cpp pins for its own build, in `ggml/src/ggml-vulkan/cmake/shaderc/sources.json`.
+- **Checked, first two:** GitHub publishes no hash for these archives. Instead, every unpacked file was compared with the commit in the GitHub API: all 5,328 files of llama.cpp and all 89 of the headers are identical. It is the commit that the three official builds above report.
+- **Unpacked, ready for a build without internet:** `llama.cpp-b13683\src\`, `vulkan-headers-1.4.357\src\` and `shaderc-2026.4\src\`. The last three packages are unpacked in its `third_party\` folder, where `-DGGML_VULKAN_SHADERC_SOURCE_DIR=<path>\shaderc-2026.4\src` expects them.
+- **Keep these folders unchanged.** Apply patches from `engines\patches\` to a copy.
+- **Our own files:** `engines\patches\` holds three patches, the build script `build.cmd`, the test runner `passes.py` and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. A fourth patch, `engines\patches\llama\0004-llama-word-table.patch`, changes `llama.dll` instead (idea N10). `build.cmd` neither applies nor builds it.
+- **Result of a build:** `build.cmd` puts it into `engines\llama.cpp-b13683-own\`, a copy of the official Vulkan folder in which only `ggml-vulkan.dll` is ours, compiled with MSVC instead of Clang. Add its SHA-256 here after the build; the script prints it.

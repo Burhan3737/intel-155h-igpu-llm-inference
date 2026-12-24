@@ -1,0 +1,6904 @@
+load_backend: loaded RPC backend from <project>\engines\llama.cpp-b13683-vulkan\ggml-rpc.dll
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = Intel(R) Graphics (Intel Corporation) | uma: 1 | rebar: 1 | fp16: 1 | bf16: 0 | fp8: 0 | fp4: 0 | warp size: 32 | shared memory: 49152 | int dot: 1 | matrix cores: none
+ggml_vulkan: codegen: on (shaderc)
+load_backend: loaded Vulkan backend from <project>\engines\llama.cpp-b13683-vulkan\ggml-vulkan.dll
+load_backend: loaded CPU backend from <project>\engines\llama.cpp-b13683-vulkan\ggml-cpu-alderlake.dll
+llama-bench: benchmark 1/2: starting
+llama-bench: benchmark 1/2: warmup prompt run
+0 RMS_NORM norm-0
+1 MUL attn_norm-0
+5 FILL cache_r_l0 (reshaped) (view) (view)
+sync
+9 GET_ROWS node_10
+10 FILL cache_s_l0 (reshaped) (view) (view)
+sync
+13 CPY cache_r_l0 (reshaped) (view) (copy of  (view))
+14 GET_ROWS node_29
+sync
+20 MUL_MAT node_19
+21 RESHAPE conv_states_reshaped-0
+22 RESHAPE linear_attn_qkv_mixed-0
+23 TRANSPOSE qkv_mixed_transposed-0
+24 CONCAT conv_input-0
+25 CPY cache_s_l0 (reshaped) (view) (copy of  (view))
+sync
+31 CPY cache_r_l0 (view) (copy of conv_input-0 (view))
+33 SSM_CONV conv_output_raw-0
+34 UNARY conv_output_silu-0
+sync
+37 RMS_NORM node_40
+38 SCALE q_conv_predelta-0
+39 RMS_NORM node_43
+40 SCALE k_conv_predelta-0
+41 MUL_MAT node_46
+42 RESHAPE alpha-0
+43 ADD node_48
+44 UNARY a_softplus-0
+45 MUL gate-0
+46 MUL_MAT node_52
+47 RESHAPE beta-0
+48 UNARY beta_sigmoid-0
+sync
+53 GATED_DELTA_NET node_56
+54 MUL_MAT z-0
+55 VIEW z-0 (view)
+56 UNARY node_65
+sync
+59 CPY cache_s_l0 (view) (copy of new_state-0)
+60 RMS_NORM norm-0
+61 MUL node_62
+62 MUL node_66
+sync
+64 MUL_MAT linear_attn_out-0
+65 ADD attn_residual-0
+sync
+66 RMS_NORM norm-0
+67 MUL attn_post_norm-0
+sync
+70 MUL_MAT ffn_gate-0
+71 MUL_MAT ffn_up-0
+sync
+72 GLU ffn_swiglu-0 SWIGLU split 
+sync
+73 MUL_MAT ffn_out-0
+74 ADD l_out-0
+sync
+75 RMS_NORM norm-1
+76 MUL attn_norm-1
+77 FILL cache_r_l1 (reshaped) (view) (view)
+sync
+79 GET_ROWS node_82
+sync
+84 CPY cache_r_l1 (reshaped) (view) (copy of  (view))
+85 FILL cache_s_l1 (reshaped) (view) (view)
+sync
+90 MUL_MAT node_91
+91 RESHAPE conv_states_reshaped-1
+92 RESHAPE linear_attn_qkv_mixed-1
+93 TRANSPOSE qkv_mixed_transposed-1
+94 CONCAT conv_input-1
+95 GET_ROWS node_101
+sync
+100 CPY cache_r_l1 (view) (copy of conv_input-1 (view))
+101 CPY cache_s_l1 (reshaped) (view) (copy of  (view))
+102 SSM_CONV conv_output_raw-1
+103 UNARY conv_output_silu-1
+sync
+109 RMS_NORM node_112
+110 SCALE q_conv_predelta-1
+111 RMS_NORM node_115
+112 SCALE k_conv_predelta-1
+113 MUL_MAT node_118
+114 RESHAPE alpha-1
+115 ADD node_120
+116 UNARY a_softplus-1
+117 MUL gate-1
+118 MUL_MAT node_124
+119 RESHAPE beta-1
+120 UNARY beta_sigmoid-1
+sync
+124 GATED_DELTA_NET node_128
+125 MUL_MAT z-1
+126 VIEW z-1 (view)
+127 UNARY node_137
+sync
+131 CPY cache_s_l1 (view) (copy of new_state-1)
+132 RMS_NORM norm-1
+133 MUL node_134
+134 MUL node_138
+sync
+136 MUL_MAT linear_attn_out-1
+137 ADD attn_residual-1
+sync
+138 RMS_NORM norm-1
+139 MUL attn_post_norm-1
+sync
+142 MUL_MAT ffn_gate-1
+143 MUL_MAT ffn_up-1
+sync
+144 GLU ffn_swiglu-1 SWIGLU split 
+sync
+145 MUL_MAT ffn_out-1
+146 ADD l_out-1
+sync
+147 RMS_NORM norm-2
+148 MUL attn_norm-2
+149 FILL cache_r_l2 (reshaped) (view) (view)
+sync
+151 GET_ROWS node_154
+sync
+156 CPY cache_r_l2 (reshaped) (view) (copy of  (view))
+157 FILL cache_s_l2 (reshaped) (view) (view)
+sync
+162 MUL_MAT node_163
+163 RESHAPE conv_states_reshaped-2
+164 RESHAPE linear_attn_qkv_mixed-2
+165 TRANSPOSE qkv_mixed_transposed-2
+166 CONCAT conv_input-2
+167 GET_ROWS node_173
+sync
+172 CPY cache_r_l2 (view) (copy of conv_input-2 (view))
+173 CPY cache_s_l2 (reshaped) (view) (copy of  (view))
+174 SSM_CONV conv_output_raw-2
+175 UNARY conv_output_silu-2
+sync
+181 RMS_NORM node_184
+182 SCALE q_conv_predelta-2
+183 RMS_NORM node_187
+184 SCALE k_conv_predelta-2
+185 MUL_MAT node_190
+186 RESHAPE alpha-2
+187 ADD node_192
+188 UNARY a_softplus-2
+189 MUL gate-2
+190 MUL_MAT node_196
+191 RESHAPE beta-2
+192 UNARY beta_sigmoid-2
+sync
+196 GATED_DELTA_NET node_200
+197 MUL_MAT z-2
+198 VIEW z-2 (view)
+199 UNARY node_209
+sync
+203 CPY cache_s_l2 (view) (copy of new_state-2)
+204 RMS_NORM norm-2
+205 MUL node_206
+206 MUL node_210
+sync
+208 MUL_MAT linear_attn_out-2
+209 ADD attn_residual-2
+sync
+210 RMS_NORM norm-2
+211 MUL attn_post_norm-2
+sync
+212 MUL_MAT ffn_gate-2
+213 MUL_MAT ffn_up-2
+sync
+214 GLU ffn_swiglu-2 SWIGLU split 
+sync
+215 MUL_MAT ffn_out-2
+216 ADD l_out-2
+sync
+217 RMS_NORM norm-3
+218 MUL attn_norm-3
+sync
+219 MUL_MAT Qcur_full-3
+220 VIEW gate_reshaped-3
+221 UNARY gate_sigmoid-3
+222 MUL_MAT Vcur-3
+223 RESHAPE Vcur-3
+224 VIEW Vcur-3 (view)
+225 SET_ROWS cache_v_l3 (view)
+226 MUL_MAT Kcur-3
+sync
+229 RMS_NORM norm-3
+230 MUL Qcur_normed-3
+231 ROPE Qcur-3 rope mode: 40
+236 RMS_NORM norm-3
+237 MUL Kcur_normed-3
+238 ROPE Kcur-3 rope mode: 40
+239 VIEW Kcur-3 (view)
+240 SET_ROWS cache_k_l3 (view)
+sync
+243 FLASH_ATTN_EXT node_245
+sync
+248 MUL node_250
+249 FILL cache_r_l4 (reshaped) (view) (view)
+sync
+252 MUL_MAT attn_output-3
+253 ADD attn_residual-3
+sync
+254 RMS_NORM norm-3
+255 MUL attn_post_norm-3
+256 GET_ROWS node_266
+sync
+259 MUL_MAT ffn_gate-3
+260 MUL_MAT ffn_up-3
+sync
+261 GLU ffn_swiglu-3 SWIGLU split 
+sync
+262 MUL_MAT ffn_out-3
+263 ADD l_out-3
+sync
+264 RMS_NORM norm-4
+265 MUL attn_norm-4
+266 CPY cache_r_l4 (reshaped) (view) (copy of  (view))
+sync
+270 MUL_MAT node_275
+271 RESHAPE conv_states_reshaped-4
+272 RESHAPE linear_attn_qkv_mixed-4
+273 TRANSPOSE qkv_mixed_transposed-4
+274 CONCAT conv_input-4
+sync
+279 CPY cache_r_l4 (view) (copy of conv_input-4 (view))
+280 FILL cache_s_l4 (reshaped) (view) (view)
+281 SSM_CONV conv_output_raw-4
+282 UNARY conv_output_silu-4
+sync
+286 GET_ROWS node_285
+287 RMS_NORM node_296
+288 SCALE q_conv_predelta-4
+289 RMS_NORM node_299
+290 SCALE k_conv_predelta-4
+291 MUL_MAT node_302
+292 RESHAPE alpha-4
+293 ADD node_304
+294 UNARY a_softplus-4
+295 MUL gate-4
+sync
+299 CPY cache_s_l4 (reshaped) (view) (copy of  (view))
+sync
+304 MUL_MAT node_308
+305 RESHAPE beta-4
+306 UNARY beta_sigmoid-4
+sync
+308 GATED_DELTA_NET node_312
+309 MUL_MAT z-4
+310 VIEW z-4 (view)
+311 UNARY node_321
+sync
+315 CPY cache_s_l4 (view) (copy of new_state-4)
+316 RMS_NORM norm-4
+317 MUL node_318
+318 MUL node_322
+sync
+320 MUL_MAT linear_attn_out-4
+321 ADD attn_residual-4
+sync
+322 RMS_NORM norm-4
+323 MUL attn_post_norm-4
+sync
+326 MUL_MAT ffn_gate-4
+327 MUL_MAT ffn_up-4
+sync
+328 GLU ffn_swiglu-4 SWIGLU split 
+sync
+329 MUL_MAT ffn_out-4
+330 ADD l_out-4
+sync
+331 RMS_NORM norm-5
+332 MUL attn_norm-5
+333 FILL cache_r_l5 (reshaped) (view) (view)
+sync
+335 GET_ROWS node_338
+sync
+340 CPY cache_r_l5 (reshaped) (view) (copy of  (view))
+341 FILL cache_s_l5 (reshaped) (view) (view)
+sync
+346 MUL_MAT node_347
+347 RESHAPE conv_states_reshaped-5
+348 RESHAPE linear_attn_qkv_mixed-5
+349 TRANSPOSE qkv_mixed_transposed-5
+350 CONCAT conv_input-5
+351 GET_ROWS node_357
+sync
+356 CPY cache_r_l5 (view) (copy of conv_input-5 (view))
+357 CPY cache_s_l5 (reshaped) (view) (copy of  (view))
+358 SSM_CONV conv_output_raw-5
+359 UNARY conv_output_silu-5
+sync
+365 RMS_NORM node_368
+366 SCALE q_conv_predelta-5
+367 RMS_NORM node_371
+368 SCALE k_conv_predelta-5
+369 MUL_MAT node_374
+370 RESHAPE alpha-5
+371 ADD node_376
+372 UNARY a_softplus-5
+373 MUL gate-5
+374 MUL_MAT node_380
+375 RESHAPE beta-5
+376 UNARY beta_sigmoid-5
+sync
+380 GATED_DELTA_NET node_384
+381 MUL_MAT z-5
+382 VIEW z-5 (view)
+383 UNARY node_393
+sync
+387 CPY cache_s_l5 (view) (copy of new_state-5)
+388 RMS_NORM norm-5
+389 MUL node_390
+390 MUL node_394
+sync
+392 MUL_MAT linear_attn_out-5
+393 ADD attn_residual-5
+sync
+394 RMS_NORM norm-5
+395 MUL attn_post_norm-5
+sync
+398 MUL_MAT ffn_gate-5
+399 MUL_MAT ffn_up-5
+sync
+400 GLU ffn_swiglu-5 SWIGLU split 
+sync
+401 MUL_MAT ffn_out-5
+402 ADD l_out-5
+sync
+403 RMS_NORM norm-6
+404 MUL attn_norm-6
+405 FILL cache_r_l6 (reshaped) (view) (view)
+sync
+407 GET_ROWS node_410
+sync
+412 CPY cache_r_l6 (reshaped) (view) (copy of  (view))
+413 FILL cache_s_l6 (reshaped) (view) (view)
+sync
+418 MUL_MAT node_419
+419 RESHAPE conv_states_reshaped-6
+420 RESHAPE linear_attn_qkv_mixed-6
+421 TRANSPOSE qkv_mixed_transposed-6
+422 CONCAT conv_input-6
+423 GET_ROWS node_429
+sync
+428 CPY cache_r_l6 (view) (copy of conv_input-6 (view))
+429 CPY cache_s_l6 (reshaped) (view) (copy of  (view))
+430 SSM_CONV conv_output_raw-6
+431 UNARY conv_output_silu-6
+sync
+437 RMS_NORM node_440
+438 SCALE q_conv_predelta-6
+439 RMS_NORM node_443
+440 SCALE k_conv_predelta-6
+441 MUL_MAT node_446
+442 RESHAPE alpha-6
+443 ADD node_448
+444 UNARY a_softplus-6
+445 MUL gate-6
+446 MUL_MAT node_452
+447 RESHAPE beta-6
+448 UNARY beta_sigmoid-6
+sync
+452 GATED_DELTA_NET node_456
+453 MUL_MAT z-6
+454 VIEW z-6 (view)
+455 UNARY node_465
+sync
+459 CPY cache_s_l6 (view) (copy of new_state-6)
+460 RMS_NORM norm-6
+461 MUL node_462
+462 MUL node_466
+sync
+464 MUL_MAT linear_attn_out-6
+465 ADD attn_residual-6
+sync
+466 RMS_NORM norm-6
+467 MUL attn_post_norm-6
+sync
+468 MUL_MAT ffn_gate-6
+469 MUL_MAT ffn_up-6
+sync
+470 GLU ffn_swiglu-6 SWIGLU split 
+sync
+471 MUL_MAT ffn_out-6
+472 ADD l_out-6
+sync
+473 RMS_NORM norm-7
+474 MUL attn_norm-7
+sync
+475 MUL_MAT Qcur_full-7
+476 VIEW gate_reshaped-7
+477 UNARY gate_sigmoid-7
+478 MUL_MAT Vcur-7
+479 RESHAPE Vcur-7
+480 VIEW Vcur-7 (view)
+481 SET_ROWS cache_v_l7 (view)
+482 MUL_MAT Kcur-7
+sync
+485 RMS_NORM norm-7
+486 MUL Qcur_normed-7
+487 ROPE Qcur-7 rope mode: 40
+492 RMS_NORM norm-7
+493 MUL Kcur_normed-7
+494 ROPE Kcur-7 rope mode: 40
+495 VIEW Kcur-7 (view)
+496 SET_ROWS cache_k_l7 (view)
+sync
+499 FLASH_ATTN_EXT node_501
+sync
+504 MUL node_506
+505 FILL cache_r_l8 (reshaped) (view) (view)
+sync
+508 MUL_MAT attn_output-7
+509 ADD attn_residual-7
+sync
+510 RMS_NORM norm-7
+511 MUL attn_post_norm-7
+512 GET_ROWS node_522
+sync
+515 MUL_MAT ffn_gate-7
+516 MUL_MAT ffn_up-7
+sync
+517 GLU ffn_swiglu-7 SWIGLU split 
+sync
+518 MUL_MAT ffn_out-7
+519 ADD l_out-7
+sync
+520 RMS_NORM norm-8
+521 MUL attn_norm-8
+522 CPY cache_r_l8 (reshaped) (view) (copy of  (view))
+sync
+526 MUL_MAT node_531
+527 RESHAPE conv_states_reshaped-8
+528 RESHAPE linear_attn_qkv_mixed-8
+529 TRANSPOSE qkv_mixed_transposed-8
+530 CONCAT conv_input-8
+sync
+535 CPY cache_r_l8 (view) (copy of conv_input-8 (view))
+536 FILL cache_s_l8 (reshaped) (view) (view)
+537 SSM_CONV conv_output_raw-8
+538 UNARY conv_output_silu-8
+sync
+542 GET_ROWS node_541
+543 RMS_NORM node_552
+544 SCALE q_conv_predelta-8
+545 RMS_NORM node_555
+546 SCALE k_conv_predelta-8
+547 MUL_MAT node_558
+548 RESHAPE alpha-8
+549 ADD node_560
+550 UNARY a_softplus-8
+551 MUL gate-8
+sync
+555 CPY cache_s_l8 (reshaped) (view) (copy of  (view))
+sync
+560 MUL_MAT node_564
+561 RESHAPE beta-8
+562 UNARY beta_sigmoid-8
+sync
+564 GATED_DELTA_NET node_568
+565 MUL_MAT z-8
+566 VIEW z-8 (view)
+567 UNARY node_577
+sync
+571 CPY cache_s_l8 (view) (copy of new_state-8)
+572 RMS_NORM norm-8
+573 MUL node_574
+574 MUL node_578
+sync
+576 MUL_MAT linear_attn_out-8
+577 ADD attn_residual-8
+sync
+578 RMS_NORM norm-8
+579 MUL attn_post_norm-8
+sync
+582 MUL_MAT ffn_gate-8
+583 MUL_MAT ffn_up-8
+sync
+584 GLU ffn_swiglu-8 SWIGLU split 
+sync
+585 MUL_MAT ffn_out-8
+586 ADD l_out-8
+sync
+587 RMS_NORM norm-9
+588 MUL attn_norm-9
+589 FILL cache_r_l9 (reshaped) (view) (view)
+sync
+591 GET_ROWS node_594
+sync
+596 CPY cache_r_l9 (reshaped) (view) (copy of  (view))
+597 FILL cache_s_l9 (reshaped) (view) (view)
+sync
+602 MUL_MAT node_603
+603 RESHAPE conv_states_reshaped-9
+604 RESHAPE linear_attn_qkv_mixed-9
+605 TRANSPOSE qkv_mixed_transposed-9
+606 CONCAT conv_input-9
+607 GET_ROWS node_613
+sync
+612 CPY cache_r_l9 (view) (copy of conv_input-9 (view))
+613 CPY cache_s_l9 (reshaped) (view) (copy of  (view))
+614 SSM_CONV conv_output_raw-9
+615 UNARY conv_output_silu-9
+sync
+621 RMS_NORM node_624
+622 SCALE q_conv_predelta-9
+623 RMS_NORM node_627
+624 SCALE k_conv_predelta-9
+625 MUL_MAT node_630
+626 RESHAPE alpha-9
+627 ADD node_632
+628 UNARY a_softplus-9
+629 MUL gate-9
+630 MUL_MAT node_636
+631 RESHAPE beta-9
+632 UNARY beta_sigmoid-9
+sync
+636 GATED_DELTA_NET node_640
+637 MUL_MAT z-9
+638 VIEW z-9 (view)
+639 UNARY node_649
+sync
+643 CPY cache_s_l9 (view) (copy of new_state-9)
+644 RMS_NORM norm-9
+645 MUL node_646
+646 MUL node_650
+sync
+648 MUL_MAT linear_attn_out-9
+649 ADD attn_residual-9
+sync
+650 RMS_NORM norm-9
+651 MUL attn_post_norm-9
+sync
+654 MUL_MAT ffn_gate-9
+655 MUL_MAT ffn_up-9
+sync
+656 GLU ffn_swiglu-9 SWIGLU split 
+sync
+657 MUL_MAT ffn_out-9
+658 ADD l_out-9
+sync
+659 RMS_NORM norm-10
+660 MUL attn_norm-10
+661 FILL cache_r_l10 (reshaped) (view) (view)
+sync
+663 GET_ROWS node_666
+sync
+668 CPY cache_r_l10 (reshaped) (view) (copy of  (view))
+669 FILL cache_s_l10 (reshaped) (view) (view)
+sync
+674 MUL_MAT node_675
+675 RESHAPE conv_states_reshaped-10
+676 RESHAPE linear_attn_qkv_mixed-10
+677 TRANSPOSE qkv_mixed_transposed-10
+678 CONCAT conv_input-10
+679 GET_ROWS node_685
+sync
+684 CPY cache_r_l10 (view) (copy of conv_input-10 (view))
+685 CPY cache_s_l10 (reshaped) (view) (copy of  (view))
+686 SSM_CONV conv_output_raw-10
+687 UNARY conv_output_silu-10
+sync
+693 RMS_NORM node_696
+694 SCALE q_conv_predelta-10
+695 RMS_NORM node_699
+696 SCALE k_conv_predelta-10
+697 MUL_MAT node_702
+698 RESHAPE alpha-10
+699 ADD node_704
+700 UNARY a_softplus-10
+701 MUL gate-10
+702 MUL_MAT node_708
+703 RESHAPE beta-10
+704 UNARY beta_sigmoid-10
+sync
+708 GATED_DELTA_NET node_712
+709 MUL_MAT z-10
+710 VIEW z-10 (view)
+711 UNARY node_721
+sync
+715 CPY cache_s_l10 (view) (copy of new_state-10)
+716 RMS_NORM norm-10
+717 MUL node_718
+718 MUL node_722
+sync
+720 MUL_MAT linear_attn_out-10
+721 ADD attn_residual-10
+sync
+722 RMS_NORM norm-10
+723 MUL attn_post_norm-10
+sync
+724 MUL_MAT ffn_gate-10
+725 MUL_MAT ffn_up-10
+sync
+726 GLU ffn_swiglu-10 SWIGLU split 
+sync
+727 MUL_MAT ffn_out-10
+728 ADD l_out-10
+sync
+729 RMS_NORM norm-11
+730 MUL attn_norm-11
+sync
+731 MUL_MAT Qcur_full-11
+732 VIEW gate_reshaped-11
+733 UNARY gate_sigmoid-11
+734 MUL_MAT Vcur-11
+735 RESHAPE Vcur-11
+736 VIEW Vcur-11 (view)
+737 SET_ROWS cache_v_l11 (view)
+738 MUL_MAT Kcur-11
+sync
+741 RMS_NORM norm-11
+742 MUL Qcur_normed-11
+743 ROPE Qcur-11 rope mode: 40
+748 RMS_NORM norm-11
+749 MUL Kcur_normed-11
+750 ROPE Kcur-11 rope mode: 40
+751 VIEW Kcur-11 (view)
+752 SET_ROWS cache_k_l11 (view)
+sync
+755 FLASH_ATTN_EXT node_757
+sync
+760 MUL node_762
+761 FILL cache_r_l12 (reshaped) (view) (view)
+sync
+764 MUL_MAT attn_output-11
+765 ADD attn_residual-11
+sync
+766 RMS_NORM norm-11
+767 MUL attn_post_norm-11
+768 GET_ROWS node_778
+sync
+771 MUL_MAT ffn_gate-11
+772 MUL_MAT ffn_up-11
+sync
+773 GLU ffn_swiglu-11 SWIGLU split 
+sync
+774 MUL_MAT ffn_out-11
+775 ADD l_out-11
+sync
+776 RMS_NORM norm-12
+777 MUL attn_norm-12
+778 CPY cache_r_l12 (reshaped) (view) (copy of  (view))
+sync
+782 MUL_MAT node_787
+783 RESHAPE conv_states_reshaped-12
+784 RESHAPE linear_attn_qkv_mixed-12
+785 TRANSPOSE qkv_mixed_transposed-12
+786 CONCAT conv_input-12
+sync
+791 CPY cache_r_l12 (view) (copy of conv_input-12 (view))
+792 FILL cache_s_l12 (reshaped) (view) (view)
+793 SSM_CONV conv_output_raw-12
+794 UNARY conv_output_silu-12
+sync
+798 GET_ROWS node_797
+799 RMS_NORM node_808
+800 SCALE q_conv_predelta-12
+801 RMS_NORM node_811
+802 SCALE k_conv_predelta-12
+803 MUL_MAT node_814
+804 RESHAPE alpha-12
+805 ADD node_816
+806 UNARY a_softplus-12
+807 MUL gate-12
+sync
+811 CPY cache_s_l12 (reshaped) (view) (copy of  (view))
+sync
+816 MUL_MAT node_820
+817 RESHAPE beta-12
+818 UNARY beta_sigmoid-12
+sync
+820 GATED_DELTA_NET node_824
+821 MUL_MAT z-12
+822 VIEW z-12 (view)
+823 UNARY node_833
+sync
+827 CPY cache_s_l12 (view) (copy of new_state-12)
+828 RMS_NORM norm-12
+829 MUL node_830
+830 MUL node_834
+sync
+832 MUL_MAT linear_attn_out-12
+833 ADD attn_residual-12
+sync
+834 RMS_NORM norm-12
+835 MUL attn_post_norm-12
+sync
+838 MUL_MAT ffn_gate-12
+839 MUL_MAT ffn_up-12
+sync
+840 GLU ffn_swiglu-12 SWIGLU split 
+sync
+841 MUL_MAT ffn_out-12
+842 ADD l_out-12
+sync
+843 RMS_NORM norm-13
+844 MUL attn_norm-13
+845 FILL cache_r_l13 (reshaped) (view) (view)
+sync
+847 GET_ROWS node_850
+sync
+852 CPY cache_r_l13 (reshaped) (view) (copy of  (view))
+853 FILL cache_s_l13 (reshaped) (view) (view)
+sync
+858 MUL_MAT node_859
+859 RESHAPE conv_states_reshaped-13
+860 RESHAPE linear_attn_qkv_mixed-13
+861 TRANSPOSE qkv_mixed_transposed-13
+862 CONCAT conv_input-13
+863 GET_ROWS node_869
+sync
+868 CPY cache_r_l13 (view) (copy of conv_input-13 (view))
+869 CPY cache_s_l13 (reshaped) (view) (copy of  (view))
+870 SSM_CONV conv_output_raw-13
+871 UNARY conv_output_silu-13
+sync
+877 RMS_NORM node_880
+878 SCALE q_conv_predelta-13
+879 RMS_NORM node_883
+880 SCALE k_conv_predelta-13
+881 MUL_MAT node_886
+882 RESHAPE alpha-13
+883 ADD node_888
+884 UNARY a_softplus-13
+885 MUL gate-13
+886 MUL_MAT node_892
+887 RESHAPE beta-13
+888 UNARY beta_sigmoid-13
+sync
+892 GATED_DELTA_NET node_896
+893 MUL_MAT z-13
+894 VIEW z-13 (view)
+895 UNARY node_905
+sync
+899 CPY cache_s_l13 (view) (copy of new_state-13)
+900 RMS_NORM norm-13
+901 MUL node_902
+902 MUL node_906
+sync
+904 MUL_MAT linear_attn_out-13
+905 ADD attn_residual-13
+sync
+906 RMS_NORM norm-13
+907 MUL attn_post_norm-13
+sync
+910 MUL_MAT ffn_gate-13
+911 MUL_MAT ffn_up-13
+sync
+912 GLU ffn_swiglu-13 SWIGLU split 
+sync
+913 MUL_MAT ffn_out-13
+914 ADD l_out-13
+sync
+915 RMS_NORM norm-14
+916 MUL attn_norm-14
+917 FILL cache_r_l14 (reshaped) (view) (view)
+sync
+919 GET_ROWS node_922
+sync
+924 CPY cache_r_l14 (reshaped) (view) (copy of  (view))
+925 FILL cache_s_l14 (reshaped) (view) (view)
+sync
+930 MUL_MAT node_931
+931 RESHAPE conv_states_reshaped-14
+932 RESHAPE linear_attn_qkv_mixed-14
+933 TRANSPOSE qkv_mixed_transposed-14
+934 CONCAT conv_input-14
+935 GET_ROWS node_941
+sync
+940 CPY cache_r_l14 (view) (copy of conv_input-14 (view))
+941 CPY cache_s_l14 (reshaped) (view) (copy of  (view))
+942 SSM_CONV conv_output_raw-14
+943 UNARY conv_output_silu-14
+sync
+949 RMS_NORM node_952
+950 SCALE q_conv_predelta-14
+951 RMS_NORM node_955
+952 SCALE k_conv_predelta-14
+953 MUL_MAT node_958
+954 RESHAPE alpha-14
+955 ADD node_960
+956 UNARY a_softplus-14
+957 MUL gate-14
+958 MUL_MAT node_964
+959 RESHAPE beta-14
+960 UNARY beta_sigmoid-14
+sync
+964 GATED_DELTA_NET node_968
+965 MUL_MAT z-14
+966 VIEW z-14 (view)
+967 UNARY node_977
+sync
+971 CPY cache_s_l14 (view) (copy of new_state-14)
+972 RMS_NORM norm-14
+973 MUL node_974
+974 MUL node_978
+sync
+976 MUL_MAT linear_attn_out-14
+977 ADD attn_residual-14
+sync
+978 RMS_NORM norm-14
+979 MUL attn_post_norm-14
+sync
+980 MUL_MAT ffn_gate-14
+981 MUL_MAT ffn_up-14
+sync
+982 GLU ffn_swiglu-14 SWIGLU split 
+sync
+983 MUL_MAT ffn_out-14
+984 ADD l_out-14
+sync
+985 RMS_NORM norm-15
+986 MUL attn_norm-15
+sync
+987 MUL_MAT Qcur_full-15
+988 VIEW gate_reshaped-15
+989 UNARY gate_sigmoid-15
+990 MUL_MAT Vcur-15
+991 RESHAPE Vcur-15
+992 VIEW Vcur-15 (view)
+993 SET_ROWS cache_v_l15 (view)
+994 MUL_MAT Kcur-15
+sync
+997 RMS_NORM norm-15
+998 MUL Qcur_normed-15
+999 ROPE Qcur-15 rope mode: 40
+1004 RMS_NORM norm-15
+1005 MUL Kcur_normed-15
+1006 ROPE Kcur-15 rope mode: 40
+1007 VIEW Kcur-15 (view)
+1008 SET_ROWS cache_k_l15 (view)
+sync
+1011 FLASH_ATTN_EXT node_1013
+sync
+1016 MUL node_1018
+1017 FILL cache_r_l16 (reshaped) (view) (view)
+sync
+1020 MUL_MAT attn_output-15
+1021 ADD attn_residual-15
+sync
+1022 RMS_NORM norm-15
+1023 MUL attn_post_norm-15
+1024 GET_ROWS node_1034
+sync
+1027 MUL_MAT ffn_gate-15
+1028 MUL_MAT ffn_up-15
+sync
+1029 GLU ffn_swiglu-15 SWIGLU split 
+sync
+1030 MUL_MAT ffn_out-15
+1031 ADD l_out-15
+sync
+1032 RMS_NORM norm-16
+1033 MUL attn_norm-16
+1034 CPY cache_r_l16 (reshaped) (view) (copy of  (view))
+sync
+1038 MUL_MAT node_1043
+1039 RESHAPE conv_states_reshaped-16
+1040 RESHAPE linear_attn_qkv_mixed-16
+1041 TRANSPOSE qkv_mixed_transposed-16
+1042 CONCAT conv_input-16
+sync
+1047 CPY cache_r_l16 (view) (copy of conv_input-16 (view))
+1048 FILL cache_s_l16 (reshaped) (view) (view)
+1049 SSM_CONV conv_output_raw-16
+1050 UNARY conv_output_silu-16
+sync
+1054 GET_ROWS node_1053
+1055 RMS_NORM node_1064
+1056 SCALE q_conv_predelta-16
+1057 RMS_NORM node_1067
+1058 SCALE k_conv_predelta-16
+1059 MUL_MAT node_1070
+1060 RESHAPE alpha-16
+1061 ADD node_1072
+1062 UNARY a_softplus-16
+1063 MUL gate-16
+sync
+1067 CPY cache_s_l16 (reshaped) (view) (copy of  (view))
+sync
+1072 MUL_MAT node_1076
+1073 RESHAPE beta-16
+1074 UNARY beta_sigmoid-16
+sync
+1076 GATED_DELTA_NET node_1080
+1077 MUL_MAT z-16
+1078 VIEW z-16 (view)
+1079 UNARY node_1089
+sync
+1083 CPY cache_s_l16 (view) (copy of new_state-16)
+1084 RMS_NORM norm-16
+1085 MUL node_1086
+1086 MUL node_1090
+sync
+1088 MUL_MAT linear_attn_out-16
+1089 ADD attn_residual-16
+sync
+1090 RMS_NORM norm-16
+1091 MUL attn_post_norm-16
+sync
+1094 MUL_MAT ffn_gate-16
+1095 MUL_MAT ffn_up-16
+sync
+1096 GLU ffn_swiglu-16 SWIGLU split 
+sync
+1097 MUL_MAT ffn_out-16
+1098 ADD l_out-16
+sync
+1099 RMS_NORM norm-17
+1100 MUL attn_norm-17
+1101 FILL cache_r_l17 (reshaped) (view) (view)
+sync
+1103 GET_ROWS node_1106
+sync
+1108 CPY cache_r_l17 (reshaped) (view) (copy of  (view))
+1109 FILL cache_s_l17 (reshaped) (view) (view)
+sync
+1114 MUL_MAT node_1115
+1115 RESHAPE conv_states_reshaped-17
+1116 RESHAPE linear_attn_qkv_mixed-17
+1117 TRANSPOSE qkv_mixed_transposed-17
+1118 CONCAT conv_input-17
+1119 GET_ROWS node_1125
+sync
+1124 CPY cache_r_l17 (view) (copy of conv_input-17 (view))
+1125 CPY cache_s_l17 (reshaped) (view) (copy of  (view))
+1126 SSM_CONV conv_output_raw-17
+1127 UNARY conv_output_silu-17
+sync
+1133 RMS_NORM node_1136
+1134 SCALE q_conv_predelta-17
+1135 RMS_NORM node_1139
+1136 SCALE k_conv_predelta-17
+1137 MUL_MAT node_1142
+1138 RESHAPE alpha-17
+1139 ADD node_1144
+1140 UNARY a_softplus-17
+1141 MUL gate-17
+1142 MUL_MAT node_1148
+1143 RESHAPE beta-17
+1144 UNARY beta_sigmoid-17
+sync
+1148 GATED_DELTA_NET node_1152
+1149 MUL_MAT z-17
+1150 VIEW z-17 (view)
+1151 UNARY node_1161
+sync
+1155 CPY cache_s_l17 (view) (copy of new_state-17)
+1156 RMS_NORM norm-17
+1157 MUL node_1158
+1158 MUL node_1162
+sync
+1160 MUL_MAT linear_attn_out-17
+1161 ADD attn_residual-17
+sync
+1162 RMS_NORM norm-17
+1163 MUL attn_post_norm-17
+sync
+1166 MUL_MAT ffn_gate-17
+1167 MUL_MAT ffn_up-17
+sync
+1168 GLU ffn_swiglu-17 SWIGLU split 
+sync
+1169 MUL_MAT ffn_out-17
+1170 ADD l_out-17
+sync
+1171 RMS_NORM norm-18
+1172 MUL attn_norm-18
+1173 FILL cache_r_l18 (reshaped) (view) (view)
+sync
+1175 GET_ROWS node_1178
+sync
+1180 CPY cache_r_l18 (reshaped) (view) (copy of  (view))
+1181 FILL cache_s_l18 (reshaped) (view) (view)
+sync
+1186 MUL_MAT node_1187
+1187 RESHAPE conv_states_reshaped-18
+1188 RESHAPE linear_attn_qkv_mixed-18
+1189 TRANSPOSE qkv_mixed_transposed-18
+1190 CONCAT conv_input-18
+1191 GET_ROWS node_1197
+sync
+1196 CPY cache_r_l18 (view) (copy of conv_input-18 (view))
+1197 CPY cache_s_l18 (reshaped) (view) (copy of  (view))
+1198 SSM_CONV conv_output_raw-18
+1199 UNARY conv_output_silu-18
+sync
+1205 RMS_NORM node_1208
+1206 SCALE q_conv_predelta-18
+1207 RMS_NORM node_1211
+1208 SCALE k_conv_predelta-18
+1209 MUL_MAT node_1214
+1210 RESHAPE alpha-18
+1211 ADD node_1216
+1212 UNARY a_softplus-18
+1213 MUL gate-18
+1214 MUL_MAT node_1220
+1215 RESHAPE beta-18
+1216 UNARY beta_sigmoid-18
+sync
+1220 GATED_DELTA_NET node_1224
+1221 MUL_MAT z-18
+1222 VIEW z-18 (view)
+1223 UNARY node_1233
+sync
+1227 CPY cache_s_l18 (view) (copy of new_state-18)
+1228 RMS_NORM norm-18
+1229 MUL node_1230
+1230 MUL node_1234
+sync
+1232 MUL_MAT linear_attn_out-18
+1233 ADD attn_residual-18
+sync
+1234 RMS_NORM norm-18
+1235 MUL attn_post_norm-18
+sync
+1236 MUL_MAT ffn_gate-18
+1237 MUL_MAT ffn_up-18
+sync
+1238 GLU ffn_swiglu-18 SWIGLU split 
+sync
+1239 MUL_MAT ffn_out-18
+1240 ADD l_out-18
+sync
+1241 RMS_NORM norm-19
+1242 MUL attn_norm-19
+sync
+1243 MUL_MAT Qcur_full-19
+1244 VIEW gate_reshaped-19
+1245 UNARY gate_sigmoid-19
+1246 MUL_MAT Vcur-19
+1247 RESHAPE Vcur-19
+1248 VIEW Vcur-19 (view)
+1249 SET_ROWS cache_v_l19 (view)
+1250 MUL_MAT Kcur-19
+sync
+1253 RMS_NORM norm-19
+1254 MUL Qcur_normed-19
+1255 ROPE Qcur-19 rope mode: 40
+1260 RMS_NORM norm-19
+1261 MUL Kcur_normed-19
+1262 ROPE Kcur-19 rope mode: 40
+1263 VIEW Kcur-19 (view)
+1264 SET_ROWS cache_k_l19 (view)
+sync
+1267 FLASH_ATTN_EXT node_1269
+sync
+1272 MUL node_1274
+1273 FILL cache_r_l20 (reshaped) (view) (view)
+sync
+1276 MUL_MAT attn_output-19
+1277 ADD attn_residual-19
+sync
+1278 RMS_NORM norm-19
+1279 MUL attn_post_norm-19
+1280 GET_ROWS node_1290
+sync
+1283 MUL_MAT ffn_gate-19
+1284 MUL_MAT ffn_up-19
+sync
+1285 GLU ffn_swiglu-19 SWIGLU split 
+sync
+1286 MUL_MAT ffn_out-19
+1287 ADD l_out-19
+sync
+1288 RMS_NORM norm-20
+1289 MUL attn_norm-20
+1290 CPY cache_r_l20 (reshaped) (view) (copy of  (view))
+sync
+1294 MUL_MAT node_1299
+1295 RESHAPE conv_states_reshaped-20
+1296 RESHAPE linear_attn_qkv_mixed-20
+1297 TRANSPOSE qkv_mixed_transposed-20
+1298 CONCAT conv_input-20
+sync
+1303 CPY cache_r_l20 (view) (copy of conv_input-20 (view))
+1304 FILL cache_s_l20 (reshaped) (view) (view)
+1305 SSM_CONV conv_output_raw-20
+1306 UNARY conv_output_silu-20
+sync
+1310 GET_ROWS node_1309
+1311 RMS_NORM node_1320
+1312 SCALE q_conv_predelta-20
+1313 RMS_NORM node_1323
+1314 SCALE k_conv_predelta-20
+1315 MUL_MAT node_1326
+1316 RESHAPE alpha-20
+1317 ADD node_1328
+1318 UNARY a_softplus-20
+1319 MUL gate-20
+sync
+1323 CPY cache_s_l20 (reshaped) (view) (copy of  (view))
+sync
+1328 MUL_MAT node_1332
+1329 RESHAPE beta-20
+1330 UNARY beta_sigmoid-20
+sync
+1332 GATED_DELTA_NET node_1336
+1333 MUL_MAT z-20
+1334 VIEW z-20 (view)
+1335 UNARY node_1345
+sync
+1339 CPY cache_s_l20 (view) (copy of new_state-20)
+1340 RMS_NORM norm-20
+1341 MUL node_1342
+1342 MUL node_1346
+sync
+1344 MUL_MAT linear_attn_out-20
+1345 ADD attn_residual-20
+sync
+1346 RMS_NORM norm-20
+1347 MUL attn_post_norm-20
+sync
+1350 MUL_MAT ffn_gate-20
+1351 MUL_MAT ffn_up-20
+sync
+1352 GLU ffn_swiglu-20 SWIGLU split 
+sync
+1353 MUL_MAT ffn_out-20
+1354 ADD l_out-20
+sync
+1355 RMS_NORM norm-21
+1356 MUL attn_norm-21
+1357 FILL cache_r_l21 (reshaped) (view) (view)
+sync
+1359 GET_ROWS node_1362
+sync
+1364 CPY cache_r_l21 (reshaped) (view) (copy of  (view))
+1365 FILL cache_s_l21 (reshaped) (view) (view)
+sync
+1370 MUL_MAT node_1371
+1371 RESHAPE conv_states_reshaped-21
+1372 RESHAPE linear_attn_qkv_mixed-21
+1373 TRANSPOSE qkv_mixed_transposed-21
+1374 CONCAT conv_input-21
+1375 GET_ROWS node_1381
+sync
+1380 CPY cache_r_l21 (view) (copy of conv_input-21 (view))
+1381 CPY cache_s_l21 (reshaped) (view) (copy of  (view))
+1382 SSM_CONV conv_output_raw-21
+1383 UNARY conv_output_silu-21
+sync
+1389 RMS_NORM node_1392
+1390 SCALE q_conv_predelta-21
+1391 RMS_NORM node_1395
+1392 SCALE k_conv_predelta-21
+1393 MUL_MAT node_1398
+1394 RESHAPE alpha-21
+1395 ADD node_1400
+1396 UNARY a_softplus-21
+1397 MUL gate-21
+1398 MUL_MAT node_1404
+1399 RESHAPE beta-21
+1400 UNARY beta_sigmoid-21
+sync
+1404 GATED_DELTA_NET node_1408
+1405 MUL_MAT z-21
+1406 VIEW z-21 (view)
+1407 UNARY node_1417
+sync
+1411 CPY cache_s_l21 (view) (copy of new_state-21)
+1412 RMS_NORM norm-21
+1413 MUL node_1414
+1414 MUL node_1418
+sync
+1416 MUL_MAT linear_attn_out-21
+1417 ADD attn_residual-21
+sync
+1418 RMS_NORM norm-21
+1419 MUL attn_post_norm-21
+sync
+1422 MUL_MAT ffn_gate-21
+1423 MUL_MAT ffn_up-21
+sync
+1424 GLU ffn_swiglu-21 SWIGLU split 
+sync
+1425 MUL_MAT ffn_out-21
+1426 ADD l_out-21
+sync
+1427 RMS_NORM norm-22
+1428 MUL attn_norm-22
+1429 FILL cache_r_l22 (reshaped) (view) (view)
+sync
+1431 GET_ROWS node_1434
+sync
+1436 CPY cache_r_l22 (reshaped) (view) (copy of  (view))
+1437 FILL cache_s_l22 (reshaped) (view) (view)
+sync
+1442 MUL_MAT node_1443
+1443 RESHAPE conv_states_reshaped-22
+1444 RESHAPE linear_attn_qkv_mixed-22
+1445 TRANSPOSE qkv_mixed_transposed-22
+1446 CONCAT conv_input-22
+1447 GET_ROWS node_1453
+sync
+1452 CPY cache_r_l22 (view) (copy of conv_input-22 (view))
+1453 CPY cache_s_l22 (reshaped) (view) (copy of  (view))
+1454 SSM_CONV conv_output_raw-22
+1455 UNARY conv_output_silu-22
+sync
+1461 RMS_NORM node_1464
+1462 SCALE q_conv_predelta-22
+1463 RMS_NORM node_1467
+1464 SCALE k_conv_predelta-22
+1465 MUL_MAT node_1470
+1466 RESHAPE alpha-22
+1467 ADD node_1472
+1468 UNARY a_softplus-22
+1469 MUL gate-22
+1470 MUL_MAT node_1476
+1471 RESHAPE beta-22
+1472 UNARY beta_sigmoid-22
+sync
+1476 GATED_DELTA_NET node_1480
+1477 MUL_MAT z-22
+1478 VIEW z-22 (view)
+1479 UNARY node_1489
+sync
+1483 CPY cache_s_l22 (view) (copy of new_state-22)
+1484 RMS_NORM norm-22
+1485 MUL node_1486
+1486 MUL node_1490
+sync
+1488 MUL_MAT linear_attn_out-22
+1489 ADD attn_residual-22
+sync
+1490 RMS_NORM norm-22
+1491 MUL attn_post_norm-22
+sync
+1492 MUL_MAT ffn_gate-22
+1493 MUL_MAT ffn_up-22
+sync
+1494 GLU ffn_swiglu-22 SWIGLU split 
+sync
+1495 MUL_MAT ffn_out-22
+1496 ADD l_out-22
+sync
+1497 RMS_NORM norm-23
+1498 MUL attn_norm-23
+sync
+1499 MUL_MAT Qcur_full-23
+1500 VIEW gate_reshaped-23
+1501 UNARY gate_sigmoid-23
+1502 MUL_MAT Vcur-23
+1503 RESHAPE Vcur-23
+1504 VIEW Vcur-23 (view)
+1505 SET_ROWS cache_v_l23 (view)
+1506 MUL_MAT Kcur-23
+sync
+1509 RMS_NORM norm-23
+1510 MUL Qcur_normed-23
+1511 ROPE Qcur-23 rope mode: 40
+1516 RMS_NORM norm-23
+1517 MUL Kcur_normed-23
+1518 ROPE Kcur-23 rope mode: 40
+1519 VIEW Kcur-23 (view)
+1520 SET_ROWS cache_k_l23 (view)
+sync
+1523 FLASH_ATTN_EXT node_1525
+sync
+1528 MUL node_1530
+1529 FILL cache_r_l24 (reshaped) (view) (view)
+sync
+1532 MUL_MAT attn_output-23
+1533 ADD attn_residual-23
+sync
+1534 RMS_NORM norm-23
+1535 MUL attn_post_norm-23
+1536 GET_ROWS node_1546
+sync
+1539 MUL_MAT ffn_gate-23
+1540 MUL_MAT ffn_up-23
+sync
+1541 GLU ffn_swiglu-23 SWIGLU split 
+sync
+1542 MUL_MAT ffn_out-23
+1543 ADD l_out-23
+sync
+1544 RMS_NORM norm-24
+1545 MUL attn_norm-24
+1546 CPY cache_r_l24 (reshaped) (view) (copy of  (view))
+sync
+1550 MUL_MAT node_1555
+1551 RESHAPE conv_states_reshaped-24
+1552 RESHAPE linear_attn_qkv_mixed-24
+1553 TRANSPOSE qkv_mixed_transposed-24
+1554 CONCAT conv_input-24
+sync
+1559 CPY cache_r_l24 (view) (copy of conv_input-24 (view))
+1560 FILL cache_s_l24 (reshaped) (view) (view)
+1561 SSM_CONV conv_output_raw-24
+1562 UNARY conv_output_silu-24
+sync
+1566 GET_ROWS node_1565
+1567 RMS_NORM node_1576
+1568 SCALE q_conv_predelta-24
+1569 RMS_NORM node_1579
+1570 SCALE k_conv_predelta-24
+1571 MUL_MAT node_1582
+1572 RESHAPE alpha-24
+1573 ADD node_1584
+1574 UNARY a_softplus-24
+1575 MUL gate-24
+sync
+1579 CPY cache_s_l24 (reshaped) (view) (copy of  (view))
+sync
+1584 MUL_MAT node_1588
+1585 RESHAPE beta-24
+1586 UNARY beta_sigmoid-24
+sync
+1588 GATED_DELTA_NET node_1592
+1589 MUL_MAT z-24
+1590 VIEW z-24 (view)
+1591 UNARY node_1601
+sync
+1595 CPY cache_s_l24 (view) (copy of new_state-24)
+1596 RMS_NORM norm-24
+1597 MUL node_1598
+1598 MUL node_1602
+sync
+1600 MUL_MAT linear_attn_out-24
+1601 ADD attn_residual-24
+sync
+1602 RMS_NORM norm-24
+1603 MUL attn_post_norm-24
+sync
+1606 MUL_MAT ffn_gate-24
+1607 MUL_MAT ffn_up-24
+sync
+1608 GLU ffn_swiglu-24 SWIGLU split 
+sync
+1609 MUL_MAT ffn_out-24
+1610 ADD l_out-24
+sync
+1611 RMS_NORM norm-25
+1612 MUL attn_norm-25
+1613 FILL cache_r_l25 (reshaped) (view) (view)
+sync
+1615 GET_ROWS node_1618
+sync
+1620 CPY cache_r_l25 (reshaped) (view) (copy of  (view))
+1621 FILL cache_s_l25 (reshaped) (view) (view)
+sync
+1626 MUL_MAT node_1627
+1627 RESHAPE conv_states_reshaped-25
+1628 RESHAPE linear_attn_qkv_mixed-25
+1629 TRANSPOSE qkv_mixed_transposed-25
+1630 CONCAT conv_input-25
+1631 GET_ROWS node_1637
+sync
+1636 CPY cache_r_l25 (view) (copy of conv_input-25 (view))
+1637 CPY cache_s_l25 (reshaped) (view) (copy of  (view))
+1638 SSM_CONV conv_output_raw-25
+1639 UNARY conv_output_silu-25
+sync
+1645 RMS_NORM node_1648
+1646 SCALE q_conv_predelta-25
+1647 RMS_NORM node_1651
+1648 SCALE k_conv_predelta-25
+1649 MUL_MAT node_1654
+1650 RESHAPE alpha-25
+1651 ADD node_1656
+1652 UNARY a_softplus-25
+1653 MUL gate-25
+1654 MUL_MAT node_1660
+1655 RESHAPE beta-25
+1656 UNARY beta_sigmoid-25
+sync
+1660 GATED_DELTA_NET node_1664
+1661 MUL_MAT z-25
+1662 VIEW z-25 (view)
+1663 UNARY node_1673
+sync
+1667 CPY cache_s_l25 (view) (copy of new_state-25)
+1668 RMS_NORM norm-25
+1669 MUL node_1670
+1670 MUL node_1674
+sync
+1672 MUL_MAT linear_attn_out-25
+1673 ADD attn_residual-25
+sync
+1674 RMS_NORM norm-25
+1675 MUL attn_post_norm-25
+sync
+1678 MUL_MAT ffn_gate-25
+1679 MUL_MAT ffn_up-25
+sync
+1680 GLU ffn_swiglu-25 SWIGLU split 
+sync
+1681 MUL_MAT ffn_out-25
+1682 ADD l_out-25
+sync
+1683 RMS_NORM norm-26
+1684 MUL attn_norm-26
+1685 FILL cache_r_l26 (reshaped) (view) (view)
+sync
+1687 GET_ROWS node_1690
+sync
+1692 CPY cache_r_l26 (reshaped) (view) (copy of  (view))
+1693 FILL cache_s_l26 (reshaped) (view) (view)
+sync
+1698 MUL_MAT node_1699
+1699 RESHAPE conv_states_reshaped-26
+1700 RESHAPE linear_attn_qkv_mixed-26
+1701 TRANSPOSE qkv_mixed_transposed-26
+1702 CONCAT conv_input-26
+1703 GET_ROWS node_1709
+sync
+1708 CPY cache_r_l26 (view) (copy of conv_input-26 (view))
+1709 CPY cache_s_l26 (reshaped) (view) (copy of  (view))
+1710 SSM_CONV conv_output_raw-26
+1711 UNARY conv_output_silu-26
+sync
+1717 RMS_NORM node_1720
+1718 SCALE q_conv_predelta-26
+1719 RMS_NORM node_1723
+1720 SCALE k_conv_predelta-26
+1721 MUL_MAT node_1726
+1722 RESHAPE alpha-26
+1723 ADD node_1728
+1724 UNARY a_softplus-26
+1725 MUL gate-26
+1726 MUL_MAT node_1732
+1727 RESHAPE beta-26
+1728 UNARY beta_sigmoid-26
+sync
+1732 GATED_DELTA_NET node_1736
+1733 MUL_MAT z-26
+1734 VIEW z-26 (view)
+1735 UNARY node_1745
+sync
+1739 CPY cache_s_l26 (view) (copy of new_state-26)
+1740 RMS_NORM norm-26
+1741 MUL node_1742
+1742 MUL node_1746
+sync
+1744 MUL_MAT linear_attn_out-26
+1745 ADD attn_residual-26
+sync
+1746 RMS_NORM norm-26
+1747 MUL attn_post_norm-26
+sync
+1748 MUL_MAT ffn_gate-26
+1749 MUL_MAT ffn_up-26
+sync
+1750 GLU ffn_swiglu-26 SWIGLU split 
+sync
+1751 MUL_MAT ffn_out-26
+1752 ADD l_out-26
+sync
+1753 RMS_NORM norm-27
+1754 MUL attn_norm-27
+sync
+1755 MUL_MAT Qcur_full-27
+1756 VIEW gate_reshaped-27
+1757 UNARY gate_sigmoid-27
+1758 MUL_MAT Vcur-27
+1759 RESHAPE Vcur-27
+1760 VIEW Vcur-27 (view)
+1761 SET_ROWS cache_v_l27 (view)
+1762 MUL_MAT Kcur-27
+sync
+1765 RMS_NORM norm-27
+1766 MUL Qcur_normed-27
+1767 ROPE Qcur-27 rope mode: 40
+1772 RMS_NORM norm-27
+1773 MUL Kcur_normed-27
+1774 ROPE Kcur-27 rope mode: 40
+1775 VIEW Kcur-27 (view)
+1776 SET_ROWS cache_k_l27 (view)
+sync
+1779 FLASH_ATTN_EXT node_1781
+sync
+1784 MUL node_1786
+1785 FILL cache_r_l28 (reshaped) (view) (view)
+sync
+1788 MUL_MAT attn_output-27
+1789 ADD attn_residual-27
+sync
+1790 RMS_NORM norm-27
+1791 MUL attn_post_norm-27
+1792 GET_ROWS node_1802
+sync
+1795 MUL_MAT ffn_gate-27
+1796 MUL_MAT ffn_up-27
+sync
+1797 GLU ffn_swiglu-27 SWIGLU split 
+sync
+1798 MUL_MAT ffn_out-27
+1799 ADD l_out-27
+sync
+1800 RMS_NORM norm-28
+1801 MUL attn_norm-28
+1802 CPY cache_r_l28 (reshaped) (view) (copy of  (view))
+sync
+1806 MUL_MAT node_1811
+1807 RESHAPE conv_states_reshaped-28
+1808 RESHAPE linear_attn_qkv_mixed-28
+1809 TRANSPOSE qkv_mixed_transposed-28
+1810 CONCAT conv_input-28
+sync
+1815 CPY cache_r_l28 (view) (copy of conv_input-28 (view))
+1816 FILL cache_s_l28 (reshaped) (view) (view)
+1817 SSM_CONV conv_output_raw-28
+1818 UNARY conv_output_silu-28
+sync
+1822 GET_ROWS node_1821
+1823 RMS_NORM node_1832
+1824 SCALE q_conv_predelta-28
+1825 RMS_NORM node_1835
+1826 SCALE k_conv_predelta-28
+1827 MUL_MAT node_1838
+1828 RESHAPE alpha-28
+1829 ADD node_1840
+1830 UNARY a_softplus-28
+1831 MUL gate-28
+sync
+1835 CPY cache_s_l28 (reshaped) (view) (copy of  (view))
+sync
+1840 MUL_MAT node_1844
+1841 RESHAPE beta-28
+1842 UNARY beta_sigmoid-28
+sync
+1844 GATED_DELTA_NET node_1848
+1845 MUL_MAT z-28
+1846 VIEW z-28 (view)
+1847 UNARY node_1857
+sync
+1851 CPY cache_s_l28 (view) (copy of new_state-28)
+1852 RMS_NORM norm-28
+1853 MUL node_1854
+1854 MUL node_1858
+sync
+1856 MUL_MAT linear_attn_out-28
+1857 ADD attn_residual-28
+sync
+1858 RMS_NORM norm-28
+1859 MUL attn_post_norm-28
+sync
+1862 MUL_MAT ffn_gate-28
+1863 MUL_MAT ffn_up-28
+sync
+1864 GLU ffn_swiglu-28 SWIGLU split 
+sync
+1865 MUL_MAT ffn_out-28
+1866 ADD l_out-28
+sync
+1867 RMS_NORM norm-29
+1868 MUL attn_norm-29
+1869 FILL cache_r_l29 (reshaped) (view) (view)
+sync
+1871 GET_ROWS node_1874
+sync
+1876 CPY cache_r_l29 (reshaped) (view) (copy of  (view))
+1877 FILL cache_s_l29 (reshaped) (view) (view)
+sync
+1882 MUL_MAT node_1883
+1883 RESHAPE conv_states_reshaped-29
+1884 RESHAPE linear_attn_qkv_mixed-29
+1885 TRANSPOSE qkv_mixed_transposed-29
+1886 CONCAT conv_input-29
+1887 GET_ROWS node_1893
+sync
+1892 CPY cache_r_l29 (view) (copy of conv_input-29 (view))
+1893 CPY cache_s_l29 (reshaped) (view) (copy of  (view))
+1894 SSM_CONV conv_output_raw-29
+1895 UNARY conv_output_silu-29
+sync
+1901 RMS_NORM node_1904
+1902 SCALE q_conv_predelta-29
+1903 RMS_NORM node_1907
+1904 SCALE k_conv_predelta-29
+1905 MUL_MAT node_1910
+1906 RESHAPE alpha-29
+1907 ADD node_1912
+1908 UNARY a_softplus-29
+1909 MUL gate-29
+1910 MUL_MAT node_1916
+1911 RESHAPE beta-29
+1912 UNARY beta_sigmoid-29
+sync
+1916 GATED_DELTA_NET node_1920
+1917 MUL_MAT z-29
+1918 VIEW z-29 (view)
+1919 UNARY node_1929
+sync
+1923 CPY cache_s_l29 (view) (copy of new_state-29)
+1924 RMS_NORM norm-29
+1925 MUL node_1926
+1926 MUL node_1930
+sync
+1928 MUL_MAT linear_attn_out-29
+1929 ADD attn_residual-29
+sync
+1930 RMS_NORM norm-29
+1931 MUL attn_post_norm-29
+sync
+1934 MUL_MAT ffn_gate-29
+1935 MUL_MAT ffn_up-29
+sync
+1936 GLU ffn_swiglu-29 SWIGLU split 
+sync
+1937 MUL_MAT ffn_out-29
+1938 ADD l_out-29
+sync
+1939 RMS_NORM norm-30
+1940 MUL attn_norm-30
+1941 FILL cache_r_l30 (reshaped) (view) (view)
+sync
+1943 GET_ROWS node_1946
+sync
+1948 CPY cache_r_l30 (reshaped) (view) (copy of  (view))
+1949 FILL cache_s_l30 (reshaped) (view) (view)
+sync
+1954 MUL_MAT node_1955
+1955 RESHAPE conv_states_reshaped-30
+1956 RESHAPE linear_attn_qkv_mixed-30
+1957 TRANSPOSE qkv_mixed_transposed-30
+1958 CONCAT conv_input-30
+1959 GET_ROWS node_1965
+sync
+1964 CPY cache_r_l30 (view) (copy of conv_input-30 (view))
+1965 CPY cache_s_l30 (reshaped) (view) (copy of  (view))
+1966 SSM_CONV conv_output_raw-30
+1967 UNARY conv_output_silu-30
+sync
+1973 RMS_NORM node_1976
+1974 SCALE q_conv_predelta-30
+1975 RMS_NORM node_1979
+1976 SCALE k_conv_predelta-30
+1977 MUL_MAT node_1982
+1978 RESHAPE alpha-30
+1979 ADD node_1984
+1980 UNARY a_softplus-30
+1981 MUL gate-30
+1982 MUL_MAT node_1988
+1983 RESHAPE beta-30
+1984 UNARY beta_sigmoid-30
+sync
+1988 GATED_DELTA_NET node_1992
+1989 MUL_MAT z-30
+1990 VIEW z-30 (view)
+1991 UNARY node_2001
+sync
+1995 CPY cache_s_l30 (view) (copy of new_state-30)
+1996 RMS_NORM norm-30
+1997 MUL node_1998
+1998 MUL node_2002
+sync
+2000 MUL_MAT linear_attn_out-30
+2001 ADD attn_residual-30
+sync
+2002 RMS_NORM norm-30
+2003 MUL attn_post_norm-30
+sync
+2004 MUL_MAT ffn_gate-30
+2005 MUL_MAT ffn_up-30
+sync
+2006 GLU ffn_swiglu-30 SWIGLU split 
+sync
+2007 MUL_MAT ffn_out-30
+2008 ADD l_out-30
+sync
+2009 RMS_NORM norm-31
+2010 MUL attn_norm-31
+sync
+2011 MUL_MAT Qcur_full-31
+2012 VIEW gate_reshaped-31
+2013 UNARY gate_sigmoid-31
+2014 MUL_MAT Vcur-31
+2015 RESHAPE Vcur-31
+2016 VIEW Vcur-31 (view)
+2017 SET_ROWS cache_v_l31 (view)
+2018 MUL_MAT Kcur-31
+sync
+2021 RMS_NORM norm-31
+2022 MUL Qcur_normed-31
+2023 ROPE Qcur-31 rope mode: 40
+2028 RMS_NORM norm-31
+2029 MUL Kcur_normed-31
+2030 ROPE Kcur-31 rope mode: 40
+2031 VIEW Kcur-31 (view)
+2032 SET_ROWS cache_k_l31 (view)
+sync
+2034 GET_ROWS node_2046
+2036 FLASH_ATTN_EXT node_2037
+sync
+2039 MUL node_2042
+sync
+2041 GET_ROWS node_2044
+sync
+2042 MUL_MAT attn_output-31
+2043 ADD attn_residual-31
+sync
+2044 RMS_NORM norm-31
+2045 MUL attn_post_norm-31
+sync
+2046 MUL_MAT ffn_gate-31
+2047 MUL_MAT ffn_up-31
+sync
+2048 GLU ffn_swiglu-31 SWIGLU split 
+sync
+2049 MUL_MAT ffn_out-31
+2050 ADD l_out-31
+sync
+2051 RMS_NORM norm
+2052 MUL result_norm
+sync
+2053 MUL_MAT result_output
+llama-bench: benchmark 1/2: prompt run 1/1
+0 RMS_NORM norm-0
+1 MUL attn_norm-0
+5 FILL cache_r_l0 (reshaped) (view) (view)
+sync
+9 GET_ROWS node_10
+10 FILL cache_s_l0 (reshaped) (view) (view)
+sync
+13 CPY cache_r_l0 (reshaped) (view) (copy of  (view))
+14 GET_ROWS node_29
+sync
+20 MUL_MAT node_19
+21 RESHAPE conv_states_reshaped-0
+22 RESHAPE linear_attn_qkv_mixed-0
+23 TRANSPOSE qkv_mixed_transposed-0
+24 CONCAT conv_input-0
+25 CPY cache_s_l0 (reshaped) (view) (copy of  (view))
+sync
+31 CPY cache_r_l0 (view) (copy of conv_input-0 (view))
+33 SSM_CONV conv_output_raw-0
+34 UNARY conv_output_silu-0
+sync
+37 RMS_NORM node_40
+38 SCALE q_conv_predelta-0
+39 RMS_NORM node_43
+40 SCALE k_conv_predelta-0
+41 MUL_MAT node_46
+42 RESHAPE alpha-0
+43 ADD node_48
+44 UNARY a_softplus-0
+45 MUL gate-0
+46 MUL_MAT node_52
+47 RESHAPE beta-0
+48 UNARY beta_sigmoid-0
+sync
+53 GATED_DELTA_NET node_56
+54 MUL_MAT z-0
+55 VIEW z-0 (view)
+56 UNARY node_65
+sync
+59 CPY cache_s_l0 (view) (copy of new_state-0)
+60 RMS_NORM norm-0
+61 MUL node_62
+62 MUL node_66
+sync
+64 MUL_MAT linear_attn_out-0
+65 ADD attn_residual-0
+sync
+66 RMS_NORM norm-0
+67 MUL attn_post_norm-0
+sync
+70 MUL_MAT ffn_gate-0
+71 MUL_MAT ffn_up-0
+sync
+72 GLU ffn_swiglu-0 SWIGLU split 
+sync
+73 MUL_MAT ffn_out-0
+74 ADD l_out-0
+sync
+75 RMS_NORM norm-1
+76 MUL attn_norm-1
+77 FILL cache_r_l1 (reshaped) (view) (view)
+sync
+79 GET_ROWS node_82
+sync
+84 CPY cache_r_l1 (reshaped) (view) (copy of  (view))
+85 FILL cache_s_l1 (reshaped) (view) (view)
+sync
+90 MUL_MAT node_91
+91 RESHAPE conv_states_reshaped-1
+92 RESHAPE linear_attn_qkv_mixed-1
+93 TRANSPOSE qkv_mixed_transposed-1
+94 CONCAT conv_input-1
+95 GET_ROWS node_101
+sync
+100 CPY cache_r_l1 (view) (copy of conv_input-1 (view))
+101 CPY cache_s_l1 (reshaped) (view) (copy of  (view))
+102 SSM_CONV conv_output_raw-1
+103 UNARY conv_output_silu-1
+sync
+109 RMS_NORM node_112
+110 SCALE q_conv_predelta-1
+111 RMS_NORM node_115
+112 SCALE k_conv_predelta-1
+113 MUL_MAT node_118
+114 RESHAPE alpha-1
+115 ADD node_120
+116 UNARY a_softplus-1
+117 MUL gate-1
+118 MUL_MAT node_124
+119 RESHAPE beta-1
+120 UNARY beta_sigmoid-1
+sync
+124 GATED_DELTA_NET node_128
+125 MUL_MAT z-1
+126 VIEW z-1 (view)
+127 UNARY node_137
+sync
+131 CPY cache_s_l1 (view) (copy of new_state-1)
+132 RMS_NORM norm-1
+133 MUL node_134
+134 MUL node_138
+sync
+136 MUL_MAT linear_attn_out-1
+137 ADD attn_residual-1
+sync
+138 RMS_NORM norm-1
+139 MUL attn_post_norm-1
+sync
+142 MUL_MAT ffn_gate-1
+143 MUL_MAT ffn_up-1
+sync
+144 GLU ffn_swiglu-1 SWIGLU split 
+sync
+145 MUL_MAT ffn_out-1
+146 ADD l_out-1
+sync
+147 RMS_NORM norm-2
+148 MUL attn_norm-2
+149 FILL cache_r_l2 (reshaped) (view) (view)
+sync
+151 GET_ROWS node_154
+sync
+156 CPY cache_r_l2 (reshaped) (view) (copy of  (view))
+157 FILL cache_s_l2 (reshaped) (view) (view)
+sync
+162 MUL_MAT node_163
+163 RESHAPE conv_states_reshaped-2
+164 RESHAPE linear_attn_qkv_mixed-2
+165 TRANSPOSE qkv_mixed_transposed-2
+166 CONCAT conv_input-2
+167 GET_ROWS node_173
+sync
+172 CPY cache_r_l2 (view) (copy of conv_input-2 (view))
+173 CPY cache_s_l2 (reshaped) (view) (copy of  (view))
+174 SSM_CONV conv_output_raw-2
+175 UNARY conv_output_silu-2
+sync
+181 RMS_NORM node_184
+182 SCALE q_conv_predelta-2
+183 RMS_NORM node_187
+184 SCALE k_conv_predelta-2
+185 MUL_MAT node_190
+186 RESHAPE alpha-2
+187 ADD node_192
+188 UNARY a_softplus-2
+189 MUL gate-2
+190 MUL_MAT node_196
+191 RESHAPE beta-2
+192 UNARY beta_sigmoid-2
+sync
+196 GATED_DELTA_NET node_200
+197 MUL_MAT z-2
+198 VIEW z-2 (view)
+199 UNARY node_209
+sync
+203 CPY cache_s_l2 (view) (copy of new_state-2)
+204 RMS_NORM norm-2
+205 MUL node_206
+206 MUL node_210
+sync
+208 MUL_MAT linear_attn_out-2
+209 ADD attn_residual-2
+sync
+210 RMS_NORM norm-2
+211 MUL attn_post_norm-2
+sync
+212 MUL_MAT ffn_gate-2
+213 MUL_MAT ffn_up-2
+sync
+214 GLU ffn_swiglu-2 SWIGLU split 
+sync
+215 MUL_MAT ffn_out-2
+216 ADD l_out-2
+sync
+217 RMS_NORM norm-3
+218 MUL attn_norm-3
+sync
+219 MUL_MAT Qcur_full-3
+220 VIEW gate_reshaped-3
+221 UNARY gate_sigmoid-3
+222 MUL_MAT Vcur-3
+223 RESHAPE Vcur-3
+224 VIEW Vcur-3 (view)
+225 SET_ROWS cache_v_l3 (view)
+226 MUL_MAT Kcur-3
+sync
+229 RMS_NORM norm-3
+230 MUL Qcur_normed-3
+231 ROPE Qcur-3 rope mode: 40
+236 RMS_NORM norm-3
+237 MUL Kcur_normed-3
+238 ROPE Kcur-3 rope mode: 40
+239 VIEW Kcur-3 (view)
+240 SET_ROWS cache_k_l3 (view)
+sync
+243 FLASH_ATTN_EXT node_245
+sync
+248 MUL node_250
+249 FILL cache_r_l4 (reshaped) (view) (view)
+sync
+252 MUL_MAT attn_output-3
+253 ADD attn_residual-3
+sync
+254 RMS_NORM norm-3
+255 MUL attn_post_norm-3
+256 GET_ROWS node_266
+sync
+259 MUL_MAT ffn_gate-3
+260 MUL_MAT ffn_up-3
+sync
+261 GLU ffn_swiglu-3 SWIGLU split 
+sync
+262 MUL_MAT ffn_out-3
+263 ADD l_out-3
+sync
+264 RMS_NORM norm-4
+265 MUL attn_norm-4
+266 CPY cache_r_l4 (reshaped) (view) (copy of  (view))
+sync
+270 MUL_MAT node_275
+271 RESHAPE conv_states_reshaped-4
+272 RESHAPE linear_attn_qkv_mixed-4
+273 TRANSPOSE qkv_mixed_transposed-4
+274 CONCAT conv_input-4
+sync
+279 CPY cache_r_l4 (view) (copy of conv_input-4 (view))
+280 FILL cache_s_l4 (reshaped) (view) (view)
+281 SSM_CONV conv_output_raw-4
+282 UNARY conv_output_silu-4
+sync
+286 GET_ROWS node_285
+287 RMS_NORM node_296
+288 SCALE q_conv_predelta-4
+289 RMS_NORM node_299
+290 SCALE k_conv_predelta-4
+291 MUL_MAT node_302
+292 RESHAPE alpha-4
+293 ADD node_304
+294 UNARY a_softplus-4
+295 MUL gate-4
+sync
+299 CPY cache_s_l4 (reshaped) (view) (copy of  (view))
+sync
+304 MUL_MAT node_308
+305 RESHAPE beta-4
+306 UNARY beta_sigmoid-4
+sync
+308 GATED_DELTA_NET node_312
+309 MUL_MAT z-4
+310 VIEW z-4 (view)
+311 UNARY node_321
+sync
+315 CPY cache_s_l4 (view) (copy of new_state-4)
+316 RMS_NORM norm-4
+317 MUL node_318
+318 MUL node_322
+sync
+320 MUL_MAT linear_attn_out-4
+321 ADD attn_residual-4
+sync
+322 RMS_NORM norm-4
+323 MUL attn_post_norm-4
+sync
+326 MUL_MAT ffn_gate-4
+327 MUL_MAT ffn_up-4
+sync
+328 GLU ffn_swiglu-4 SWIGLU split 
+sync
+329 MUL_MAT ffn_out-4
+330 ADD l_out-4
+sync
+331 RMS_NORM norm-5
+332 MUL attn_norm-5
+333 FILL cache_r_l5 (reshaped) (view) (view)
+sync
+335 GET_ROWS node_338
+sync
+340 CPY cache_r_l5 (reshaped) (view) (copy of  (view))
+341 FILL cache_s_l5 (reshaped) (view) (view)
+sync
+346 MUL_MAT node_347
+347 RESHAPE conv_states_reshaped-5
+348 RESHAPE linear_attn_qkv_mixed-5
+349 TRANSPOSE qkv_mixed_transposed-5
+350 CONCAT conv_input-5
+351 GET_ROWS node_357
+sync
+356 CPY cache_r_l5 (view) (copy of conv_input-5 (view))
+357 CPY cache_s_l5 (reshaped) (view) (copy of  (view))
+358 SSM_CONV conv_output_raw-5
+359 UNARY conv_output_silu-5
+sync
+365 RMS_NORM node_368
+366 SCALE q_conv_predelta-5
+367 RMS_NORM node_371
+368 SCALE k_conv_predelta-5
+369 MUL_MAT node_374
+370 RESHAPE alpha-5
+371 ADD node_376
+372 UNARY a_softplus-5
+373 MUL gate-5
+374 MUL_MAT node_380
+375 RESHAPE beta-5
+376 UNARY beta_sigmoid-5
+sync
+380 GATED_DELTA_NET node_384
+381 MUL_MAT z-5
+382 VIEW z-5 (view)
+383 UNARY node_393
+sync
+387 CPY cache_s_l5 (view) (copy of new_state-5)
+388 RMS_NORM norm-5
+389 MUL node_390
+390 MUL node_394
+sync
+392 MUL_MAT linear_attn_out-5
+393 ADD attn_residual-5
+sync
+394 RMS_NORM norm-5
+395 MUL attn_post_norm-5
+sync
+398 MUL_MAT ffn_gate-5
+399 MUL_MAT ffn_up-5
+sync
+400 GLU ffn_swiglu-5 SWIGLU split 
+sync
+401 MUL_MAT ffn_out-5
+402 ADD l_out-5
+sync
+403 RMS_NORM norm-6
+404 MUL attn_norm-6
+405 FILL cache_r_l6 (reshaped) (view) (view)
+sync
+407 GET_ROWS node_410
+sync
+412 CPY cache_r_l6 (reshaped) (view) (copy of  (view))
+413 FILL cache_s_l6 (reshaped) (view) (view)
+sync
+418 MUL_MAT node_419
+419 RESHAPE conv_states_reshaped-6
+420 RESHAPE linear_attn_qkv_mixed-6
+421 TRANSPOSE qkv_mixed_transposed-6
+422 CONCAT conv_input-6
+423 GET_ROWS node_429
+sync
+428 CPY cache_r_l6 (view) (copy of conv_input-6 (view))
+429 CPY cache_s_l6 (reshaped) (view) (copy of  (view))
+430 SSM_CONV conv_output_raw-6
+431 UNARY conv_output_silu-6
+sync
+437 RMS_NORM node_440
+438 SCALE q_conv_predelta-6
+439 RMS_NORM node_443
+440 SCALE k_conv_predelta-6
+441 MUL_MAT node_446
+442 RESHAPE alpha-6
+443 ADD node_448
+444 UNARY a_softplus-6
+445 MUL gate-6
+446 MUL_MAT node_452
+447 RESHAPE beta-6
+448 UNARY beta_sigmoid-6
+sync
+452 GATED_DELTA_NET node_456
+453 MUL_MAT z-6
+454 VIEW z-6 (view)
+455 UNARY node_465
+sync
+459 CPY cache_s_l6 (view) (copy of new_state-6)
+460 RMS_NORM norm-6
+461 MUL node_462
+462 MUL node_466
+sync
+464 MUL_MAT linear_attn_out-6
+465 ADD attn_residual-6
+sync
+466 RMS_NORM norm-6
+467 MUL attn_post_norm-6
+sync
+468 MUL_MAT ffn_gate-6
+469 MUL_MAT ffn_up-6
+sync
+470 GLU ffn_swiglu-6 SWIGLU split 
+sync
+471 MUL_MAT ffn_out-6
+472 ADD l_out-6
+sync
+473 RMS_NORM norm-7
+474 MUL attn_norm-7
+sync
+475 MUL_MAT Qcur_full-7
+476 VIEW gate_reshaped-7
+477 UNARY gate_sigmoid-7
+478 MUL_MAT Vcur-7
+479 RESHAPE Vcur-7
+480 VIEW Vcur-7 (view)
+481 SET_ROWS cache_v_l7 (view)
+482 MUL_MAT Kcur-7
+sync
+485 RMS_NORM norm-7
+486 MUL Qcur_normed-7
+487 ROPE Qcur-7 rope mode: 40
+492 RMS_NORM norm-7
+493 MUL Kcur_normed-7
+494 ROPE Kcur-7 rope mode: 40
+495 VIEW Kcur-7 (view)
+496 SET_ROWS cache_k_l7 (view)
+sync
+499 FLASH_ATTN_EXT node_501
+sync
+504 MUL node_506
+505 FILL cache_r_l8 (reshaped) (view) (view)
+sync
+508 MUL_MAT attn_output-7
+509 ADD attn_residual-7
+sync
+510 RMS_NORM norm-7
+511 MUL attn_post_norm-7
+512 GET_ROWS node_522
+sync
+515 MUL_MAT ffn_gate-7
+516 MUL_MAT ffn_up-7
+sync
+517 GLU ffn_swiglu-7 SWIGLU split 
+sync
+518 MUL_MAT ffn_out-7
+519 ADD l_out-7
+sync
+520 RMS_NORM norm-8
+521 MUL attn_norm-8
+522 CPY cache_r_l8 (reshaped) (view) (copy of  (view))
+sync
+526 MUL_MAT node_531
+527 RESHAPE conv_states_reshaped-8
+528 RESHAPE linear_attn_qkv_mixed-8
+529 TRANSPOSE qkv_mixed_transposed-8
+530 CONCAT conv_input-8
+sync
+535 CPY cache_r_l8 (view) (copy of conv_input-8 (view))
+536 FILL cache_s_l8 (reshaped) (view) (view)
+537 SSM_CONV conv_output_raw-8
+538 UNARY conv_output_silu-8
+sync
+542 GET_ROWS node_541
+543 RMS_NORM node_552
+544 SCALE q_conv_predelta-8
+545 RMS_NORM node_555
+546 SCALE k_conv_predelta-8
+547 MUL_MAT node_558
+548 RESHAPE alpha-8
+549 ADD node_560
+550 UNARY a_softplus-8
+551 MUL gate-8
+sync
+555 CPY cache_s_l8 (reshaped) (view) (copy of  (view))
+sync
+560 MUL_MAT node_564
+561 RESHAPE beta-8
+562 UNARY beta_sigmoid-8
+sync
+564 GATED_DELTA_NET node_568
+565 MUL_MAT z-8
+566 VIEW z-8 (view)
+567 UNARY node_577
+sync
+571 CPY cache_s_l8 (view) (copy of new_state-8)
+572 RMS_NORM norm-8
+573 MUL node_574
+574 MUL node_578
+sync
+576 MUL_MAT linear_attn_out-8
+577 ADD attn_residual-8
+sync
+578 RMS_NORM norm-8
+579 MUL attn_post_norm-8
+sync
+582 MUL_MAT ffn_gate-8
+583 MUL_MAT ffn_up-8
+sync
+584 GLU ffn_swiglu-8 SWIGLU split 
+sync
+585 MUL_MAT ffn_out-8
+586 ADD l_out-8
+sync
+587 RMS_NORM norm-9
+588 MUL attn_norm-9
+589 FILL cache_r_l9 (reshaped) (view) (view)
+sync
+591 GET_ROWS node_594
+sync
+596 CPY cache_r_l9 (reshaped) (view) (copy of  (view))
+597 FILL cache_s_l9 (reshaped) (view) (view)
+sync
+602 MUL_MAT node_603
+603 RESHAPE conv_states_reshaped-9
+604 RESHAPE linear_attn_qkv_mixed-9
+605 TRANSPOSE qkv_mixed_transposed-9
+606 CONCAT conv_input-9
+607 GET_ROWS node_613
+sync
+612 CPY cache_r_l9 (view) (copy of conv_input-9 (view))
+613 CPY cache_s_l9 (reshaped) (view) (copy of  (view))
+614 SSM_CONV conv_output_raw-9
+615 UNARY conv_output_silu-9
+sync
+621 RMS_NORM node_624
+622 SCALE q_conv_predelta-9
+623 RMS_NORM node_627
+624 SCALE k_conv_predelta-9
+625 MUL_MAT node_630
+626 RESHAPE alpha-9
+627 ADD node_632
+628 UNARY a_softplus-9
+629 MUL gate-9
+630 MUL_MAT node_636
+631 RESHAPE beta-9
+632 UNARY beta_sigmoid-9
+sync
+636 GATED_DELTA_NET node_640
+637 MUL_MAT z-9
+638 VIEW z-9 (view)
+639 UNARY node_649
+sync
+643 CPY cache_s_l9 (view) (copy of new_state-9)
+644 RMS_NORM norm-9
+645 MUL node_646
+646 MUL node_650
+sync
+648 MUL_MAT linear_attn_out-9
+649 ADD attn_residual-9
+sync
+650 RMS_NORM norm-9
+651 MUL attn_post_norm-9
+sync
+654 MUL_MAT ffn_gate-9
+655 MUL_MAT ffn_up-9
+sync
+656 GLU ffn_swiglu-9 SWIGLU split 
+sync
+657 MUL_MAT ffn_out-9
+658 ADD l_out-9
+sync
+659 RMS_NORM norm-10
+660 MUL attn_norm-10
+661 FILL cache_r_l10 (reshaped) (view) (view)
+sync
+663 GET_ROWS node_666
+sync
+668 CPY cache_r_l10 (reshaped) (view) (copy of  (view))
+669 FILL cache_s_l10 (reshaped) (view) (view)
+sync
+674 MUL_MAT node_675
+675 RESHAPE conv_states_reshaped-10
+676 RESHAPE linear_attn_qkv_mixed-10
+677 TRANSPOSE qkv_mixed_transposed-10
+678 CONCAT conv_input-10
+679 GET_ROWS node_685
+sync
+684 CPY cache_r_l10 (view) (copy of conv_input-10 (view))
+685 CPY cache_s_l10 (reshaped) (view) (copy of  (view))
+686 SSM_CONV conv_output_raw-10
+687 UNARY conv_output_silu-10
+sync
+693 RMS_NORM node_696
+694 SCALE q_conv_predelta-10
+695 RMS_NORM node_699
+696 SCALE k_conv_predelta-10
+697 MUL_MAT node_702
+698 RESHAPE alpha-10
+699 ADD node_704
+700 UNARY a_softplus-10
+701 MUL gate-10
+702 MUL_MAT node_708
+703 RESHAPE beta-10
+704 UNARY beta_sigmoid-10
+sync
+708 GATED_DELTA_NET node_712
+709 MUL_MAT z-10
+710 VIEW z-10 (view)
+711 UNARY node_721
+sync
+715 CPY cache_s_l10 (view) (copy of new_state-10)
+716 RMS_NORM norm-10
+717 MUL node_718
+718 MUL node_722
+sync
+720 MUL_MAT linear_attn_out-10
+721 ADD attn_residual-10
+sync
+722 RMS_NORM norm-10
+723 MUL attn_post_norm-10
+sync
+724 MUL_MAT ffn_gate-10
+725 MUL_MAT ffn_up-10
+sync
+726 GLU ffn_swiglu-10 SWIGLU split 
+sync
+727 MUL_MAT ffn_out-10
+728 ADD l_out-10
+sync
+729 RMS_NORM norm-11
+730 MUL attn_norm-11
+sync
+731 MUL_MAT Qcur_full-11
+732 VIEW gate_reshaped-11
+733 UNARY gate_sigmoid-11
+734 MUL_MAT Vcur-11
+735 RESHAPE Vcur-11
+736 VIEW Vcur-11 (view)
+737 SET_ROWS cache_v_l11 (view)
+738 MUL_MAT Kcur-11
+sync
+741 RMS_NORM norm-11
+742 MUL Qcur_normed-11
+743 ROPE Qcur-11 rope mode: 40
+748 RMS_NORM norm-11
+749 MUL Kcur_normed-11
+750 ROPE Kcur-11 rope mode: 40
+751 VIEW Kcur-11 (view)
+752 SET_ROWS cache_k_l11 (view)
+sync
+755 FLASH_ATTN_EXT node_757
+sync
+760 MUL node_762
+761 FILL cache_r_l12 (reshaped) (view) (view)
+sync
+764 MUL_MAT attn_output-11
+765 ADD attn_residual-11
+sync
+766 RMS_NORM norm-11
+767 MUL attn_post_norm-11
+768 GET_ROWS node_778
+sync
+771 MUL_MAT ffn_gate-11
+772 MUL_MAT ffn_up-11
+sync
+773 GLU ffn_swiglu-11 SWIGLU split 
+sync
+774 MUL_MAT ffn_out-11
+775 ADD l_out-11
+sync
+776 RMS_NORM norm-12
+777 MUL attn_norm-12
+778 CPY cache_r_l12 (reshaped) (view) (copy of  (view))
+sync
+782 MUL_MAT node_787
+783 RESHAPE conv_states_reshaped-12
+784 RESHAPE linear_attn_qkv_mixed-12
+785 TRANSPOSE qkv_mixed_transposed-12
+786 CONCAT conv_input-12
+sync
+791 CPY cache_r_l12 (view) (copy of conv_input-12 (view))
+792 FILL cache_s_l12 (reshaped) (view) (view)
+793 SSM_CONV conv_output_raw-12
+794 UNARY conv_output_silu-12
+sync
+798 GET_ROWS node_797
+799 RMS_NORM node_808
+800 SCALE q_conv_predelta-12
+801 RMS_NORM node_811
+802 SCALE k_conv_predelta-12
+803 MUL_MAT node_814
+804 RESHAPE alpha-12
+805 ADD node_816
+806 UNARY a_softplus-12
+807 MUL gate-12
+sync
+811 CPY cache_s_l12 (reshaped) (view) (copy of  (view))
+sync
+816 MUL_MAT node_820
+817 RESHAPE beta-12
+818 UNARY beta_sigmoid-12
+sync
+820 GATED_DELTA_NET node_824
+821 MUL_MAT z-12
+822 VIEW z-12 (view)
+823 UNARY node_833
+sync
+827 CPY cache_s_l12 (view) (copy of new_state-12)
+828 RMS_NORM norm-12
+829 MUL node_830
+830 MUL node_834
+sync
+832 MUL_MAT linear_attn_out-12
+833 ADD attn_residual-12
+sync
+834 RMS_NORM norm-12
+835 MUL attn_post_norm-12
+sync
+838 MUL_MAT ffn_gate-12
+839 MUL_MAT ffn_up-12
+sync
+840 GLU ffn_swiglu-12 SWIGLU split 
+sync
+841 MUL_MAT ffn_out-12
+842 ADD l_out-12
+sync
+843 RMS_NORM norm-13
+844 MUL attn_norm-13
+845 FILL cache_r_l13 (reshaped) (view) (view)
+sync
+847 GET_ROWS node_850
+sync
+852 CPY cache_r_l13 (reshaped) (view) (copy of  (view))
+853 FILL cache_s_l13 (reshaped) (view) (view)
+sync
+858 MUL_MAT node_859
+859 RESHAPE conv_states_reshaped-13
+860 RESHAPE linear_attn_qkv_mixed-13
+861 TRANSPOSE qkv_mixed_transposed-13
+862 CONCAT conv_input-13
+863 GET_ROWS node_869
+sync
+868 CPY cache_r_l13 (view) (copy of conv_input-13 (view))
+869 CPY cache_s_l13 (reshaped) (view) (copy of  (view))
+870 SSM_CONV conv_output_raw-13
+871 UNARY conv_output_silu-13
+sync
+877 RMS_NORM node_880
+878 SCALE q_conv_predelta-13
+879 RMS_NORM node_883
+880 SCALE k_conv_predelta-13
+881 MUL_MAT node_886
+882 RESHAPE alpha-13
+883 ADD node_888
+884 UNARY a_softplus-13
+885 MUL gate-13
+886 MUL_MAT node_892
+887 RESHAPE beta-13
+888 UNARY beta_sigmoid-13
+sync
+892 GATED_DELTA_NET node_896
+893 MUL_MAT z-13
+894 VIEW z-13 (view)
+895 UNARY node_905
+sync
+899 CPY cache_s_l13 (view) (copy of new_state-13)
+900 RMS_NORM norm-13
+901 MUL node_902
+902 MUL node_906
+sync
+904 MUL_MAT linear_attn_out-13
+905 ADD attn_residual-13
+sync
+906 RMS_NORM norm-13
+907 MUL attn_post_norm-13
+sync
+910 MUL_MAT ffn_gate-13
+911 MUL_MAT ffn_up-13
+sync
+912 GLU ffn_swiglu-13 SWIGLU split 
+sync
+913 MUL_MAT ffn_out-13
+914 ADD l_out-13
+sync
+915 RMS_NORM norm-14
+916 MUL attn_norm-14
+917 FILL cache_r_l14 (reshaped) (view) (view)
+sync
+919 GET_ROWS node_922
+sync
+924 CPY cache_r_l14 (reshaped) (view) (copy of  (view))
+925 FILL cache_s_l14 (reshaped) (view) (view)
+sync
+930 MUL_MAT node_931
+931 RESHAPE conv_states_reshaped-14
+932 RESHAPE linear_attn_qkv_mixed-14
+933 TRANSPOSE qkv_mixed_transposed-14
+934 CONCAT conv_input-14
+935 GET_ROWS node_941
+sync
+940 CPY cache_r_l14 (view) (copy of conv_input-14 (view))
+941 CPY cache_s_l14 (reshaped) (view) (copy of  (view))
+942 SSM_CONV conv_output_raw-14
+943 UNARY conv_output_silu-14
+sync
+949 RMS_NORM node_952
+950 SCALE q_conv_predelta-14
+951 RMS_NORM node_955
+952 SCALE k_conv_predelta-14
+953 MUL_MAT node_958
+954 RESHAPE alpha-14
+955 ADD node_960
+956 UNARY a_softplus-14
+957 MUL gate-14
+958 MUL_MAT node_964
+959 RESHAPE beta-14
+960 UNARY beta_sigmoid-14
+sync
+964 GATED_DELTA_NET node_968
+965 MUL_MAT z-14
+966 VIEW z-14 (view)
+967 UNARY node_977
+sync
+971 CPY cache_s_l14 (view) (copy of new_state-14)
+972 RMS_NORM norm-14
+973 MUL node_974
+974 MUL node_978
+sync
+976 MUL_MAT linear_attn_out-14
+977 ADD attn_residual-14
+sync
+978 RMS_NORM norm-14
+979 MUL attn_post_norm-14
+sync
+980 MUL_MAT ffn_gate-14
+981 MUL_MAT ffn_up-14
+sync
+982 GLU ffn_swiglu-14 SWIGLU split 
+sync
+983 MUL_MAT ffn_out-14
+984 ADD l_out-14
+sync
+985 RMS_NORM norm-15
+986 MUL attn_norm-15
+sync
+987 MUL_MAT Qcur_full-15
+988 VIEW gate_reshaped-15
+989 UNARY gate_sigmoid-15
+990 MUL_MAT Vcur-15
+991 RESHAPE Vcur-15
+992 VIEW Vcur-15 (view)
+993 SET_ROWS cache_v_l15 (view)
+994 MUL_MAT Kcur-15
+sync
+997 RMS_NORM norm-15
+998 MUL Qcur_normed-15
+999 ROPE Qcur-15 rope mode: 40
+1004 RMS_NORM norm-15
+1005 MUL Kcur_normed-15
+1006 ROPE Kcur-15 rope mode: 40
+1007 VIEW Kcur-15 (view)
+1008 SET_ROWS cache_k_l15 (view)
+sync
+1011 FLASH_ATTN_EXT node_1013
+sync
+1016 MUL node_1018
+1017 FILL cache_r_l16 (reshaped) (view) (view)
+sync
+1020 MUL_MAT attn_output-15
+1021 ADD attn_residual-15
+sync
+1022 RMS_NORM norm-15
+1023 MUL attn_post_norm-15
+1024 GET_ROWS node_1034
+sync
+1027 MUL_MAT ffn_gate-15
+1028 MUL_MAT ffn_up-15
+sync
+1029 GLU ffn_swiglu-15 SWIGLU split 
+sync
+1030 MUL_MAT ffn_out-15
+1031 ADD l_out-15
+sync
+1032 RMS_NORM norm-16
+1033 MUL attn_norm-16
+1034 CPY cache_r_l16 (reshaped) (view) (copy of  (view))
+sync
+1038 MUL_MAT node_1043
+1039 RESHAPE conv_states_reshaped-16
+1040 RESHAPE linear_attn_qkv_mixed-16
+1041 TRANSPOSE qkv_mixed_transposed-16
+1042 CONCAT conv_input-16
+sync
+1047 CPY cache_r_l16 (view) (copy of conv_input-16 (view))
+1048 FILL cache_s_l16 (reshaped) (view) (view)
+1049 SSM_CONV conv_output_raw-16
+1050 UNARY conv_output_silu-16
+sync
+1054 GET_ROWS node_1053
+1055 RMS_NORM node_1064
+1056 SCALE q_conv_predelta-16
+1057 RMS_NORM node_1067
+1058 SCALE k_conv_predelta-16
+1059 MUL_MAT node_1070
+1060 RESHAPE alpha-16
+1061 ADD node_1072
+1062 UNARY a_softplus-16
+1063 MUL gate-16
+sync
+1067 CPY cache_s_l16 (reshaped) (view) (copy of  (view))
+sync
+1072 MUL_MAT node_1076
+1073 RESHAPE beta-16
+1074 UNARY beta_sigmoid-16
+sync
+1076 GATED_DELTA_NET node_1080
+1077 MUL_MAT z-16
+1078 VIEW z-16 (view)
+1079 UNARY node_1089
+sync
+1083 CPY cache_s_l16 (view) (copy of new_state-16)
+1084 RMS_NORM norm-16
+1085 MUL node_1086
+1086 MUL node_1090
+sync
+1088 MUL_MAT linear_attn_out-16
+1089 ADD attn_residual-16
+sync
+1090 RMS_NORM norm-16
+1091 MUL attn_post_norm-16
+sync
+1094 MUL_MAT ffn_gate-16
+1095 MUL_MAT ffn_up-16
+sync
+1096 GLU ffn_swiglu-16 SWIGLU split 
+sync
+1097 MUL_MAT ffn_out-16
+1098 ADD l_out-16
+sync
+1099 RMS_NORM norm-17
+1100 MUL attn_norm-17
+1101 FILL cache_r_l17 (reshaped) (view) (view)
+sync
+1103 GET_ROWS node_1106
+sync
+1108 CPY cache_r_l17 (reshaped) (view) (copy of  (view))
+1109 FILL cache_s_l17 (reshaped) (view) (view)
+sync
+1114 MUL_MAT node_1115
+1115 RESHAPE conv_states_reshaped-17
+1116 RESHAPE linear_attn_qkv_mixed-17
+1117 TRANSPOSE qkv_mixed_transposed-17
+1118 CONCAT conv_input-17
+1119 GET_ROWS node_1125
+sync
+1124 CPY cache_r_l17 (view) (copy of conv_input-17 (view))
+1125 CPY cache_s_l17 (reshaped) (view) (copy of  (view))
+1126 SSM_CONV conv_output_raw-17
+1127 UNARY conv_output_silu-17
+sync
+1133 RMS_NORM node_1136
+1134 SCALE q_conv_predelta-17
+1135 RMS_NORM node_1139
+1136 SCALE k_conv_predelta-17
+1137 MUL_MAT node_1142
+1138 RESHAPE alpha-17
+1139 ADD node_1144
+1140 UNARY a_softplus-17
+1141 MUL gate-17
+1142 MUL_MAT node_1148
+1143 RESHAPE beta-17
+1144 UNARY beta_sigmoid-17
+sync
+1148 GATED_DELTA_NET node_1152
+1149 MUL_MAT z-17
+1150 VIEW z-17 (view)
+1151 UNARY node_1161
+sync
+1155 CPY cache_s_l17 (view) (copy of new_state-17)
+1156 RMS_NORM norm-17
+1157 MUL node_1158
+1158 MUL node_1162
+sync
+1160 MUL_MAT linear_attn_out-17
+1161 ADD attn_residual-17
+sync
+1162 RMS_NORM norm-17
+1163 MUL attn_post_norm-17
+sync
+1166 MUL_MAT ffn_gate-17
+1167 MUL_MAT ffn_up-17
+sync
+1168 GLU ffn_swiglu-17 SWIGLU split 
+sync
+1169 MUL_MAT ffn_out-17
+1170 ADD l_out-17
+sync
+1171 RMS_NORM norm-18
+1172 MUL attn_norm-18
+1173 FILL cache_r_l18 (reshaped) (view) (view)
+sync
+1175 GET_ROWS node_1178
+sync
+1180 CPY cache_r_l18 (reshaped) (view) (copy of  (view))
+1181 FILL cache_s_l18 (reshaped) (view) (view)
+sync
+1186 MUL_MAT node_1187
+1187 RESHAPE conv_states_reshaped-18
+1188 RESHAPE linear_attn_qkv_mixed-18
+1189 TRANSPOSE qkv_mixed_transposed-18
+1190 CONCAT conv_input-18
+1191 GET_ROWS node_1197
+sync
+1196 CPY cache_r_l18 (view) (copy of conv_input-18 (view))
+1197 CPY cache_s_l18 (reshaped) (view) (copy of  (view))
+1198 SSM_CONV conv_output_raw-18
+1199 UNARY conv_output_silu-18
+sync
+1205 RMS_NORM node_1208
+1206 SCALE q_conv_predelta-18
+1207 RMS_NORM node_1211
+1208 SCALE k_conv_predelta-18
+1209 MUL_MAT node_1214
+1210 RESHAPE alpha-18
+1211 ADD node_1216
+1212 UNARY a_softplus-18
+1213 MUL gate-18
+1214 MUL_MAT node_1220
+1215 RESHAPE beta-18
+1216 UNARY beta_sigmoid-18
+sync
+1220 GATED_DELTA_NET node_1224
+1221 MUL_MAT z-18
+1222 VIEW z-18 (view)
+1223 UNARY node_1233
+sync
+1227 CPY cache_s_l18 (view) (copy of new_state-18)
+1228 RMS_NORM norm-18
+1229 MUL node_1230
+1230 MUL node_1234
+sync
+1232 MUL_MAT linear_attn_out-18
+1233 ADD attn_residual-18
+sync
+1234 RMS_NORM norm-18
+1235 MUL attn_post_norm-18
+sync
+1236 MUL_MAT ffn_gate-18
+1237 MUL_MAT ffn_up-18
+sync
+1238 GLU ffn_swiglu-18 SWIGLU split 
+sync
+1239 MUL_MAT ffn_out-18
+1240 ADD l_out-18
+sync
+1241 RMS_NORM norm-19
+1242 MUL attn_norm-19
+sync
+1243 MUL_MAT Qcur_full-19
+1244 VIEW gate_reshaped-19
+1245 UNARY gate_sigmoid-19
+1246 MUL_MAT Vcur-19
+1247 RESHAPE Vcur-19
+1248 VIEW Vcur-19 (view)
+1249 SET_ROWS cache_v_l19 (view)
+1250 MUL_MAT Kcur-19
+sync
+1253 RMS_NORM norm-19
+1254 MUL Qcur_normed-19
+1255 ROPE Qcur-19 rope mode: 40
+1260 RMS_NORM norm-19
+1261 MUL Kcur_normed-19
+1262 ROPE Kcur-19 rope mode: 40
+1263 VIEW Kcur-19 (view)
+1264 SET_ROWS cache_k_l19 (view)
+sync
+1267 FLASH_ATTN_EXT node_1269
+sync
+1272 MUL node_1274
+1273 FILL cache_r_l20 (reshaped) (view) (view)
+sync
+1276 MUL_MAT attn_output-19
+1277 ADD attn_residual-19
+sync
+1278 RMS_NORM norm-19
+1279 MUL attn_post_norm-19
+1280 GET_ROWS node_1290
+sync
+1283 MUL_MAT ffn_gate-19
+1284 MUL_MAT ffn_up-19
+sync
+1285 GLU ffn_swiglu-19 SWIGLU split 
+sync
+1286 MUL_MAT ffn_out-19
+1287 ADD l_out-19
+sync
+1288 RMS_NORM norm-20
+1289 MUL attn_norm-20
+1290 CPY cache_r_l20 (reshaped) (view) (copy of  (view))
+sync
+1294 MUL_MAT node_1299
+1295 RESHAPE conv_states_reshaped-20
+1296 RESHAPE linear_attn_qkv_mixed-20
+1297 TRANSPOSE qkv_mixed_transposed-20
+1298 CONCAT conv_input-20
+sync
+1303 CPY cache_r_l20 (view) (copy of conv_input-20 (view))
+1304 FILL cache_s_l20 (reshaped) (view) (view)
+1305 SSM_CONV conv_output_raw-20
+1306 UNARY conv_output_silu-20
+sync
+1310 GET_ROWS node_1309
+1311 RMS_NORM node_1320
+1312 SCALE q_conv_predelta-20
+1313 RMS_NORM node_1323
+1314 SCALE k_conv_predelta-20
+1315 MUL_MAT node_1326
+1316 RESHAPE alpha-20
+1317 ADD node_1328
+1318 UNARY a_softplus-20
+1319 MUL gate-20
+sync
+1323 CPY cache_s_l20 (reshaped) (view) (copy of  (view))
+sync
+1328 MUL_MAT node_1332
+1329 RESHAPE beta-20
+1330 UNARY beta_sigmoid-20
+sync
+1332 GATED_DELTA_NET node_1336
+1333 MUL_MAT z-20
+1334 VIEW z-20 (view)
+1335 UNARY node_1345
+sync
+1339 CPY cache_s_l20 (view) (copy of new_state-20)
+1340 RMS_NORM norm-20
+1341 MUL node_1342
+1342 MUL node_1346
+sync
+1344 MUL_MAT linear_attn_out-20
+1345 ADD attn_residual-20
+sync
+1346 RMS_NORM norm-20
+1347 MUL attn_post_norm-20
+sync
+1350 MUL_MAT ffn_gate-20
+1351 MUL_MAT ffn_up-20
+sync
+1352 GLU ffn_swiglu-20 SWIGLU split 
+sync
+1353 MUL_MAT ffn_out-20
+1354 ADD l_out-20
+sync
+1355 RMS_NORM norm-21
+1356 MUL attn_norm-21
+1357 FILL cache_r_l21 (reshaped) (view) (view)
+sync
+1359 GET_ROWS node_1362
+sync
+1364 CPY cache_r_l21 (reshaped) (view) (copy of  (view))
+1365 FILL cache_s_l21 (reshaped) (view) (view)
+sync
+1370 MUL_MAT node_1371
+1371 RESHAPE conv_states_reshaped-21
+1372 RESHAPE linear_attn_qkv_mixed-21
+1373 TRANSPOSE qkv_mixed_transposed-21
+1374 CONCAT conv_input-21
+1375 GET_ROWS node_1381
+sync
+1380 CPY cache_r_l21 (view) (copy of conv_input-21 (view))
+1381 CPY cache_s_l21 (reshaped) (view) (copy of  (view))
+1382 SSM_CONV conv_output_raw-21
+1383 UNARY conv_output_silu-21
+sync
+1389 RMS_NORM node_1392
+1390 SCALE q_conv_predelta-21
+1391 RMS_NORM node_1395
+1392 SCALE k_conv_predelta-21
+1393 MUL_MAT node_1398
+1394 RESHAPE alpha-21
+1395 ADD node_1400
+1396 UNARY a_softplus-21
+1397 MUL gate-21
+1398 MUL_MAT node_1404
+1399 RESHAPE beta-21
+1400 UNARY beta_sigmoid-21
+sync
+1404 GATED_DELTA_NET node_1408
+1405 MUL_MAT z-21
+1406 VIEW z-21 (view)
+1407 UNARY node_1417
+sync
+1411 CPY cache_s_l21 (view) (copy of new_state-21)
+1412 RMS_NORM norm-21
+1413 MUL node_1414
+1414 MUL node_1418
+sync
+1416 MUL_MAT linear_attn_out-21
+1417 ADD attn_residual-21
+sync
+1418 RMS_NORM norm-21
+1419 MUL attn_post_norm-21
+sync
+1422 MUL_MAT ffn_gate-21
+1423 MUL_MAT ffn_up-21
+sync
+1424 GLU ffn_swiglu-21 SWIGLU split 
+sync
+1425 MUL_MAT ffn_out-21
+1426 ADD l_out-21
+sync
+1427 RMS_NORM norm-22
+1428 MUL attn_norm-22
+1429 FILL cache_r_l22 (reshaped) (view) (view)
+sync
+1431 GET_ROWS node_1434
+sync
+1436 CPY cache_r_l22 (reshaped) (view) (copy of  (view))
+1437 FILL cache_s_l22 (reshaped) (view) (view)
+sync
+1442 MUL_MAT node_1443
+1443 RESHAPE conv_states_reshaped-22
+1444 RESHAPE linear_attn_qkv_mixed-22
+1445 TRANSPOSE qkv_mixed_transposed-22
+1446 CONCAT conv_input-22
+1447 GET_ROWS node_1453
+sync
+1452 CPY cache_r_l22 (view) (copy of conv_input-22 (view))
+1453 CPY cache_s_l22 (reshaped) (view) (copy of  (view))
+1454 SSM_CONV conv_output_raw-22
+1455 UNARY conv_output_silu-22
+sync
+1461 RMS_NORM node_1464
+1462 SCALE q_conv_predelta-22
+1463 RMS_NORM node_1467
+1464 SCALE k_conv_predelta-22
+1465 MUL_MAT node_1470
+1466 RESHAPE alpha-22
+1467 ADD node_1472
+1468 UNARY a_softplus-22
+1469 MUL gate-22
+1470 MUL_MAT node_1476
+1471 RESHAPE beta-22
+1472 UNARY beta_sigmoid-22
+sync
+1476 GATED_DELTA_NET node_1480
+1477 MUL_MAT z-22
+1478 VIEW z-22 (view)
+1479 UNARY node_1489
+sync
+1483 CPY cache_s_l22 (view) (copy of new_state-22)
+1484 RMS_NORM norm-22
+1485 MUL node_1486
+1486 MUL node_1490
+sync
+1488 MUL_MAT linear_attn_out-22
+1489 ADD attn_residual-22
+sync
+1490 RMS_NORM norm-22
+1491 MUL attn_post_norm-22
+sync
+1492 MUL_MAT ffn_gate-22
+1493 MUL_MAT ffn_up-22
+sync
+1494 GLU ffn_swiglu-22 SWIGLU split 
+sync
+1495 MUL_MAT ffn_out-22
+1496 ADD l_out-22
+sync
+1497 RMS_NORM norm-23
+1498 MUL attn_norm-23
+sync
+1499 MUL_MAT Qcur_full-23
+1500 VIEW gate_reshaped-23
+1501 UNARY gate_sigmoid-23
+1502 MUL_MAT Vcur-23
+1503 RESHAPE Vcur-23
+1504 VIEW Vcur-23 (view)
+1505 SET_ROWS cache_v_l23 (view)
+1506 MUL_MAT Kcur-23
+sync
+1509 RMS_NORM norm-23
+1510 MUL Qcur_normed-23
+1511 ROPE Qcur-23 rope mode: 40
+1516 RMS_NORM norm-23
+1517 MUL Kcur_normed-23
+1518 ROPE Kcur-23 rope mode: 40
+1519 VIEW Kcur-23 (view)
+1520 SET_ROWS cache_k_l23 (view)
+sync
+1523 FLASH_ATTN_EXT node_1525
+sync
+1528 MUL node_1530
+1529 FILL cache_r_l24 (reshaped) (view) (view)
+sync
+1532 MUL_MAT attn_output-23
+1533 ADD attn_residual-23
+sync
+1534 RMS_NORM norm-23
+1535 MUL attn_post_norm-23
+1536 GET_ROWS node_1546
+sync
+1539 MUL_MAT ffn_gate-23
+1540 MUL_MAT ffn_up-23
+sync
+1541 GLU ffn_swiglu-23 SWIGLU split 
+sync
+1542 MUL_MAT ffn_out-23
+1543 ADD l_out-23
+sync
+1544 RMS_NORM norm-24
+1545 MUL attn_norm-24
+1546 CPY cache_r_l24 (reshaped) (view) (copy of  (view))
+sync
+1550 MUL_MAT node_1555
+1551 RESHAPE conv_states_reshaped-24
+1552 RESHAPE linear_attn_qkv_mixed-24
+1553 TRANSPOSE qkv_mixed_transposed-24
+1554 CONCAT conv_input-24
+sync
+1559 CPY cache_r_l24 (view) (copy of conv_input-24 (view))
+1560 FILL cache_s_l24 (reshaped) (view) (view)
+1561 SSM_CONV conv_output_raw-24
+1562 UNARY conv_output_silu-24
+sync
+1566 GET_ROWS node_1565
+1567 RMS_NORM node_1576
+1568 SCALE q_conv_predelta-24
+1569 RMS_NORM node_1579
+1570 SCALE k_conv_predelta-24
+1571 MUL_MAT node_1582
+1572 RESHAPE alpha-24
+1573 ADD node_1584
+1574 UNARY a_softplus-24
+1575 MUL gate-24
+sync
+1579 CPY cache_s_l24 (reshaped) (view) (copy of  (view))
+sync
+1584 MUL_MAT node_1588
+1585 RESHAPE beta-24
+1586 UNARY beta_sigmoid-24
+sync
+1588 GATED_DELTA_NET node_1592
+1589 MUL_MAT z-24
+1590 VIEW z-24 (view)
+1591 UNARY node_1601
+sync
+1595 CPY cache_s_l24 (view) (copy of new_state-24)
+1596 RMS_NORM norm-24
+1597 MUL node_1598
+1598 MUL node_1602
+sync
+1600 MUL_MAT linear_attn_out-24
+1601 ADD attn_residual-24
+sync
+1602 RMS_NORM norm-24
+1603 MUL attn_post_norm-24
+sync
+1606 MUL_MAT ffn_gate-24
+1607 MUL_MAT ffn_up-24
+sync
+1608 GLU ffn_swiglu-24 SWIGLU split 
+sync
+1609 MUL_MAT ffn_out-24
+1610 ADD l_out-24
+sync
+1611 RMS_NORM norm-25
+1612 MUL attn_norm-25
+1613 FILL cache_r_l25 (reshaped) (view) (view)
+sync
+1615 GET_ROWS node_1618
+sync
+1620 CPY cache_r_l25 (reshaped) (view) (copy of  (view))
+1621 FILL cache_s_l25 (reshaped) (view) (view)
+sync
+1626 MUL_MAT node_1627
+1627 RESHAPE conv_states_reshaped-25
+1628 RESHAPE linear_attn_qkv_mixed-25
+1629 TRANSPOSE qkv_mixed_transposed-25
+1630 CONCAT conv_input-25
+1631 GET_ROWS node_1637
+sync
+1636 CPY cache_r_l25 (view) (copy of conv_input-25 (view))
+1637 CPY cache_s_l25 (reshaped) (view) (copy of  (view))
+1638 SSM_CONV conv_output_raw-25
+1639 UNARY conv_output_silu-25
+sync
+1645 RMS_NORM node_1648
+1646 SCALE q_conv_predelta-25
+1647 RMS_NORM node_1651
+1648 SCALE k_conv_predelta-25
+1649 MUL_MAT node_1654
+1650 RESHAPE alpha-25
+1651 ADD node_1656
+1652 UNARY a_softplus-25
+1653 MUL gate-25
+1654 MUL_MAT node_1660
+1655 RESHAPE beta-25
+1656 UNARY beta_sigmoid-25
+sync
+1660 GATED_DELTA_NET node_1664
+1661 MUL_MAT z-25
+1662 VIEW z-25 (view)
+1663 UNARY node_1673
+sync
+1667 CPY cache_s_l25 (view) (copy of new_state-25)
+1668 RMS_NORM norm-25
+1669 MUL node_1670
+1670 MUL node_1674
+sync
+1672 MUL_MAT linear_attn_out-25
+1673 ADD attn_residual-25
+sync
+1674 RMS_NORM norm-25
+1675 MUL attn_post_norm-25
+sync
+1678 MUL_MAT ffn_gate-25
+1679 MUL_MAT ffn_up-25
+sync
+1680 GLU ffn_swiglu-25 SWIGLU split 
+sync
+1681 MUL_MAT ffn_out-25
+1682 ADD l_out-25
+sync
+1683 RMS_NORM norm-26
+1684 MUL attn_norm-26
+1685 FILL cache_r_l26 (reshaped) (view) (view)
+sync
+1687 GET_ROWS node_1690
+sync
+1692 CPY cache_r_l26 (reshaped) (view) (copy of  (view))
+1693 FILL cache_s_l26 (reshaped) (view) (view)
+sync
+1698 MUL_MAT node_1699
+1699 RESHAPE conv_states_reshaped-26
+1700 RESHAPE linear_attn_qkv_mixed-26
+1701 TRANSPOSE qkv_mixed_transposed-26
+1702 CONCAT conv_input-26
+1703 GET_ROWS node_1709
+sync
+1708 CPY cache_r_l26 (view) (copy of conv_input-26 (view))
+1709 CPY cache_s_l26 (reshaped) (view) (copy of  (view))
+1710 SSM_CONV conv_output_raw-26
+1711 UNARY conv_output_silu-26
+sync
+1717 RMS_NORM node_1720
+1718 SCALE q_conv_predelta-26
+1719 RMS_NORM node_1723
+1720 SCALE k_conv_predelta-26
+1721 MUL_MAT node_1726
+1722 RESHAPE alpha-26
+1723 ADD node_1728
+1724 UNARY a_softplus-26
+1725 MUL gate-26
+1726 MUL_MAT node_1732
+1727 RESHAPE beta-26
+1728 UNARY beta_sigmoid-26
+sync
+1732 GATED_DELTA_NET node_1736
+1733 MUL_MAT z-26
+1734 VIEW z-26 (view)
+1735 UNARY node_1745
+sync
+1739 CPY cache_s_l26 (view) (copy of new_state-26)
+1740 RMS_NORM norm-26
+1741 MUL node_1742
+1742 MUL node_1746
+sync
+1744 MUL_MAT linear_attn_out-26
+1745 ADD attn_residual-26
+sync
+1746 RMS_NORM norm-26
+1747 MUL attn_post_norm-26
+sync
+1748 MUL_MAT ffn_gate-26
+1749 MUL_MAT ffn_up-26
+sync
+1750 GLU ffn_swiglu-26 SWIGLU split 
+sync
+1751 MUL_MAT ffn_out-26
+1752 ADD l_out-26
+sync
+1753 RMS_NORM norm-27
+1754 MUL attn_norm-27
+sync
+1755 MUL_MAT Qcur_full-27
+1756 VIEW gate_reshaped-27
+1757 UNARY gate_sigmoid-27
+1758 MUL_MAT Vcur-27
+1759 RESHAPE Vcur-27
+1760 VIEW Vcur-27 (view)
+1761 SET_ROWS cache_v_l27 (view)
+1762 MUL_MAT Kcur-27
+sync
+1765 RMS_NORM norm-27
+1766 MUL Qcur_normed-27
+1767 ROPE Qcur-27 rope mode: 40
+1772 RMS_NORM norm-27
+1773 MUL Kcur_normed-27
+1774 ROPE Kcur-27 rope mode: 40
+1775 VIEW Kcur-27 (view)
+1776 SET_ROWS cache_k_l27 (view)
+sync
+1779 FLASH_ATTN_EXT node_1781
+sync
+1784 MUL node_1786
+1785 FILL cache_r_l28 (reshaped) (view) (view)
+sync
+1788 MUL_MAT attn_output-27
+1789 ADD attn_residual-27
+sync
+1790 RMS_NORM norm-27
+1791 MUL attn_post_norm-27
+1792 GET_ROWS node_1802
+sync
+1795 MUL_MAT ffn_gate-27
+1796 MUL_MAT ffn_up-27
+sync
+1797 GLU ffn_swiglu-27 SWIGLU split 
+sync
+1798 MUL_MAT ffn_out-27
+1799 ADD l_out-27
+sync
+1800 RMS_NORM norm-28
+1801 MUL attn_norm-28
+1802 CPY cache_r_l28 (reshaped) (view) (copy of  (view))
+sync
+1806 MUL_MAT node_1811
+1807 RESHAPE conv_states_reshaped-28
+1808 RESHAPE linear_attn_qkv_mixed-28
+1809 TRANSPOSE qkv_mixed_transposed-28
+1810 CONCAT conv_input-28
+sync
+1815 CPY cache_r_l28 (view) (copy of conv_input-28 (view))
+1816 FILL cache_s_l28 (reshaped) (view) (view)
+1817 SSM_CONV conv_output_raw-28
+1818 UNARY conv_output_silu-28
+sync
+1822 GET_ROWS node_1821
+1823 RMS_NORM node_1832
+1824 SCALE q_conv_predelta-28
+1825 RMS_NORM node_1835
+1826 SCALE k_conv_predelta-28
+1827 MUL_MAT node_1838
+1828 RESHAPE alpha-28
+1829 ADD node_1840
+1830 UNARY a_softplus-28
+1831 MUL gate-28
+sync
+1835 CPY cache_s_l28 (reshaped) (view) (copy of  (view))
+sync
+1840 MUL_MAT node_1844
+1841 RESHAPE beta-28
+1842 UNARY beta_sigmoid-28
+sync
+1844 GATED_DELTA_NET node_1848
+1845 MUL_MAT z-28
+1846 VIEW z-28 (view)
+1847 UNARY node_1857
+sync
+1851 CPY cache_s_l28 (view) (copy of new_state-28)
+1852 RMS_NORM norm-28
+1853 MUL node_1854
+1854 MUL node_1858
+sync
+1856 MUL_MAT linear_attn_out-28
+1857 ADD attn_residual-28
+sync
+1858 RMS_NORM norm-28
+1859 MUL attn_post_norm-28
+sync
+1862 MUL_MAT ffn_gate-28
+1863 MUL_MAT ffn_up-28
+sync
+1864 GLU ffn_swiglu-28 SWIGLU split 
+sync
+1865 MUL_MAT ffn_out-28
+1866 ADD l_out-28
+sync
+1867 RMS_NORM norm-29
+1868 MUL attn_norm-29
+1869 FILL cache_r_l29 (reshaped) (view) (view)
+sync
+1871 GET_ROWS node_1874
+sync
+1876 CPY cache_r_l29 (reshaped) (view) (copy of  (view))
+1877 FILL cache_s_l29 (reshaped) (view) (view)
+sync
+1882 MUL_MAT node_1883
+1883 RESHAPE conv_states_reshaped-29
+1884 RESHAPE linear_attn_qkv_mixed-29
+1885 TRANSPOSE qkv_mixed_transposed-29
+1886 CONCAT conv_input-29
+1887 GET_ROWS node_1893
+sync
+1892 CPY cache_r_l29 (view) (copy of conv_input-29 (view))
+1893 CPY cache_s_l29 (reshaped) (view) (copy of  (view))
+1894 SSM_CONV conv_output_raw-29
+1895 UNARY conv_output_silu-29
+sync
+1901 RMS_NORM node_1904
+1902 SCALE q_conv_predelta-29
+1903 RMS_NORM node_1907
+1904 SCALE k_conv_predelta-29
+1905 MUL_MAT node_1910
+1906 RESHAPE alpha-29
+1907 ADD node_1912
+1908 UNARY a_softplus-29
+1909 MUL gate-29
+1910 MUL_MAT node_1916
+1911 RESHAPE beta-29
+1912 UNARY beta_sigmoid-29
+sync
+1916 GATED_DELTA_NET node_1920
+1917 MUL_MAT z-29
+1918 VIEW z-29 (view)
+1919 UNARY node_1929
+sync
+1923 CPY cache_s_l29 (view) (copy of new_state-29)
+1924 RMS_NORM norm-29
+1925 MUL node_1926
+1926 MUL node_1930
+sync
+1928 MUL_MAT linear_attn_out-29
+1929 ADD attn_residual-29
+sync
+1930 RMS_NORM norm-29
+1931 MUL attn_post_norm-29
+sync
+1934 MUL_MAT ffn_gate-29
+1935 MUL_MAT ffn_up-29
+sync
+1936 GLU ffn_swiglu-29 SWIGLU split 
+sync
+1937 MUL_MAT ffn_out-29
+1938 ADD l_out-29
+sync
+1939 RMS_NORM norm-30
+1940 MUL attn_norm-30
+1941 FILL cache_r_l30 (reshaped) (view) (view)
+sync
+1943 GET_ROWS node_1946
+sync
+1948 CPY cache_r_l30 (reshaped) (view) (copy of  (view))
+1949 FILL cache_s_l30 (reshaped) (view) (view)
+sync
+1954 MUL_MAT node_1955
+1955 RESHAPE conv_states_reshaped-30
+1956 RESHAPE linear_attn_qkv_mixed-30
+1957 TRANSPOSE qkv_mixed_transposed-30
+1958 CONCAT conv_input-30
+1959 GET_ROWS node_1965
+sync
+1964 CPY cache_r_l30 (view) (copy of conv_input-30 (view))
+1965 CPY cache_s_l30 (reshaped) (view) (copy of  (view))
+1966 SSM_CONV conv_output_raw-30
+1967 UNARY conv_output_silu-30
+sync
+1973 RMS_NORM node_1976
+1974 SCALE q_conv_predelta-30
+1975 RMS_NORM node_1979
+1976 SCALE k_conv_predelta-30
+1977 MUL_MAT node_1982
+1978 RESHAPE alpha-30
+1979 ADD node_1984
+1980 UNARY a_softplus-30
+1981 MUL gate-30
+1982 MUL_MAT node_1988
+1983 RESHAPE beta-30
+1984 UNARY beta_sigmoid-30
+sync
+1988 GATED_DELTA_NET node_1992
+1989 MUL_MAT z-30
+1990 VIEW z-30 (view)
+1991 UNARY node_2001
+sync
+1995 CPY cache_s_l30 (view) (copy of new_state-30)
+1996 RMS_NORM norm-30
+1997 MUL node_1998
+1998 MUL node_2002
+sync
+2000 MUL_MAT linear_attn_out-30
+2001 ADD attn_residual-30
+sync
+2002 RMS_NORM norm-30
+2003 MUL attn_post_norm-30
+sync
+2004 MUL_MAT ffn_gate-30
+2005 MUL_MAT ffn_up-30
+sync
+2006 GLU ffn_swiglu-30 SWIGLU split 
+sync
+2007 MUL_MAT ffn_out-30
+2008 ADD l_out-30
+sync
+2009 RMS_NORM norm-31
+2010 MUL attn_norm-31
+sync
+2011 MUL_MAT Qcur_full-31
+2012 VIEW gate_reshaped-31
+2013 UNARY gate_sigmoid-31
+2014 MUL_MAT Vcur-31
+2015 RESHAPE Vcur-31
+2016 VIEW Vcur-31 (view)
+2017 SET_ROWS cache_v_l31 (view)
+2018 MUL_MAT Kcur-31
+sync
+2021 RMS_NORM norm-31
+2022 MUL Qcur_normed-31
+2023 ROPE Qcur-31 rope mode: 40
+2028 RMS_NORM norm-31
+2029 MUL Kcur_normed-31
+2030 ROPE Kcur-31 rope mode: 40
+2031 VIEW Kcur-31 (view)
+2032 SET_ROWS cache_k_l31 (view)
+sync
+2034 GET_ROWS node_2046
+2036 FLASH_ATTN_EXT node_2037
+sync
+2039 MUL node_2042
+sync
+2041 GET_ROWS node_2044
+sync
+2042 MUL_MAT attn_output-31
+2043 ADD attn_residual-31
+sync
+2044 RMS_NORM norm-31
+2045 MUL attn_post_norm-31
+sync
+2046 MUL_MAT ffn_gate-31
+2047 MUL_MAT ffn_up-31
+sync
+2048 GLU ffn_swiglu-31 SWIGLU split 
+sync
+2049 MUL_MAT ffn_out-31
+2050 ADD l_out-31
+sync
+2051 RMS_NORM norm
+2052 MUL result_norm
+sync
+2053 MUL_MAT result_output
+llama-bench: benchmark 2/2: starting
+llama-bench: benchmark 2/2: warmup prompt run
+0 RMS_NORM norm-0
+1 MUL attn_norm-0
+5 FILL cache_r_l0 (reshaped) (view) (view)
+sync
+9 GET_ROWS node_10
+10 FILL cache_s_l0 (reshaped) (view) (view)
+sync
+13 CPY cache_r_l0 (reshaped) (view) (copy of  (view))
+14 GET_ROWS node_29
+sync
+20 MUL_MAT node_19
+21 RESHAPE conv_states_reshaped-0
+22 RESHAPE linear_attn_qkv_mixed-0
+23 TRANSPOSE qkv_mixed_transposed-0
+24 CONCAT conv_input-0
+25 CPY cache_s_l0 (reshaped) (view) (copy of  (view))
+sync
+31 CPY cache_r_l0 (view) (copy of conv_input-0 (view))
+33 SSM_CONV conv_output_raw-0
+34 UNARY conv_output_silu-0
+sync
+37 RMS_NORM node_40
+38 SCALE q_conv_predelta-0
+39 RMS_NORM node_43
+40 SCALE k_conv_predelta-0
+41 MUL_MAT node_46
+42 RESHAPE alpha-0
+43 ADD node_48
+44 UNARY a_softplus-0
+45 MUL gate-0
+46 MUL_MAT node_52
+47 RESHAPE beta-0
+48 UNARY beta_sigmoid-0
+sync
+53 GATED_DELTA_NET node_56
+sync
+54 MUL_MAT z-0
+55 VIEW z-0 (view)
+56 UNARY node_65
+59 CPY cache_s_l0 (view) (copy of new_state-0)
+sync
+60 RMS_NORM norm-0
+61 MUL node_62
+62 MUL node_66
+sync
+64 MUL_MAT linear_attn_out-0
+65 ADD attn_residual-0
+sync
+66 RMS_NORM norm-0
+67 MUL attn_post_norm-0
+sync
+70 MUL_MAT ffn_gate-0
+71 MUL_MAT ffn_up-0
+sync
+72 GLU ffn_swiglu-0 SWIGLU split 
+sync
+73 MUL_MAT ffn_out-0
+74 ADD l_out-0
+sync
+75 RMS_NORM norm-1
+76 MUL attn_norm-1
+77 FILL cache_r_l1 (reshaped) (view) (view)
+sync
+79 GET_ROWS node_82
+sync
+84 CPY cache_r_l1 (reshaped) (view) (copy of  (view))
+85 FILL cache_s_l1 (reshaped) (view) (view)
+sync
+90 MUL_MAT node_91
+91 RESHAPE conv_states_reshaped-1
+92 RESHAPE linear_attn_qkv_mixed-1
+93 TRANSPOSE qkv_mixed_transposed-1
+94 CONCAT conv_input-1
+95 GET_ROWS node_101
+sync
+100 CPY cache_r_l1 (view) (copy of conv_input-1 (view))
+101 CPY cache_s_l1 (reshaped) (view) (copy of  (view))
+102 SSM_CONV conv_output_raw-1
+103 UNARY conv_output_silu-1
+sync
+109 RMS_NORM node_112
+110 SCALE q_conv_predelta-1
+111 RMS_NORM node_115
+112 SCALE k_conv_predelta-1
+113 MUL_MAT node_118
+114 RESHAPE alpha-1
+115 ADD node_120
+116 UNARY a_softplus-1
+117 MUL gate-1
+118 MUL_MAT node_124
+119 RESHAPE beta-1
+120 UNARY beta_sigmoid-1
+sync
+124 GATED_DELTA_NET node_128
+sync
+125 MUL_MAT z-1
+126 VIEW z-1 (view)
+127 UNARY node_137
+131 CPY cache_s_l1 (view) (copy of new_state-1)
+sync
+132 RMS_NORM norm-1
+133 MUL node_134
+134 MUL node_138
+sync
+136 MUL_MAT linear_attn_out-1
+137 ADD attn_residual-1
+sync
+138 RMS_NORM norm-1
+139 MUL attn_post_norm-1
+sync
+142 MUL_MAT ffn_gate-1
+143 MUL_MAT ffn_up-1
+sync
+144 GLU ffn_swiglu-1 SWIGLU split 
+sync
+145 MUL_MAT ffn_out-1
+146 ADD l_out-1
+sync
+147 RMS_NORM norm-2
+148 MUL attn_norm-2
+149 FILL cache_r_l2 (reshaped) (view) (view)
+sync
+151 GET_ROWS node_154
+sync
+156 CPY cache_r_l2 (reshaped) (view) (copy of  (view))
+157 FILL cache_s_l2 (reshaped) (view) (view)
+sync
+162 MUL_MAT node_163
+163 RESHAPE conv_states_reshaped-2
+164 RESHAPE linear_attn_qkv_mixed-2
+165 TRANSPOSE qkv_mixed_transposed-2
+166 CONCAT conv_input-2
+167 GET_ROWS node_173
+sync
+172 CPY cache_r_l2 (view) (copy of conv_input-2 (view))
+173 CPY cache_s_l2 (reshaped) (view) (copy of  (view))
+174 SSM_CONV conv_output_raw-2
+175 UNARY conv_output_silu-2
+sync
+181 RMS_NORM node_184
+182 SCALE q_conv_predelta-2
+183 RMS_NORM node_187
+184 SCALE k_conv_predelta-2
+185 MUL_MAT node_190
+186 RESHAPE alpha-2
+187 ADD node_192
+188 UNARY a_softplus-2
+189 MUL gate-2
+190 MUL_MAT node_196
+191 RESHAPE beta-2
+192 UNARY beta_sigmoid-2
+sync
+196 GATED_DELTA_NET node_200
+sync
+197 MUL_MAT z-2
+198 VIEW z-2 (view)
+199 UNARY node_209
+203 CPY cache_s_l2 (view) (copy of new_state-2)
+sync
+204 RMS_NORM norm-2
+205 MUL node_206
+206 MUL node_210
+sync
+208 MUL_MAT linear_attn_out-2
+209 ADD attn_residual-2
+sync
+210 RMS_NORM norm-2
+211 MUL attn_post_norm-2
+sync
+212 MUL_MAT ffn_gate-2
+213 MUL_MAT ffn_up-2
+sync
+214 GLU ffn_swiglu-2 SWIGLU split 
+sync
+215 MUL_MAT ffn_out-2
+216 ADD l_out-2
+sync
+217 RMS_NORM norm-3
+218 MUL attn_norm-3
+sync
+219 MUL_MAT Qcur_full-3
+220 VIEW gate_reshaped-3
+221 UNARY gate_sigmoid-3
+222 MUL_MAT Vcur-3
+223 RESHAPE Vcur-3
+224 VIEW Vcur-3 (view)
+225 SET_ROWS cache_v_l3 (view)
+226 MUL_MAT Kcur-3
+sync
+229 RMS_NORM norm-3
+230 MUL Qcur_normed-3
+231 ROPE Qcur-3 rope mode: 40
+236 RMS_NORM norm-3
+237 MUL Kcur_normed-3
+238 ROPE Kcur-3 rope mode: 40
+239 VIEW Kcur-3 (view)
+240 SET_ROWS cache_k_l3 (view)
+sync
+243 FLASH_ATTN_EXT node_245
+sync
+248 MUL node_250
+249 FILL cache_r_l4 (reshaped) (view) (view)
+sync
+252 MUL_MAT attn_output-3
+253 ADD attn_residual-3
+sync
+254 RMS_NORM norm-3
+255 MUL attn_post_norm-3
+256 GET_ROWS node_266
+sync
+259 MUL_MAT ffn_gate-3
+260 MUL_MAT ffn_up-3
+sync
+261 GLU ffn_swiglu-3 SWIGLU split 
+sync
+262 MUL_MAT ffn_out-3
+263 ADD l_out-3
+sync
+264 RMS_NORM norm-4
+265 MUL attn_norm-4
+266 CPY cache_r_l4 (reshaped) (view) (copy of  (view))
+sync
+270 MUL_MAT node_275
+271 RESHAPE conv_states_reshaped-4
+272 RESHAPE linear_attn_qkv_mixed-4
+273 TRANSPOSE qkv_mixed_transposed-4
+274 CONCAT conv_input-4
+sync
+279 CPY cache_r_l4 (view) (copy of conv_input-4 (view))
+280 FILL cache_s_l4 (reshaped) (view) (view)
+281 SSM_CONV conv_output_raw-4
+282 UNARY conv_output_silu-4
+sync
+286 GET_ROWS node_285
+287 RMS_NORM node_296
+288 SCALE q_conv_predelta-4
+289 RMS_NORM node_299
+290 SCALE k_conv_predelta-4
+291 MUL_MAT node_302
+292 RESHAPE alpha-4
+293 ADD node_304
+294 UNARY a_softplus-4
+295 MUL gate-4
+sync
+299 CPY cache_s_l4 (reshaped) (view) (copy of  (view))
+sync
+304 MUL_MAT node_308
+305 RESHAPE beta-4
+306 UNARY beta_sigmoid-4
+sync
+308 GATED_DELTA_NET node_312
+sync
+309 MUL_MAT z-4
+310 VIEW z-4 (view)
+311 UNARY node_321
+315 CPY cache_s_l4 (view) (copy of new_state-4)
+sync
+316 RMS_NORM norm-4
+317 MUL node_318
+318 MUL node_322
+sync
+320 MUL_MAT linear_attn_out-4
+321 ADD attn_residual-4
+sync
+322 RMS_NORM norm-4
+323 MUL attn_post_norm-4
+sync
+326 MUL_MAT ffn_gate-4
+327 MUL_MAT ffn_up-4
+sync
+328 GLU ffn_swiglu-4 SWIGLU split 
+sync
+329 MUL_MAT ffn_out-4
+330 ADD l_out-4
+sync
+331 RMS_NORM norm-5
+332 MUL attn_norm-5
+333 FILL cache_r_l5 (reshaped) (view) (view)
+sync
+335 GET_ROWS node_338
+sync
+340 CPY cache_r_l5 (reshaped) (view) (copy of  (view))
+341 FILL cache_s_l5 (reshaped) (view) (view)
+sync
+346 MUL_MAT node_347
+347 RESHAPE conv_states_reshaped-5
+348 RESHAPE linear_attn_qkv_mixed-5
+349 TRANSPOSE qkv_mixed_transposed-5
+350 CONCAT conv_input-5
+351 GET_ROWS node_357
+sync
+356 CPY cache_r_l5 (view) (copy of conv_input-5 (view))
+357 CPY cache_s_l5 (reshaped) (view) (copy of  (view))
+358 SSM_CONV conv_output_raw-5
+359 UNARY conv_output_silu-5
+sync
+365 RMS_NORM node_368
+366 SCALE q_conv_predelta-5
+367 RMS_NORM node_371
+368 SCALE k_conv_predelta-5
+369 MUL_MAT node_374
+370 RESHAPE alpha-5
+371 ADD node_376
+372 UNARY a_softplus-5
+373 MUL gate-5
+374 MUL_MAT node_380
+375 RESHAPE beta-5
+376 UNARY beta_sigmoid-5
+sync
+380 GATED_DELTA_NET node_384
+sync
+381 MUL_MAT z-5
+382 VIEW z-5 (view)
+383 UNARY node_393
+387 CPY cache_s_l5 (view) (copy of new_state-5)
+sync
+388 RMS_NORM norm-5
+389 MUL node_390
+390 MUL node_394
+sync
+392 MUL_MAT linear_attn_out-5
+393 ADD attn_residual-5
+sync
+394 RMS_NORM norm-5
+395 MUL attn_post_norm-5
+sync
+398 MUL_MAT ffn_gate-5
+399 MUL_MAT ffn_up-5
+sync
+400 GLU ffn_swiglu-5 SWIGLU split 
+sync
+401 MUL_MAT ffn_out-5
+402 ADD l_out-5
+sync
+403 RMS_NORM norm-6
+404 MUL attn_norm-6
+405 FILL cache_r_l6 (reshaped) (view) (view)
+sync
+407 GET_ROWS node_410
+sync
+412 CPY cache_r_l6 (reshaped) (view) (copy of  (view))
+413 FILL cache_s_l6 (reshaped) (view) (view)
+sync
+418 MUL_MAT node_419
+419 RESHAPE conv_states_reshaped-6
+420 RESHAPE linear_attn_qkv_mixed-6
+421 TRANSPOSE qkv_mixed_transposed-6
+422 CONCAT conv_input-6
+423 GET_ROWS node_429
+sync
+428 CPY cache_r_l6 (view) (copy of conv_input-6 (view))
+429 CPY cache_s_l6 (reshaped) (view) (copy of  (view))
+430 SSM_CONV conv_output_raw-6
+431 UNARY conv_output_silu-6
+sync
+437 RMS_NORM node_440
+438 SCALE q_conv_predelta-6
+439 RMS_NORM node_443
+440 SCALE k_conv_predelta-6
+441 MUL_MAT node_446
+442 RESHAPE alpha-6
+443 ADD node_448
+444 UNARY a_softplus-6
+445 MUL gate-6
+446 MUL_MAT node_452
+447 RESHAPE beta-6
+448 UNARY beta_sigmoid-6
+sync
+452 GATED_DELTA_NET node_456
+sync
+453 MUL_MAT z-6
+454 VIEW z-6 (view)
+455 UNARY node_465
+459 CPY cache_s_l6 (view) (copy of new_state-6)
+sync
+460 RMS_NORM norm-6
+461 MUL node_462
+462 MUL node_466
+sync
+464 MUL_MAT linear_attn_out-6
+465 ADD attn_residual-6
+sync
+466 RMS_NORM norm-6
+467 MUL attn_post_norm-6
+sync
+468 MUL_MAT ffn_gate-6
+469 MUL_MAT ffn_up-6
+sync
+470 GLU ffn_swiglu-6 SWIGLU split 
+sync
+471 MUL_MAT ffn_out-6
+472 ADD l_out-6
+sync
+473 RMS_NORM norm-7
+474 MUL attn_norm-7
+sync
+475 MUL_MAT Qcur_full-7
+476 VIEW gate_reshaped-7
+477 UNARY gate_sigmoid-7
+478 MUL_MAT Vcur-7
+479 RESHAPE Vcur-7
+480 VIEW Vcur-7 (view)
+481 SET_ROWS cache_v_l7 (view)
+482 MUL_MAT Kcur-7
+sync
+485 RMS_NORM norm-7
+486 MUL Qcur_normed-7
+487 ROPE Qcur-7 rope mode: 40
+492 RMS_NORM norm-7
+493 MUL Kcur_normed-7
+494 ROPE Kcur-7 rope mode: 40
+495 VIEW Kcur-7 (view)
+496 SET_ROWS cache_k_l7 (view)
+sync
+499 FLASH_ATTN_EXT node_501
+sync
+504 MUL node_506
+505 FILL cache_r_l8 (reshaped) (view) (view)
+sync
+508 MUL_MAT attn_output-7
+509 ADD attn_residual-7
+sync
+510 RMS_NORM norm-7
+511 MUL attn_post_norm-7
+512 GET_ROWS node_522
+sync
+515 MUL_MAT ffn_gate-7
+516 MUL_MAT ffn_up-7
+sync
+517 GLU ffn_swiglu-7 SWIGLU split 
+sync
+518 MUL_MAT ffn_out-7
+519 ADD l_out-7
+sync
+520 RMS_NORM norm-8
+521 MUL attn_norm-8
+522 CPY cache_r_l8 (reshaped) (view) (copy of  (view))
+sync
+526 MUL_MAT node_531
+527 RESHAPE conv_states_reshaped-8
+528 RESHAPE linear_attn_qkv_mixed-8
+529 TRANSPOSE qkv_mixed_transposed-8
+530 CONCAT conv_input-8
+sync
+535 CPY cache_r_l8 (view) (copy of conv_input-8 (view))
+536 FILL cache_s_l8 (reshaped) (view) (view)
+537 SSM_CONV conv_output_raw-8
+538 UNARY conv_output_silu-8
+sync
+542 GET_ROWS node_541
+543 RMS_NORM node_552
+544 SCALE q_conv_predelta-8
+545 RMS_NORM node_555
+546 SCALE k_conv_predelta-8
+547 MUL_MAT node_558
+548 RESHAPE alpha-8
+549 ADD node_560
+550 UNARY a_softplus-8
+551 MUL gate-8
+sync
+555 CPY cache_s_l8 (reshaped) (view) (copy of  (view))
+sync
+560 MUL_MAT node_564
+561 RESHAPE beta-8
+562 UNARY beta_sigmoid-8
+sync
+564 GATED_DELTA_NET node_568
+sync
+565 MUL_MAT z-8
+566 VIEW z-8 (view)
+567 UNARY node_577
+571 CPY cache_s_l8 (view) (copy of new_state-8)
+sync
+572 RMS_NORM norm-8
+573 MUL node_574
+574 MUL node_578
+sync
+576 MUL_MAT linear_attn_out-8
+577 ADD attn_residual-8
+sync
+578 RMS_NORM norm-8
+579 MUL attn_post_norm-8
+sync
+582 MUL_MAT ffn_gate-8
+583 MUL_MAT ffn_up-8
+sync
+584 GLU ffn_swiglu-8 SWIGLU split 
+sync
+585 MUL_MAT ffn_out-8
+586 ADD l_out-8
+sync
+587 RMS_NORM norm-9
+588 MUL attn_norm-9
+589 FILL cache_r_l9 (reshaped) (view) (view)
+sync
+591 GET_ROWS node_594
+sync
+596 CPY cache_r_l9 (reshaped) (view) (copy of  (view))
+597 FILL cache_s_l9 (reshaped) (view) (view)
+sync
+602 MUL_MAT node_603
+603 RESHAPE conv_states_reshaped-9
+604 RESHAPE linear_attn_qkv_mixed-9
+605 TRANSPOSE qkv_mixed_transposed-9
+606 CONCAT conv_input-9
+607 GET_ROWS node_613
+sync
+612 CPY cache_r_l9 (view) (copy of conv_input-9 (view))
+613 CPY cache_s_l9 (reshaped) (view) (copy of  (view))
+614 SSM_CONV conv_output_raw-9
+615 UNARY conv_output_silu-9
+sync
+621 RMS_NORM node_624
+622 SCALE q_conv_predelta-9
+623 RMS_NORM node_627
+624 SCALE k_conv_predelta-9
+625 MUL_MAT node_630
+626 RESHAPE alpha-9
+627 ADD node_632
+628 UNARY a_softplus-9
+629 MUL gate-9
+630 MUL_MAT node_636
+631 RESHAPE beta-9
+632 UNARY beta_sigmoid-9
+sync
+636 GATED_DELTA_NET node_640
+sync
+637 MUL_MAT z-9
+638 VIEW z-9 (view)
+639 UNARY node_649
+643 CPY cache_s_l9 (view) (copy of new_state-9)
+sync
+644 RMS_NORM norm-9
+645 MUL node_646
+646 MUL node_650
+sync
+648 MUL_MAT linear_attn_out-9
+649 ADD attn_residual-9
+sync
+650 RMS_NORM norm-9
+651 MUL attn_post_norm-9
+sync
+654 MUL_MAT ffn_gate-9
+655 MUL_MAT ffn_up-9
+sync
+656 GLU ffn_swiglu-9 SWIGLU split 
+sync
+657 MUL_MAT ffn_out-9
+658 ADD l_out-9
+sync
+659 RMS_NORM norm-10
+660 MUL attn_norm-10
+661 FILL cache_r_l10 (reshaped) (view) (view)
+sync
+663 GET_ROWS node_666
+sync
+668 CPY cache_r_l10 (reshaped) (view) (copy of  (view))
+669 FILL cache_s_l10 (reshaped) (view) (view)
+sync
+674 MUL_MAT node_675
+675 RESHAPE conv_states_reshaped-10
+676 RESHAPE linear_attn_qkv_mixed-10
+677 TRANSPOSE qkv_mixed_transposed-10
+678 CONCAT conv_input-10
+679 GET_ROWS node_685
+sync
+684 CPY cache_r_l10 (view) (copy of conv_input-10 (view))
+685 CPY cache_s_l10 (reshaped) (view) (copy of  (view))
+686 SSM_CONV conv_output_raw-10
+687 UNARY conv_output_silu-10
+sync
+693 RMS_NORM node_696
+694 SCALE q_conv_predelta-10
+695 RMS_NORM node_699
+696 SCALE k_conv_predelta-10
+697 MUL_MAT node_702
+698 RESHAPE alpha-10
+699 ADD node_704
+700 UNARY a_softplus-10
+701 MUL gate-10
+702 MUL_MAT node_708
+703 RESHAPE beta-10
+704 UNARY beta_sigmoid-10
+sync
+708 GATED_DELTA_NET node_712
+sync
+709 MUL_MAT z-10
+710 VIEW z-10 (view)
+711 UNARY node_721
+715 CPY cache_s_l10 (view) (copy of new_state-10)
+sync
+716 RMS_NORM norm-10
+717 MUL node_718
+718 MUL node_722
+sync
+720 MUL_MAT linear_attn_out-10
+721 ADD attn_residual-10
+sync
+722 RMS_NORM norm-10
+723 MUL attn_post_norm-10
+sync
+724 MUL_MAT ffn_gate-10
+725 MUL_MAT ffn_up-10
+sync
+726 GLU ffn_swiglu-10 SWIGLU split 
+sync
+727 MUL_MAT ffn_out-10
+728 ADD l_out-10
+sync
+729 RMS_NORM norm-11
+730 MUL attn_norm-11
+sync
+731 MUL_MAT Qcur_full-11
+732 VIEW gate_reshaped-11
+733 UNARY gate_sigmoid-11
+734 MUL_MAT Vcur-11
+735 RESHAPE Vcur-11
+736 VIEW Vcur-11 (view)
+737 SET_ROWS cache_v_l11 (view)
+738 MUL_MAT Kcur-11
+sync
+741 RMS_NORM norm-11
+742 MUL Qcur_normed-11
+743 ROPE Qcur-11 rope mode: 40
+748 RMS_NORM norm-11
+749 MUL Kcur_normed-11
+750 ROPE Kcur-11 rope mode: 40
+751 VIEW Kcur-11 (view)
+752 SET_ROWS cache_k_l11 (view)
+sync
+755 FLASH_ATTN_EXT node_757
+sync
+760 MUL node_762
+761 FILL cache_r_l12 (reshaped) (view) (view)
+sync
+764 MUL_MAT attn_output-11
+765 ADD attn_residual-11
+sync
+766 RMS_NORM norm-11
+767 MUL attn_post_norm-11
+768 GET_ROWS node_778
+sync
+771 MUL_MAT ffn_gate-11
+772 MUL_MAT ffn_up-11
+sync
+773 GLU ffn_swiglu-11 SWIGLU split 
+sync
+774 MUL_MAT ffn_out-11
+775 ADD l_out-11
+sync
+776 RMS_NORM norm-12
+777 MUL attn_norm-12
+778 CPY cache_r_l12 (reshaped) (view) (copy of  (view))
+sync
+782 MUL_MAT node_787
+783 RESHAPE conv_states_reshaped-12
+784 RESHAPE linear_attn_qkv_mixed-12
+785 TRANSPOSE qkv_mixed_transposed-12
+786 CONCAT conv_input-12
+sync
+791 CPY cache_r_l12 (view) (copy of conv_input-12 (view))
+792 FILL cache_s_l12 (reshaped) (view) (view)
+793 SSM_CONV conv_output_raw-12
+794 UNARY conv_output_silu-12
+sync
+798 GET_ROWS node_797
+799 RMS_NORM node_808
+800 SCALE q_conv_predelta-12
+801 RMS_NORM node_811
+802 SCALE k_conv_predelta-12
+803 MUL_MAT node_814
+804 RESHAPE alpha-12
+805 ADD node_816
+806 UNARY a_softplus-12
+807 MUL gate-12
+sync
+811 CPY cache_s_l12 (reshaped) (view) (copy of  (view))
+sync
+816 MUL_MAT node_820
+817 RESHAPE beta-12
+818 UNARY beta_sigmoid-12
+sync
+820 GATED_DELTA_NET node_824
+sync
+821 MUL_MAT z-12
+822 VIEW z-12 (view)
+823 UNARY node_833
+827 CPY cache_s_l12 (view) (copy of new_state-12)
+sync
+828 RMS_NORM norm-12
+829 MUL node_830
+830 MUL node_834
+sync
+832 MUL_MAT linear_attn_out-12
+833 ADD attn_residual-12
+sync
+834 RMS_NORM norm-12
+835 MUL attn_post_norm-12
+sync
+838 MUL_MAT ffn_gate-12
+839 MUL_MAT ffn_up-12
+sync
+840 GLU ffn_swiglu-12 SWIGLU split 
+sync
+841 MUL_MAT ffn_out-12
+842 ADD l_out-12
+sync
+843 RMS_NORM norm-13
+844 MUL attn_norm-13
+845 FILL cache_r_l13 (reshaped) (view) (view)
+sync
+847 GET_ROWS node_850
+sync
+852 CPY cache_r_l13 (reshaped) (view) (copy of  (view))
+853 FILL cache_s_l13 (reshaped) (view) (view)
+sync
+858 MUL_MAT node_859
+859 RESHAPE conv_states_reshaped-13
+860 RESHAPE linear_attn_qkv_mixed-13
+861 TRANSPOSE qkv_mixed_transposed-13
+862 CONCAT conv_input-13
+863 GET_ROWS node_869
+sync
+868 CPY cache_r_l13 (view) (copy of conv_input-13 (view))
+869 CPY cache_s_l13 (reshaped) (view) (copy of  (view))
+870 SSM_CONV conv_output_raw-13
+871 UNARY conv_output_silu-13
+sync
+877 RMS_NORM node_880
+878 SCALE q_conv_predelta-13
+879 RMS_NORM node_883
+880 SCALE k_conv_predelta-13
+881 MUL_MAT node_886
+882 RESHAPE alpha-13
+883 ADD node_888
+884 UNARY a_softplus-13
+885 MUL gate-13
+886 MUL_MAT node_892
+887 RESHAPE beta-13
+888 UNARY beta_sigmoid-13
+sync
+892 GATED_DELTA_NET node_896
+sync
+893 MUL_MAT z-13
+894 VIEW z-13 (view)
+895 UNARY node_905
+899 CPY cache_s_l13 (view) (copy of new_state-13)
+sync
+900 RMS_NORM norm-13
+901 MUL node_902
+902 MUL node_906
+sync
+904 MUL_MAT linear_attn_out-13
+905 ADD attn_residual-13
+sync
+906 RMS_NORM norm-13
+907 MUL attn_post_norm-13
+sync
+910 MUL_MAT ffn_gate-13
+911 MUL_MAT ffn_up-13
+sync
+912 GLU ffn_swiglu-13 SWIGLU split 
+sync
+913 MUL_MAT ffn_out-13
+914 ADD l_out-13
+sync
+915 RMS_NORM norm-14
+916 MUL attn_norm-14
+917 FILL cache_r_l14 (reshaped) (view) (view)
+sync
+919 GET_ROWS node_922
+sync
+924 CPY cache_r_l14 (reshaped) (view) (copy of  (view))
+925 FILL cache_s_l14 (reshaped) (view) (view)
+sync
+930 MUL_MAT node_931
+931 RESHAPE conv_states_reshaped-14
+932 RESHAPE linear_attn_qkv_mixed-14
+933 TRANSPOSE qkv_mixed_transposed-14
+934 CONCAT conv_input-14
+935 GET_ROWS node_941
+sync
+940 CPY cache_r_l14 (view) (copy of conv_input-14 (view))
+941 CPY cache_s_l14 (reshaped) (view) (copy of  (view))
+942 SSM_CONV conv_output_raw-14
+943 UNARY conv_output_silu-14
+sync
+949 RMS_NORM node_952
+950 SCALE q_conv_predelta-14
+951 RMS_NORM node_955
+952 SCALE k_conv_predelta-14
+953 MUL_MAT node_958
+954 RESHAPE alpha-14
+955 ADD node_960
+956 UNARY a_softplus-14
+957 MUL gate-14
+958 MUL_MAT node_964
+959 RESHAPE beta-14
+960 UNARY beta_sigmoid-14
+sync
+964 GATED_DELTA_NET node_968
+sync
+965 MUL_MAT z-14
+966 VIEW z-14 (view)
+967 UNARY node_977
+971 CPY cache_s_l14 (view) (copy of new_state-14)
+sync
+972 RMS_NORM norm-14
+973 MUL node_974
+974 MUL node_978
+sync
+976 MUL_MAT linear_attn_out-14
+977 ADD attn_residual-14
+sync
+978 RMS_NORM norm-14
+979 MUL attn_post_norm-14
+sync
+980 MUL_MAT ffn_gate-14
+981 MUL_MAT ffn_up-14
+sync
+982 GLU ffn_swiglu-14 SWIGLU split 
+sync
+983 MUL_MAT ffn_out-14
+984 ADD l_out-14
+sync
+985 RMS_NORM norm-15
+986 MUL attn_norm-15
+sync
+987 MUL_MAT Qcur_full-15
+988 VIEW gate_reshaped-15
+989 UNARY gate_sigmoid-15
+990 MUL_MAT Vcur-15
+991 RESHAPE Vcur-15
+992 VIEW Vcur-15 (view)
+993 SET_ROWS cache_v_l15 (view)
+994 MUL_MAT Kcur-15
+sync
+997 RMS_NORM norm-15
+998 MUL Qcur_normed-15
+999 ROPE Qcur-15 rope mode: 40
+1004 RMS_NORM norm-15
+1005 MUL Kcur_normed-15
+1006 ROPE Kcur-15 rope mode: 40
+1007 VIEW Kcur-15 (view)
+1008 SET_ROWS cache_k_l15 (view)
+sync
+1011 FLASH_ATTN_EXT node_1013
+sync
+1016 MUL node_1018
+1017 FILL cache_r_l16 (reshaped) (view) (view)
+sync
+1020 MUL_MAT attn_output-15
+1021 ADD attn_residual-15
+sync
+1022 RMS_NORM norm-15
+1023 MUL attn_post_norm-15
+1024 GET_ROWS node_1034
+sync
+1027 MUL_MAT ffn_gate-15
+1028 MUL_MAT ffn_up-15
+sync
+1029 GLU ffn_swiglu-15 SWIGLU split 
+sync
+1030 MUL_MAT ffn_out-15
+1031 ADD l_out-15
+sync
+1032 RMS_NORM norm-16
+1033 MUL attn_norm-16
+1034 CPY cache_r_l16 (reshaped) (view) (copy of  (view))
+sync
+1038 MUL_MAT node_1043
+1039 RESHAPE conv_states_reshaped-16
+1040 RESHAPE linear_attn_qkv_mixed-16
+1041 TRANSPOSE qkv_mixed_transposed-16
+1042 CONCAT conv_input-16
+sync
+1047 CPY cache_r_l16 (view) (copy of conv_input-16 (view))
+1048 FILL cache_s_l16 (reshaped) (view) (view)
+1049 SSM_CONV conv_output_raw-16
+1050 UNARY conv_output_silu-16
+sync
+1054 GET_ROWS node_1053
+1055 RMS_NORM node_1064
+1056 SCALE q_conv_predelta-16
+1057 RMS_NORM node_1067
+1058 SCALE k_conv_predelta-16
+1059 MUL_MAT node_1070
+1060 RESHAPE alpha-16
+1061 ADD node_1072
+1062 UNARY a_softplus-16
+1063 MUL gate-16
+sync
+1067 CPY cache_s_l16 (reshaped) (view) (copy of  (view))
+sync
+1072 MUL_MAT node_1076
+1073 RESHAPE beta-16
+1074 UNARY beta_sigmoid-16
+sync
+1076 GATED_DELTA_NET node_1080
+sync
+1077 MUL_MAT z-16
+1078 VIEW z-16 (view)
+1079 UNARY node_1089
+1083 CPY cache_s_l16 (view) (copy of new_state-16)
+sync
+1084 RMS_NORM norm-16
+1085 MUL node_1086
+1086 MUL node_1090
+sync
+1088 MUL_MAT linear_attn_out-16
+1089 ADD attn_residual-16
+sync
+1090 RMS_NORM norm-16
+1091 MUL attn_post_norm-16
+sync
+1094 MUL_MAT ffn_gate-16
+1095 MUL_MAT ffn_up-16
+sync
+1096 GLU ffn_swiglu-16 SWIGLU split 
+sync
+1097 MUL_MAT ffn_out-16
+1098 ADD l_out-16
+sync
+1099 RMS_NORM norm-17
+1100 MUL attn_norm-17
+1101 FILL cache_r_l17 (reshaped) (view) (view)
+sync
+1103 GET_ROWS node_1106
+sync
+1108 CPY cache_r_l17 (reshaped) (view) (copy of  (view))
+1109 FILL cache_s_l17 (reshaped) (view) (view)
+sync
+1114 MUL_MAT node_1115
+1115 RESHAPE conv_states_reshaped-17
+1116 RESHAPE linear_attn_qkv_mixed-17
+1117 TRANSPOSE qkv_mixed_transposed-17
+1118 CONCAT conv_input-17
+1119 GET_ROWS node_1125
+sync
+1124 CPY cache_r_l17 (view) (copy of conv_input-17 (view))
+1125 CPY cache_s_l17 (reshaped) (view) (copy of  (view))
+1126 SSM_CONV conv_output_raw-17
+1127 UNARY conv_output_silu-17
+sync
+1133 RMS_NORM node_1136
+1134 SCALE q_conv_predelta-17
+1135 RMS_NORM node_1139
+1136 SCALE k_conv_predelta-17
+1137 MUL_MAT node_1142
+1138 RESHAPE alpha-17
+1139 ADD node_1144
+1140 UNARY a_softplus-17
+1141 MUL gate-17
+1142 MUL_MAT node_1148
+1143 RESHAPE beta-17
+1144 UNARY beta_sigmoid-17
+sync
+1148 GATED_DELTA_NET node_1152
+sync
+1149 MUL_MAT z-17
+1150 VIEW z-17 (view)
+1151 UNARY node_1161
+1155 CPY cache_s_l17 (view) (copy of new_state-17)
+sync
+1156 RMS_NORM norm-17
+1157 MUL node_1158
+1158 MUL node_1162
+sync
+1160 MUL_MAT linear_attn_out-17
+1161 ADD attn_residual-17
+sync
+1162 RMS_NORM norm-17
+1163 MUL attn_post_norm-17
+sync
+1166 MUL_MAT ffn_gate-17
+1167 MUL_MAT ffn_up-17
+sync
+1168 GLU ffn_swiglu-17 SWIGLU split 
+sync
+1169 MUL_MAT ffn_out-17
+1170 ADD l_out-17
+sync
+1171 RMS_NORM norm-18
+1172 MUL attn_norm-18
+1173 FILL cache_r_l18 (reshaped) (view) (view)
+sync
+1175 GET_ROWS node_1178
+sync
+1180 CPY cache_r_l18 (reshaped) (view) (copy of  (view))
+1181 FILL cache_s_l18 (reshaped) (view) (view)
+sync
+1186 MUL_MAT node_1187
+1187 RESHAPE conv_states_reshaped-18
+1188 RESHAPE linear_attn_qkv_mixed-18
+1189 TRANSPOSE qkv_mixed_transposed-18
+1190 CONCAT conv_input-18
+1191 GET_ROWS node_1197
+sync
+1196 CPY cache_r_l18 (view) (copy of conv_input-18 (view))
+1197 CPY cache_s_l18 (reshaped) (view) (copy of  (view))
+1198 SSM_CONV conv_output_raw-18
+1199 UNARY conv_output_silu-18
+sync
+1205 RMS_NORM node_1208
+1206 SCALE q_conv_predelta-18
+1207 RMS_NORM node_1211
+1208 SCALE k_conv_predelta-18
+1209 MUL_MAT node_1214
+1210 RESHAPE alpha-18
+1211 ADD node_1216
+1212 UNARY a_softplus-18
+1213 MUL gate-18
+1214 MUL_MAT node_1220
+1215 RESHAPE beta-18
+1216 UNARY beta_sigmoid-18
+sync
+1220 GATED_DELTA_NET node_1224
+sync
+1221 MUL_MAT z-18
+1222 VIEW z-18 (view)
+1223 UNARY node_1233
+1227 CPY cache_s_l18 (view) (copy of new_state-18)
+sync
+1228 RMS_NORM norm-18
+1229 MUL node_1230
+1230 MUL node_1234
+sync
+1232 MUL_MAT linear_attn_out-18
+1233 ADD attn_residual-18
+sync
+1234 RMS_NORM norm-18
+1235 MUL attn_post_norm-18
+sync
+1236 MUL_MAT ffn_gate-18
+1237 MUL_MAT ffn_up-18
+sync
+1238 GLU ffn_swiglu-18 SWIGLU split 
+sync
+1239 MUL_MAT ffn_out-18
+1240 ADD l_out-18
+sync
+1241 RMS_NORM norm-19
+1242 MUL attn_norm-19
+sync
+1243 MUL_MAT Qcur_full-19
+1244 VIEW gate_reshaped-19
+1245 UNARY gate_sigmoid-19
+1246 MUL_MAT Vcur-19
+1247 RESHAPE Vcur-19
+1248 VIEW Vcur-19 (view)
+1249 SET_ROWS cache_v_l19 (view)
+1250 MUL_MAT Kcur-19
+sync
+1253 RMS_NORM norm-19
+1254 MUL Qcur_normed-19
+1255 ROPE Qcur-19 rope mode: 40
+1260 RMS_NORM norm-19
+1261 MUL Kcur_normed-19
+1262 ROPE Kcur-19 rope mode: 40
+1263 VIEW Kcur-19 (view)
+1264 SET_ROWS cache_k_l19 (view)
+sync
+1267 FLASH_ATTN_EXT node_1269
+sync
+1272 MUL node_1274
+1273 FILL cache_r_l20 (reshaped) (view) (view)
+sync
+1276 MUL_MAT attn_output-19
+1277 ADD attn_residual-19
+sync
+1278 RMS_NORM norm-19
+1279 MUL attn_post_norm-19
+1280 GET_ROWS node_1290
+sync
+1283 MUL_MAT ffn_gate-19
+1284 MUL_MAT ffn_up-19
+sync
+1285 GLU ffn_swiglu-19 SWIGLU split 
+sync
+1286 MUL_MAT ffn_out-19
+1287 ADD l_out-19
+sync
+1288 RMS_NORM norm-20
+1289 MUL attn_norm-20
+1290 CPY cache_r_l20 (reshaped) (view) (copy of  (view))
+sync
+1294 MUL_MAT node_1299
+1295 RESHAPE conv_states_reshaped-20
+1296 RESHAPE linear_attn_qkv_mixed-20
+1297 TRANSPOSE qkv_mixed_transposed-20
+1298 CONCAT conv_input-20
+sync
+1303 CPY cache_r_l20 (view) (copy of conv_input-20 (view))
+1304 FILL cache_s_l20 (reshaped) (view) (view)
+1305 SSM_CONV conv_output_raw-20
+1306 UNARY conv_output_silu-20
+sync
+1310 GET_ROWS node_1309
+1311 RMS_NORM node_1320
+1312 SCALE q_conv_predelta-20
+1313 RMS_NORM node_1323
+1314 SCALE k_conv_predelta-20
+1315 MUL_MAT node_1326
+1316 RESHAPE alpha-20
+1317 ADD node_1328
+1318 UNARY a_softplus-20
+1319 MUL gate-20
+sync
+1323 CPY cache_s_l20 (reshaped) (view) (copy of  (view))
+sync
+1328 MUL_MAT node_1332
+1329 RESHAPE beta-20
+1330 UNARY beta_sigmoid-20
+sync
+1332 GATED_DELTA_NET node_1336
+sync
+1333 MUL_MAT z-20
+1334 VIEW z-20 (view)
+1335 UNARY node_1345
+1339 CPY cache_s_l20 (view) (copy of new_state-20)
+sync
+1340 RMS_NORM norm-20
+1341 MUL node_1342
+1342 MUL node_1346
+sync
+1344 MUL_MAT linear_attn_out-20
+1345 ADD attn_residual-20
+sync
+1346 RMS_NORM norm-20
+1347 MUL attn_post_norm-20
+sync
+1350 MUL_MAT ffn_gate-20
+1351 MUL_MAT ffn_up-20
+sync
+1352 GLU ffn_swiglu-20 SWIGLU split 
+sync
+1353 MUL_MAT ffn_out-20
+1354 ADD l_out-20
+sync
+1355 RMS_NORM norm-21
+1356 MUL attn_norm-21
+1357 FILL cache_r_l21 (reshaped) (view) (view)
+sync
+1359 GET_ROWS node_1362
+sync
+1364 CPY cache_r_l21 (reshaped) (view) (copy of  (view))
+1365 FILL cache_s_l21 (reshaped) (view) (view)
+sync
+1370 MUL_MAT node_1371
+1371 RESHAPE conv_states_reshaped-21
+1372 RESHAPE linear_attn_qkv_mixed-21
+1373 TRANSPOSE qkv_mixed_transposed-21
+1374 CONCAT conv_input-21
+1375 GET_ROWS node_1381
+sync
+1380 CPY cache_r_l21 (view) (copy of conv_input-21 (view))
+1381 CPY cache_s_l21 (reshaped) (view) (copy of  (view))
+1382 SSM_CONV conv_output_raw-21
+1383 UNARY conv_output_silu-21
+sync
+1389 RMS_NORM node_1392
+1390 SCALE q_conv_predelta-21
+1391 RMS_NORM node_1395
+1392 SCALE k_conv_predelta-21
+1393 MUL_MAT node_1398
+1394 RESHAPE alpha-21
+1395 ADD node_1400
+1396 UNARY a_softplus-21
+1397 MUL gate-21
+1398 MUL_MAT node_1404
+1399 RESHAPE beta-21
+1400 UNARY beta_sigmoid-21
+sync
+1404 GATED_DELTA_NET node_1408
+sync
+1405 MUL_MAT z-21
+1406 VIEW z-21 (view)
+1407 UNARY node_1417
+1411 CPY cache_s_l21 (view) (copy of new_state-21)
+sync
+1412 RMS_NORM norm-21
+1413 MUL node_1414
+1414 MUL node_1418
+sync
+1416 MUL_MAT linear_attn_out-21
+1417 ADD attn_residual-21
+sync
+1418 RMS_NORM norm-21
+1419 MUL attn_post_norm-21
+sync
+1422 MUL_MAT ffn_gate-21
+1423 MUL_MAT ffn_up-21
+sync
+1424 GLU ffn_swiglu-21 SWIGLU split 
+sync
+1425 MUL_MAT ffn_out-21
+1426 ADD l_out-21
+sync
+1427 RMS_NORM norm-22
+1428 MUL attn_norm-22
+1429 FILL cache_r_l22 (reshaped) (view) (view)
+sync
+1431 GET_ROWS node_1434
+sync
+1436 CPY cache_r_l22 (reshaped) (view) (copy of  (view))
+1437 FILL cache_s_l22 (reshaped) (view) (view)
+sync
+1442 MUL_MAT node_1443
+1443 RESHAPE conv_states_reshaped-22
+1444 RESHAPE linear_attn_qkv_mixed-22
+1445 TRANSPOSE qkv_mixed_transposed-22
+1446 CONCAT conv_input-22
+1447 GET_ROWS node_1453
+sync
+1452 CPY cache_r_l22 (view) (copy of conv_input-22 (view))
+1453 CPY cache_s_l22 (reshaped) (view) (copy of  (view))
+1454 SSM_CONV conv_output_raw-22
+1455 UNARY conv_output_silu-22
+sync
+1461 RMS_NORM node_1464
+1462 SCALE q_conv_predelta-22
+1463 RMS_NORM node_1467
+1464 SCALE k_conv_predelta-22
+1465 MUL_MAT node_1470
+1466 RESHAPE alpha-22
+1467 ADD node_1472
+1468 UNARY a_softplus-22
+1469 MUL gate-22
+1470 MUL_MAT node_1476
+1471 RESHAPE beta-22
+1472 UNARY beta_sigmoid-22
+sync
+1476 GATED_DELTA_NET node_1480
+sync
+1477 MUL_MAT z-22
+1478 VIEW z-22 (view)
+1479 UNARY node_1489
+1483 CPY cache_s_l22 (view) (copy of new_state-22)
+sync
+1484 RMS_NORM norm-22
+1485 MUL node_1486
+1486 MUL node_1490
+sync
+1488 MUL_MAT linear_attn_out-22
+1489 ADD attn_residual-22
+sync
+1490 RMS_NORM norm-22
+1491 MUL attn_post_norm-22
+sync
+1492 MUL_MAT ffn_gate-22
+1493 MUL_MAT ffn_up-22
+sync
+1494 GLU ffn_swiglu-22 SWIGLU split 
+sync
+1495 MUL_MAT ffn_out-22
+1496 ADD l_out-22
+sync
+1497 RMS_NORM norm-23
+1498 MUL attn_norm-23
+sync
+1499 MUL_MAT Qcur_full-23
+1500 VIEW gate_reshaped-23
+1501 UNARY gate_sigmoid-23
+1502 MUL_MAT Vcur-23
+1503 RESHAPE Vcur-23
+1504 VIEW Vcur-23 (view)
+1505 SET_ROWS cache_v_l23 (view)
+1506 MUL_MAT Kcur-23
+sync
+1509 RMS_NORM norm-23
+1510 MUL Qcur_normed-23
+1511 ROPE Qcur-23 rope mode: 40
+1516 RMS_NORM norm-23
+1517 MUL Kcur_normed-23
+1518 ROPE Kcur-23 rope mode: 40
+1519 VIEW Kcur-23 (view)
+1520 SET_ROWS cache_k_l23 (view)
+sync
+1523 FLASH_ATTN_EXT node_1525
+sync
+1528 MUL node_1530
+1529 FILL cache_r_l24 (reshaped) (view) (view)
+sync
+1532 MUL_MAT attn_output-23
+1533 ADD attn_residual-23
+sync
+1534 RMS_NORM norm-23
+1535 MUL attn_post_norm-23
+1536 GET_ROWS node_1546
+sync
+1539 MUL_MAT ffn_gate-23
+1540 MUL_MAT ffn_up-23
+sync
+1541 GLU ffn_swiglu-23 SWIGLU split 
+sync
+1542 MUL_MAT ffn_out-23
+1543 ADD l_out-23
+sync
+1544 RMS_NORM norm-24
+1545 MUL attn_norm-24
+1546 CPY cache_r_l24 (reshaped) (view) (copy of  (view))
+sync
+1550 MUL_MAT node_1555
+1551 RESHAPE conv_states_reshaped-24
+1552 RESHAPE linear_attn_qkv_mixed-24
+1553 TRANSPOSE qkv_mixed_transposed-24
+1554 CONCAT conv_input-24
+sync
+1559 CPY cache_r_l24 (view) (copy of conv_input-24 (view))
+1560 FILL cache_s_l24 (reshaped) (view) (view)
+1561 SSM_CONV conv_output_raw-24
+1562 UNARY conv_output_silu-24
+sync
+1566 GET_ROWS node_1565
+1567 RMS_NORM node_1576
+1568 SCALE q_conv_predelta-24
+1569 RMS_NORM node_1579
+1570 SCALE k_conv_predelta-24
+1571 MUL_MAT node_1582
+1572 RESHAPE alpha-24
+1573 ADD node_1584
+1574 UNARY a_softplus-24
+1575 MUL gate-24
+sync
+1579 CPY cache_s_l24 (reshaped) (view) (copy of  (view))
+sync
+1584 MUL_MAT node_1588
+1585 RESHAPE beta-24
+1586 UNARY beta_sigmoid-24
+sync
+1588 GATED_DELTA_NET node_1592
+sync
+1589 MUL_MAT z-24
+1590 VIEW z-24 (view)
+1591 UNARY node_1601
+1595 CPY cache_s_l24 (view) (copy of new_state-24)
+sync
+1596 RMS_NORM norm-24
+1597 MUL node_1598
+1598 MUL node_1602
+sync
+1600 MUL_MAT linear_attn_out-24
+1601 ADD attn_residual-24
+sync
+1602 RMS_NORM norm-24
+1603 MUL attn_post_norm-24
+sync
+1606 MUL_MAT ffn_gate-24
+1607 MUL_MAT ffn_up-24
+sync
+1608 GLU ffn_swiglu-24 SWIGLU split 
+sync
+1609 MUL_MAT ffn_out-24
+1610 ADD l_out-24
+sync
+1611 RMS_NORM norm-25
+1612 MUL attn_norm-25
+1613 FILL cache_r_l25 (reshaped) (view) (view)
+sync
+1615 GET_ROWS node_1618
+sync
+1620 CPY cache_r_l25 (reshaped) (view) (copy of  (view))
+1621 FILL cache_s_l25 (reshaped) (view) (view)
+sync
+1626 MUL_MAT node_1627
+1627 RESHAPE conv_states_reshaped-25
+1628 RESHAPE linear_attn_qkv_mixed-25
+1629 TRANSPOSE qkv_mixed_transposed-25
+1630 CONCAT conv_input-25
+1631 GET_ROWS node_1637
+sync
+1636 CPY cache_r_l25 (view) (copy of conv_input-25 (view))
+1637 CPY cache_s_l25 (reshaped) (view) (copy of  (view))
+1638 SSM_CONV conv_output_raw-25
+1639 UNARY conv_output_silu-25
+sync
+1645 RMS_NORM node_1648
+1646 SCALE q_conv_predelta-25
+1647 RMS_NORM node_1651
+1648 SCALE k_conv_predelta-25
+1649 MUL_MAT node_1654
+1650 RESHAPE alpha-25
+1651 ADD node_1656
+1652 UNARY a_softplus-25
+1653 MUL gate-25
+1654 MUL_MAT node_1660
+1655 RESHAPE beta-25
+1656 UNARY beta_sigmoid-25
+sync
+1660 GATED_DELTA_NET node_1664
+sync
+1661 MUL_MAT z-25
+1662 VIEW z-25 (view)
+1663 UNARY node_1673
+1667 CPY cache_s_l25 (view) (copy of new_state-25)
+sync
+1668 RMS_NORM norm-25
+1669 MUL node_1670
+1670 MUL node_1674
+sync
+1672 MUL_MAT linear_attn_out-25
+1673 ADD attn_residual-25
+sync
+1674 RMS_NORM norm-25
+1675 MUL attn_post_norm-25
+sync
+1678 MUL_MAT ffn_gate-25
+1679 MUL_MAT ffn_up-25
+sync
+1680 GLU ffn_swiglu-25 SWIGLU split 
+sync
+1681 MUL_MAT ffn_out-25
+1682 ADD l_out-25
+sync
+1683 RMS_NORM norm-26
+1684 MUL attn_norm-26
+1685 FILL cache_r_l26 (reshaped) (view) (view)
+sync
+1687 GET_ROWS node_1690
+sync
+1692 CPY cache_r_l26 (reshaped) (view) (copy of  (view))
+1693 FILL cache_s_l26 (reshaped) (view) (view)
+sync
+1698 MUL_MAT node_1699
+1699 RESHAPE conv_states_reshaped-26
+1700 RESHAPE linear_attn_qkv_mixed-26
+1701 TRANSPOSE qkv_mixed_transposed-26
+1702 CONCAT conv_input-26
+1703 GET_ROWS node_1709
+sync
+1708 CPY cache_r_l26 (view) (copy of conv_input-26 (view))
+1709 CPY cache_s_l26 (reshaped) (view) (copy of  (view))
+1710 SSM_CONV conv_output_raw-26
+1711 UNARY conv_output_silu-26
+sync
+1717 RMS_NORM node_1720
+1718 SCALE q_conv_predelta-26
+1719 RMS_NORM node_1723
+1720 SCALE k_conv_predelta-26
+1721 MUL_MAT node_1726
+1722 RESHAPE alpha-26
+1723 ADD node_1728
+1724 UNARY a_softplus-26
+1725 MUL gate-26
+1726 MUL_MAT node_1732
+1727 RESHAPE beta-26
+1728 UNARY beta_sigmoid-26
+sync
+1732 GATED_DELTA_NET node_1736
+sync
+1733 MUL_MAT z-26
+1734 VIEW z-26 (view)
+1735 UNARY node_1745
+1739 CPY cache_s_l26 (view) (copy of new_state-26)
+sync
+1740 RMS_NORM norm-26
+1741 MUL node_1742
+1742 MUL node_1746
+sync
+1744 MUL_MAT linear_attn_out-26
+1745 ADD attn_residual-26
+sync
+1746 RMS_NORM norm-26
+1747 MUL attn_post_norm-26
+sync
+1748 MUL_MAT ffn_gate-26
+1749 MUL_MAT ffn_up-26
+sync
+1750 GLU ffn_swiglu-26 SWIGLU split 
+sync
+1751 MUL_MAT ffn_out-26
+1752 ADD l_out-26
+sync
+1753 RMS_NORM norm-27
+1754 MUL attn_norm-27
+sync
+1755 MUL_MAT Qcur_full-27
+1756 VIEW gate_reshaped-27
+1757 UNARY gate_sigmoid-27
+1758 MUL_MAT Vcur-27
+1759 RESHAPE Vcur-27
+1760 VIEW Vcur-27 (view)
+1761 SET_ROWS cache_v_l27 (view)
+1762 MUL_MAT Kcur-27
+sync
+1765 RMS_NORM norm-27
+1766 MUL Qcur_normed-27
+1767 ROPE Qcur-27 rope mode: 40
+1772 RMS_NORM norm-27
+1773 MUL Kcur_normed-27
+1774 ROPE Kcur-27 rope mode: 40
+1775 VIEW Kcur-27 (view)
+1776 SET_ROWS cache_k_l27 (view)
+sync
+1779 FLASH_ATTN_EXT node_1781
+sync
+1784 MUL node_1786
+1785 FILL cache_r_l28 (reshaped) (view) (view)
+sync
+1788 MUL_MAT attn_output-27
+1789 ADD attn_residual-27
+sync
+1790 RMS_NORM norm-27
+1791 MUL attn_post_norm-27
+1792 GET_ROWS node_1802
+sync
+1795 MUL_MAT ffn_gate-27
+1796 MUL_MAT ffn_up-27
+sync
+1797 GLU ffn_swiglu-27 SWIGLU split 
+sync
+1798 MUL_MAT ffn_out-27
+1799 ADD l_out-27
+sync
+1800 RMS_NORM norm-28
+1801 MUL attn_norm-28
+1802 CPY cache_r_l28 (reshaped) (view) (copy of  (view))
+sync
+1806 MUL_MAT node_1811
+1807 RESHAPE conv_states_reshaped-28
+1808 RESHAPE linear_attn_qkv_mixed-28
+1809 TRANSPOSE qkv_mixed_transposed-28
+1810 CONCAT conv_input-28
+sync
+1815 CPY cache_r_l28 (view) (copy of conv_input-28 (view))
+1816 FILL cache_s_l28 (reshaped) (view) (view)
+1817 SSM_CONV conv_output_raw-28
+1818 UNARY conv_output_silu-28
+sync
+1822 GET_ROWS node_1821
+1823 RMS_NORM node_1832
+1824 SCALE q_conv_predelta-28
+1825 RMS_NORM node_1835
+1826 SCALE k_conv_predelta-28
+1827 MUL_MAT node_1838
+1828 RESHAPE alpha-28
+1829 ADD node_1840
+1830 UNARY a_softplus-28
+1831 MUL gate-28
+sync
+1835 CPY cache_s_l28 (reshaped) (view) (copy of  (view))
+sync
+1840 MUL_MAT node_1844
+1841 RESHAPE beta-28
+1842 UNARY beta_sigmoid-28
+sync
+1844 GATED_DELTA_NET node_1848
+sync
+1845 MUL_MAT z-28
+1846 VIEW z-28 (view)
+1847 UNARY node_1857
+1851 CPY cache_s_l28 (view) (copy of new_state-28)
+sync
+1852 RMS_NORM norm-28
+1853 MUL node_1854
+1854 MUL node_1858
+sync
+1856 MUL_MAT linear_attn_out-28
+1857 ADD attn_residual-28
+sync
+1858 RMS_NORM norm-28
+1859 MUL attn_post_norm-28
+sync
+1862 MUL_MAT ffn_gate-28
+1863 MUL_MAT ffn_up-28
+sync
+1864 GLU ffn_swiglu-28 SWIGLU split 
+sync
+1865 MUL_MAT ffn_out-28
+1866 ADD l_out-28
+sync
+1867 RMS_NORM norm-29
+1868 MUL attn_norm-29
+1869 FILL cache_r_l29 (reshaped) (view) (view)
+sync
+1871 GET_ROWS node_1874
+sync
+1876 CPY cache_r_l29 (reshaped) (view) (copy of  (view))
+1877 FILL cache_s_l29 (reshaped) (view) (view)
+sync
+1882 MUL_MAT node_1883
+1883 RESHAPE conv_states_reshaped-29
+1884 RESHAPE linear_attn_qkv_mixed-29
+1885 TRANSPOSE qkv_mixed_transposed-29
+1886 CONCAT conv_input-29
+1887 GET_ROWS node_1893
+sync
+1892 CPY cache_r_l29 (view) (copy of conv_input-29 (view))
+1893 CPY cache_s_l29 (reshaped) (view) (copy of  (view))
+1894 SSM_CONV conv_output_raw-29
+1895 UNARY conv_output_silu-29
+sync
+1901 RMS_NORM node_1904
+1902 SCALE q_conv_predelta-29
+1903 RMS_NORM node_1907
+1904 SCALE k_conv_predelta-29
+1905 MUL_MAT node_1910
+1906 RESHAPE alpha-29
+1907 ADD node_1912
+1908 UNARY a_softplus-29
+1909 MUL gate-29
+1910 MUL_MAT node_1916
+1911 RESHAPE beta-29
+1912 UNARY beta_sigmoid-29
+sync
+1916 GATED_DELTA_NET node_1920
+sync
+1917 MUL_MAT z-29
+1918 VIEW z-29 (view)
+1919 UNARY node_1929
+1923 CPY cache_s_l29 (view) (copy of new_state-29)
+sync
+1924 RMS_NORM norm-29
+1925 MUL node_1926
+1926 MUL node_1930
+sync
+1928 MUL_MAT linear_attn_out-29
+1929 ADD attn_residual-29
+sync
+1930 RMS_NORM norm-29
+1931 MUL attn_post_norm-29
+sync
+1934 MUL_MAT ffn_gate-29
+1935 MUL_MAT ffn_up-29
+sync
+1936 GLU ffn_swiglu-29 SWIGLU split 
+sync
+1937 MUL_MAT ffn_out-29
+1938 ADD l_out-29
+sync
+1939 RMS_NORM norm-30
+1940 MUL attn_norm-30
+1941 FILL cache_r_l30 (reshaped) (view) (view)
+sync
+1943 GET_ROWS node_1946
+sync
+1948 CPY cache_r_l30 (reshaped) (view) (copy of  (view))
+1949 FILL cache_s_l30 (reshaped) (view) (view)
+sync
+1954 MUL_MAT node_1955
+1955 RESHAPE conv_states_reshaped-30
+1956 RESHAPE linear_attn_qkv_mixed-30
+1957 TRANSPOSE qkv_mixed_transposed-30
+1958 CONCAT conv_input-30
+1959 GET_ROWS node_1965
+sync
+1964 CPY cache_r_l30 (view) (copy of conv_input-30 (view))
+1965 CPY cache_s_l30 (reshaped) (view) (copy of  (view))
+1966 SSM_CONV conv_output_raw-30
+1967 UNARY conv_output_silu-30
+sync
+1973 RMS_NORM node_1976
+1974 SCALE q_conv_predelta-30
+1975 RMS_NORM node_1979
+1976 SCALE k_conv_predelta-30
+1977 MUL_MAT node_1982
+1978 RESHAPE alpha-30
+1979 ADD node_1984
+1980 UNARY a_softplus-30
+1981 MUL gate-30
+1982 MUL_MAT node_1988
+1983 RESHAPE beta-30
+1984 UNARY beta_sigmoid-30
+sync
+1988 GATED_DELTA_NET node_1992
+sync
+1989 MUL_MAT z-30
+1990 VIEW z-30 (view)
+1991 UNARY node_2001
+1995 CPY cache_s_l30 (view) (copy of new_state-30)
+sync
+1996 RMS_NORM norm-30
+1997 MUL node_1998
+1998 MUL node_2002
+sync
+2000 MUL_MAT linear_attn_out-30
+2001 ADD attn_residual-30
+sync
+2002 RMS_NORM norm-30
+2003 MUL attn_post_norm-30
+sync
+2004 MUL_MAT ffn_gate-30
+2005 MUL_MAT ffn_up-30
+sync
+2006 GLU ffn_swiglu-30 SWIGLU split 
+sync
+2007 MUL_MAT ffn_out-30
+2008 ADD l_out-30
+sync
+2009 RMS_NORM norm-31
+2010 MUL attn_norm-31
+sync
+2011 MUL_MAT Qcur_full-31
+2012 VIEW gate_reshaped-31
+2013 UNARY gate_sigmoid-31
+2014 MUL_MAT Vcur-31
+2015 RESHAPE Vcur-31
+2016 VIEW Vcur-31 (view)
+2017 SET_ROWS cache_v_l31 (view)
+2018 MUL_MAT Kcur-31
+sync
+2021 RMS_NORM norm-31
+2022 MUL Qcur_normed-31
+2023 ROPE Qcur-31 rope mode: 40
+2028 RMS_NORM norm-31
+2029 MUL Kcur_normed-31
+2030 ROPE Kcur-31 rope mode: 40
+2031 VIEW Kcur-31 (view)
+2032 SET_ROWS cache_k_l31 (view)
+sync
+2034 GET_ROWS node_2046
+2036 FLASH_ATTN_EXT node_2037
+sync
+2039 MUL node_2042
+sync
+2041 GET_ROWS node_2044
+sync
+2042 MUL_MAT attn_output-31
+2043 ADD attn_residual-31
+sync
+2044 RMS_NORM norm-31
+2045 MUL attn_post_norm-31
+sync
+2046 MUL_MAT ffn_gate-31
+2047 MUL_MAT ffn_up-31
+sync
+2048 GLU ffn_swiglu-31 SWIGLU split 
+sync
+2049 MUL_MAT ffn_out-31
+2050 ADD l_out-31
+sync
+2051 RMS_NORM norm
+2052 MUL result_norm
+sync
+2053 MUL_MAT result_output
+llama-bench: benchmark 2/2: prompt run 1/1
+0 RMS_NORM norm-0
+1 MUL attn_norm-0
+5 FILL cache_r_l0 (reshaped) (view) (view)
+sync
+9 GET_ROWS node_10
+10 FILL cache_s_l0 (reshaped) (view) (view)
+sync
+13 CPY cache_r_l0 (reshaped) (view) (copy of  (view))
+14 GET_ROWS node_29
+sync
+20 MUL_MAT node_19
+21 RESHAPE conv_states_reshaped-0
+22 RESHAPE linear_attn_qkv_mixed-0
+23 TRANSPOSE qkv_mixed_transposed-0
+24 CONCAT conv_input-0
+25 CPY cache_s_l0 (reshaped) (view) (copy of  (view))
+sync
+31 CPY cache_r_l0 (view) (copy of conv_input-0 (view))
+33 SSM_CONV conv_output_raw-0
+34 UNARY conv_output_silu-0
+sync
+37 RMS_NORM node_40
+38 SCALE q_conv_predelta-0
+39 RMS_NORM node_43
+40 SCALE k_conv_predelta-0
+41 MUL_MAT node_46
+42 RESHAPE alpha-0
+43 ADD node_48
+44 UNARY a_softplus-0
+45 MUL gate-0
+46 MUL_MAT node_52
+47 RESHAPE beta-0
+48 UNARY beta_sigmoid-0
+sync
+53 GATED_DELTA_NET node_56
+sync
+54 MUL_MAT z-0
+55 VIEW z-0 (view)
+56 UNARY node_65
+59 CPY cache_s_l0 (view) (copy of new_state-0)
+sync
+60 RMS_NORM norm-0
+61 MUL node_62
+62 MUL node_66
+sync
+64 MUL_MAT linear_attn_out-0
+65 ADD attn_residual-0
+sync
+66 RMS_NORM norm-0
+67 MUL attn_post_norm-0
+sync
+70 MUL_MAT ffn_gate-0
+71 MUL_MAT ffn_up-0
+sync
+72 GLU ffn_swiglu-0 SWIGLU split 
+sync
+73 MUL_MAT ffn_out-0
+74 ADD l_out-0
+sync
+75 RMS_NORM norm-1
+76 MUL attn_norm-1
+77 FILL cache_r_l1 (reshaped) (view) (view)
+sync
+79 GET_ROWS node_82
+sync
+84 CPY cache_r_l1 (reshaped) (view) (copy of  (view))
+85 FILL cache_s_l1 (reshaped) (view) (view)
+sync
+90 MUL_MAT node_91
+91 RESHAPE conv_states_reshaped-1
+92 RESHAPE linear_attn_qkv_mixed-1
+93 TRANSPOSE qkv_mixed_transposed-1
+94 CONCAT conv_input-1
+95 GET_ROWS node_101
+sync
+100 CPY cache_r_l1 (view) (copy of conv_input-1 (view))
+101 CPY cache_s_l1 (reshaped) (view) (copy of  (view))
+102 SSM_CONV conv_output_raw-1
+103 UNARY conv_output_silu-1
+sync
+109 RMS_NORM node_112
+110 SCALE q_conv_predelta-1
+111 RMS_NORM node_115
+112 SCALE k_conv_predelta-1
+113 MUL_MAT node_118
+114 RESHAPE alpha-1
+115 ADD node_120
+116 UNARY a_softplus-1
+117 MUL gate-1
+118 MUL_MAT node_124
+119 RESHAPE beta-1
+120 UNARY beta_sigmoid-1
+sync
+124 GATED_DELTA_NET node_128
+sync
+125 MUL_MAT z-1
+126 VIEW z-1 (view)
+127 UNARY node_137
+131 CPY cache_s_l1 (view) (copy of new_state-1)
+sync
+132 RMS_NORM norm-1
+133 MUL node_134
+134 MUL node_138
+sync
+136 MUL_MAT linear_attn_out-1
+137 ADD attn_residual-1
+sync
+138 RMS_NORM norm-1
+139 MUL attn_post_norm-1
+sync
+142 MUL_MAT ffn_gate-1
+143 MUL_MAT ffn_up-1
+sync
+144 GLU ffn_swiglu-1 SWIGLU split 
+sync
+145 MUL_MAT ffn_out-1
+146 ADD l_out-1
+sync
+147 RMS_NORM norm-2
+148 MUL attn_norm-2
+149 FILL cache_r_l2 (reshaped) (view) (view)
+sync
+151 GET_ROWS node_154
+sync
+156 CPY cache_r_l2 (reshaped) (view) (copy of  (view))
+157 FILL cache_s_l2 (reshaped) (view) (view)
+sync
+162 MUL_MAT node_163
+163 RESHAPE conv_states_reshaped-2
+164 RESHAPE linear_attn_qkv_mixed-2
+165 TRANSPOSE qkv_mixed_transposed-2
+166 CONCAT conv_input-2
+167 GET_ROWS node_173
+sync
+172 CPY cache_r_l2 (view) (copy of conv_input-2 (view))
+173 CPY cache_s_l2 (reshaped) (view) (copy of  (view))
+174 SSM_CONV conv_output_raw-2
+175 UNARY conv_output_silu-2
+sync
+181 RMS_NORM node_184
+182 SCALE q_conv_predelta-2
+183 RMS_NORM node_187
+184 SCALE k_conv_predelta-2
+185 MUL_MAT node_190
+186 RESHAPE alpha-2
+187 ADD node_192
+188 UNARY a_softplus-2
+189 MUL gate-2
+190 MUL_MAT node_196
+191 RESHAPE beta-2
+192 UNARY beta_sigmoid-2
+sync
+196 GATED_DELTA_NET node_200
+sync
+197 MUL_MAT z-2
+198 VIEW z-2 (view)
+199 UNARY node_209
+203 CPY cache_s_l2 (view) (copy of new_state-2)
+sync
+204 RMS_NORM norm-2
+205 MUL node_206
+206 MUL node_210
+sync
+208 MUL_MAT linear_attn_out-2
+209 ADD attn_residual-2
+sync
+210 RMS_NORM norm-2
+211 MUL attn_post_norm-2
+sync
+212 MUL_MAT ffn_gate-2
+213 MUL_MAT ffn_up-2
+sync
+214 GLU ffn_swiglu-2 SWIGLU split 
+sync
+215 MUL_MAT ffn_out-2
+216 ADD l_out-2
+sync
+217 RMS_NORM norm-3
+218 MUL attn_norm-3
+sync
+219 MUL_MAT Qcur_full-3
+220 VIEW gate_reshaped-3
+221 UNARY gate_sigmoid-3
+222 MUL_MAT Vcur-3
+223 RESHAPE Vcur-3
+224 VIEW Vcur-3 (view)
+225 SET_ROWS cache_v_l3 (view)
+226 MUL_MAT Kcur-3
+sync
+229 RMS_NORM norm-3
+230 MUL Qcur_normed-3
+231 ROPE Qcur-3 rope mode: 40
+236 RMS_NORM norm-3
+237 MUL Kcur_normed-3
+238 ROPE Kcur-3 rope mode: 40
+239 VIEW Kcur-3 (view)
+240 SET_ROWS cache_k_l3 (view)
+sync
+243 FLASH_ATTN_EXT node_245
+sync
+248 MUL node_250
+249 FILL cache_r_l4 (reshaped) (view) (view)
+sync
+252 MUL_MAT attn_output-3
+253 ADD attn_residual-3
+sync
+254 RMS_NORM norm-3
+255 MUL attn_post_norm-3
+256 GET_ROWS node_266
+sync
+259 MUL_MAT ffn_gate-3
+260 MUL_MAT ffn_up-3
+sync
+261 GLU ffn_swiglu-3 SWIGLU split 
+sync
+262 MUL_MAT ffn_out-3
+263 ADD l_out-3
+sync
+264 RMS_NORM norm-4
+265 MUL attn_norm-4
+266 CPY cache_r_l4 (reshaped) (view) (copy of  (view))
+sync
+270 MUL_MAT node_275
+271 RESHAPE conv_states_reshaped-4
+272 RESHAPE linear_attn_qkv_mixed-4
+273 TRANSPOSE qkv_mixed_transposed-4
+274 CONCAT conv_input-4
+sync
+279 CPY cache_r_l4 (view) (copy of conv_input-4 (view))
+280 FILL cache_s_l4 (reshaped) (view) (view)
+281 SSM_CONV conv_output_raw-4
+282 UNARY conv_output_silu-4
+sync
+286 GET_ROWS node_285
+287 RMS_NORM node_296
+288 SCALE q_conv_predelta-4
+289 RMS_NORM node_299
+290 SCALE k_conv_predelta-4
+291 MUL_MAT node_302
+292 RESHAPE alpha-4
+293 ADD node_304
+294 UNARY a_softplus-4
+295 MUL gate-4
+sync
+299 CPY cache_s_l4 (reshaped) (view) (copy of  (view))
+sync
+304 MUL_MAT node_308
+305 RESHAPE beta-4
+306 UNARY beta_sigmoid-4
+sync
+308 GATED_DELTA_NET node_312
+sync
+309 MUL_MAT z-4
+310 VIEW z-4 (view)
+311 UNARY node_321
+315 CPY cache_s_l4 (view) (copy of new_state-4)
+sync
+316 RMS_NORM norm-4
+317 MUL node_318
+318 MUL node_322
+sync
+320 MUL_MAT linear_attn_out-4
+321 ADD attn_residual-4
+sync
+322 RMS_NORM norm-4
+323 MUL attn_post_norm-4
+sync
+326 MUL_MAT ffn_gate-4
+327 MUL_MAT ffn_up-4
+sync
+328 GLU ffn_swiglu-4 SWIGLU split 
+sync
+329 MUL_MAT ffn_out-4
+330 ADD l_out-4
+sync
+331 RMS_NORM norm-5
+332 MUL attn_norm-5
+333 FILL cache_r_l5 (reshaped) (view) (view)
+sync
+335 GET_ROWS node_338
+sync
+340 CPY cache_r_l5 (reshaped) (view) (copy of  (view))
+341 FILL cache_s_l5 (reshaped) (view) (view)
+sync
+346 MUL_MAT node_347
+347 RESHAPE conv_states_reshaped-5
+348 RESHAPE linear_attn_qkv_mixed-5
+349 TRANSPOSE qkv_mixed_transposed-5
+350 CONCAT conv_input-5
+351 GET_ROWS node_357
+sync
+356 CPY cache_r_l5 (view) (copy of conv_input-5 (view))
+357 CPY cache_s_l5 (reshaped) (view) (copy of  (view))
+358 SSM_CONV conv_output_raw-5
+359 UNARY conv_output_silu-5
+sync
+365 RMS_NORM node_368
+366 SCALE q_conv_predelta-5
+367 RMS_NORM node_371
+368 SCALE k_conv_predelta-5
+369 MUL_MAT node_374
+370 RESHAPE alpha-5
+371 ADD node_376
+372 UNARY a_softplus-5
+373 MUL gate-5
+374 MUL_MAT node_380
+375 RESHAPE beta-5
+376 UNARY beta_sigmoid-5
+sync
+380 GATED_DELTA_NET node_384
+sync
+381 MUL_MAT z-5
+382 VIEW z-5 (view)
+383 UNARY node_393
+387 CPY cache_s_l5 (view) (copy of new_state-5)
+sync
+388 RMS_NORM norm-5
+389 MUL node_390
+390 MUL node_394
+sync
+392 MUL_MAT linear_attn_out-5
+393 ADD attn_residual-5
+sync
+394 RMS_NORM norm-5
+395 MUL attn_post_norm-5
+sync
+398 MUL_MAT ffn_gate-5
+399 MUL_MAT ffn_up-5
+sync
+400 GLU ffn_swiglu-5 SWIGLU split 
+sync
+401 MUL_MAT ffn_out-5
+402 ADD l_out-5
+sync
+403 RMS_NORM norm-6
+404 MUL attn_norm-6
+405 FILL cache_r_l6 (reshaped) (view) (view)
+sync
+407 GET_ROWS node_410
+sync
+412 CPY cache_r_l6 (reshaped) (view) (copy of  (view))
+413 FILL cache_s_l6 (reshaped) (view) (view)
+sync
+418 MUL_MAT node_419
+419 RESHAPE conv_states_reshaped-6
+420 RESHAPE linear_attn_qkv_mixed-6
+421 TRANSPOSE qkv_mixed_transposed-6
+422 CONCAT conv_input-6
+423 GET_ROWS node_429
+sync
+428 CPY cache_r_l6 (view) (copy of conv_input-6 (view))
+429 CPY cache_s_l6 (reshaped) (view) (copy of  (view))
+430 SSM_CONV conv_output_raw-6
+431 UNARY conv_output_silu-6
+sync
+437 RMS_NORM node_440
+438 SCALE q_conv_predelta-6
+439 RMS_NORM node_443
+440 SCALE k_conv_predelta-6
+441 MUL_MAT node_446
+442 RESHAPE alpha-6
+443 ADD node_448
+444 UNARY a_softplus-6
+445 MUL gate-6
+446 MUL_MAT node_452
+447 RESHAPE beta-6
+448 UNARY beta_sigmoid-6
+sync
+452 GATED_DELTA_NET node_456
+sync
+453 MUL_MAT z-6
+454 VIEW z-6 (view)
+455 UNARY node_465
+459 CPY cache_s_l6 (view) (copy of new_state-6)
+sync
+460 RMS_NORM norm-6
+461 MUL node_462
+462 MUL node_466
+sync
+464 MUL_MAT linear_attn_out-6
+465 ADD attn_residual-6
+sync
+466 RMS_NORM norm-6
+467 MUL attn_post_norm-6
+sync
+468 MUL_MAT ffn_gate-6
+469 MUL_MAT ffn_up-6
+sync
+470 GLU ffn_swiglu-6 SWIGLU split 
+sync
+471 MUL_MAT ffn_out-6
+472 ADD l_out-6
+sync
+473 RMS_NORM norm-7
+474 MUL attn_norm-7
+sync
+475 MUL_MAT Qcur_full-7
+476 VIEW gate_reshaped-7
+477 UNARY gate_sigmoid-7
+478 MUL_MAT Vcur-7
+479 RESHAPE Vcur-7
+480 VIEW Vcur-7 (view)
+481 SET_ROWS cache_v_l7 (view)
+482 MUL_MAT Kcur-7
+sync
+485 RMS_NORM norm-7
+486 MUL Qcur_normed-7
+487 ROPE Qcur-7 rope mode: 40
+492 RMS_NORM norm-7
+493 MUL Kcur_normed-7
+494 ROPE Kcur-7 rope mode: 40
+495 VIEW Kcur-7 (view)
+496 SET_ROWS cache_k_l7 (view)
+sync
+499 FLASH_ATTN_EXT node_501
+sync
+504 MUL node_506
+505 FILL cache_r_l8 (reshaped) (view) (view)
+sync
+508 MUL_MAT attn_output-7
+509 ADD attn_residual-7
+sync
+510 RMS_NORM norm-7
+511 MUL attn_post_norm-7
+512 GET_ROWS node_522
+sync
+515 MUL_MAT ffn_gate-7
+516 MUL_MAT ffn_up-7
+sync
+517 GLU ffn_swiglu-7 SWIGLU split 
+sync
+518 MUL_MAT ffn_out-7
+519 ADD l_out-7
+sync
+520 RMS_NORM norm-8
+521 MUL attn_norm-8
+522 CPY cache_r_l8 (reshaped) (view) (copy of  (view))
+sync
+526 MUL_MAT node_531
+527 RESHAPE conv_states_reshaped-8
+528 RESHAPE linear_attn_qkv_mixed-8
+529 TRANSPOSE qkv_mixed_transposed-8
+530 CONCAT conv_input-8
+sync
+535 CPY cache_r_l8 (view) (copy of conv_input-8 (view))
+536 FILL cache_s_l8 (reshaped) (view) (view)
+537 SSM_CONV conv_output_raw-8
+538 UNARY conv_output_silu-8
+sync
+542 GET_ROWS node_541
+543 RMS_NORM node_552
+544 SCALE q_conv_predelta-8
+545 RMS_NORM node_555
+546 SCALE k_conv_predelta-8
+547 MUL_MAT node_558
+548 RESHAPE alpha-8
+549 ADD node_560
+550 UNARY a_softplus-8
+551 MUL gate-8
+sync
+555 CPY cache_s_l8 (reshaped) (view) (copy of  (view))
+sync
+560 MUL_MAT node_564
+561 RESHAPE beta-8
+562 UNARY beta_sigmoid-8
+sync
+564 GATED_DELTA_NET node_568
+sync
+565 MUL_MAT z-8
+566 VIEW z-8 (view)
+567 UNARY node_577
+571 CPY cache_s_l8 (view) (copy of new_state-8)
+sync
+572 RMS_NORM norm-8
+573 MUL node_574
+574 MUL node_578
+sync
+576 MUL_MAT linear_attn_out-8
+577 ADD attn_residual-8
+sync
+578 RMS_NORM norm-8
+579 MUL attn_post_norm-8
+sync
+582 MUL_MAT ffn_gate-8
+583 MUL_MAT ffn_up-8
+sync
+584 GLU ffn_swiglu-8 SWIGLU split 
+sync
+585 MUL_MAT ffn_out-8
+586 ADD l_out-8
+sync
+587 RMS_NORM norm-9
+588 MUL attn_norm-9
+589 FILL cache_r_l9 (reshaped) (view) (view)
+sync
+591 GET_ROWS node_594
+sync
+596 CPY cache_r_l9 (reshaped) (view) (copy of  (view))
+597 FILL cache_s_l9 (reshaped) (view) (view)
+sync
+602 MUL_MAT node_603
+603 RESHAPE conv_states_reshaped-9
+604 RESHAPE linear_attn_qkv_mixed-9
+605 TRANSPOSE qkv_mixed_transposed-9
+606 CONCAT conv_input-9
+607 GET_ROWS node_613
+sync
+612 CPY cache_r_l9 (view) (copy of conv_input-9 (view))
+613 CPY cache_s_l9 (reshaped) (view) (copy of  (view))
+614 SSM_CONV conv_output_raw-9
+615 UNARY conv_output_silu-9
+sync
+621 RMS_NORM node_624
+622 SCALE q_conv_predelta-9
+623 RMS_NORM node_627
+624 SCALE k_conv_predelta-9
+625 MUL_MAT node_630
+626 RESHAPE alpha-9
+627 ADD node_632
+628 UNARY a_softplus-9
+629 MUL gate-9
+630 MUL_MAT node_636
+631 RESHAPE beta-9
+632 UNARY beta_sigmoid-9
+sync
+636 GATED_DELTA_NET node_640
+sync
+637 MUL_MAT z-9
+638 VIEW z-9 (view)
+639 UNARY node_649
+643 CPY cache_s_l9 (view) (copy of new_state-9)
+sync
+644 RMS_NORM norm-9
+645 MUL node_646
+646 MUL node_650
+sync
+648 MUL_MAT linear_attn_out-9
+649 ADD attn_residual-9
+sync
+650 RMS_NORM norm-9
+651 MUL attn_post_norm-9
+sync
+654 MUL_MAT ffn_gate-9
+655 MUL_MAT ffn_up-9
+sync
+656 GLU ffn_swiglu-9 SWIGLU split 
+sync
+657 MUL_MAT ffn_out-9
+658 ADD l_out-9
+sync
+659 RMS_NORM norm-10
+660 MUL attn_norm-10
+661 FILL cache_r_l10 (reshaped) (view) (view)
+sync
+663 GET_ROWS node_666
+sync
+668 CPY cache_r_l10 (reshaped) (view) (copy of  (view))
+669 FILL cache_s_l10 (reshaped) (view) (view)
+sync
+674 MUL_MAT node_675
+675 RESHAPE conv_states_reshaped-10
+676 RESHAPE linear_attn_qkv_mixed-10
+677 TRANSPOSE qkv_mixed_transposed-10
+678 CONCAT conv_input-10
+679 GET_ROWS node_685
+sync
+684 CPY cache_r_l10 (view) (copy of conv_input-10 (view))
+685 CPY cache_s_l10 (reshaped) (view) (copy of  (view))
+686 SSM_CONV conv_output_raw-10
+687 UNARY conv_output_silu-10
+sync
+693 RMS_NORM node_696
+694 SCALE q_conv_predelta-10
+695 RMS_NORM node_699
+696 SCALE k_conv_predelta-10
+697 MUL_MAT node_702
+698 RESHAPE alpha-10
+699 ADD node_704
+700 UNARY a_softplus-10
+701 MUL gate-10
+702 MUL_MAT node_708
+703 RESHAPE beta-10
+704 UNARY beta_sigmoid-10
+sync
+708 GATED_DELTA_NET node_712
+sync
+709 MUL_MAT z-10
+710 VIEW z-10 (view)
+711 UNARY node_721
+715 CPY cache_s_l10 (view) (copy of new_state-10)
+sync
+716 RMS_NORM norm-10
+717 MUL node_718
+718 MUL node_722
+sync
+720 MUL_MAT linear_attn_out-10
+721 ADD attn_residual-10
+sync
+722 RMS_NORM norm-10
+723 MUL attn_post_norm-10
+sync
+724 MUL_MAT ffn_gate-10
+725 MUL_MAT ffn_up-10
+sync
+726 GLU ffn_swiglu-10 SWIGLU split 
+sync
+727 MUL_MAT ffn_out-10
+728 ADD l_out-10
+sync
+729 RMS_NORM norm-11
+730 MUL attn_norm-11
+sync
+731 MUL_MAT Qcur_full-11
+732 VIEW gate_reshaped-11
+733 UNARY gate_sigmoid-11
+734 MUL_MAT Vcur-11
+735 RESHAPE Vcur-11
+736 VIEW Vcur-11 (view)
+737 SET_ROWS cache_v_l11 (view)
+738 MUL_MAT Kcur-11
+sync
+741 RMS_NORM norm-11
+742 MUL Qcur_normed-11
+743 ROPE Qcur-11 rope mode: 40
+748 RMS_NORM norm-11
+749 MUL Kcur_normed-11
+750 ROPE Kcur-11 rope mode: 40
+751 VIEW Kcur-11 (view)
+752 SET_ROWS cache_k_l11 (view)
+sync
+755 FLASH_ATTN_EXT node_757
+sync
+760 MUL node_762
+761 FILL cache_r_l12 (reshaped) (view) (view)
+sync
+764 MUL_MAT attn_output-11
+765 ADD attn_residual-11
+sync
+766 RMS_NORM norm-11
+767 MUL attn_post_norm-11
+768 GET_ROWS node_778
+sync
+771 MUL_MAT ffn_gate-11
+772 MUL_MAT ffn_up-11
+sync
+773 GLU ffn_swiglu-11 SWIGLU split 
+sync
+774 MUL_MAT ffn_out-11
+775 ADD l_out-11
+sync
+776 RMS_NORM norm-12
+777 MUL attn_norm-12
+778 CPY cache_r_l12 (reshaped) (view) (copy of  (view))
+sync
+782 MUL_MAT node_787
+783 RESHAPE conv_states_reshaped-12
+784 RESHAPE linear_attn_qkv_mixed-12
+785 TRANSPOSE qkv_mixed_transposed-12
+786 CONCAT conv_input-12
+sync
+791 CPY cache_r_l12 (view) (copy of conv_input-12 (view))
+792 FILL cache_s_l12 (reshaped) (view) (view)
+793 SSM_CONV conv_output_raw-12
+794 UNARY conv_output_silu-12
+sync
+798 GET_ROWS node_797
+799 RMS_NORM node_808
+800 SCALE q_conv_predelta-12
+801 RMS_NORM node_811
+802 SCALE k_conv_predelta-12
+803 MUL_MAT node_814
+804 RESHAPE alpha-12
+805 ADD node_816
+806 UNARY a_softplus-12
+807 MUL gate-12
+sync
+811 CPY cache_s_l12 (reshaped) (view) (copy of  (view))
+sync
+816 MUL_MAT node_820
+817 RESHAPE beta-12
+818 UNARY beta_sigmoid-12
+sync
+820 GATED_DELTA_NET node_824
+sync
+821 MUL_MAT z-12
+822 VIEW z-12 (view)
+823 UNARY node_833
+827 CPY cache_s_l12 (view) (copy of new_state-12)
+sync
+828 RMS_NORM norm-12
+829 MUL node_830
+830 MUL node_834
+sync
+832 MUL_MAT linear_attn_out-12
+833 ADD attn_residual-12
+sync
+834 RMS_NORM norm-12
+835 MUL attn_post_norm-12
+sync
+838 MUL_MAT ffn_gate-12
+839 MUL_MAT ffn_up-12
+sync
+840 GLU ffn_swiglu-12 SWIGLU split 
+sync
+841 MUL_MAT ffn_out-12
+842 ADD l_out-12
+sync
+843 RMS_NORM norm-13
+844 MUL attn_norm-13
+845 FILL cache_r_l13 (reshaped) (view) (view)
+sync
+847 GET_ROWS node_850
+sync
+852 CPY cache_r_l13 (reshaped) (view) (copy of  (view))
+853 FILL cache_s_l13 (reshaped) (view) (view)
+sync
+858 MUL_MAT node_859
+859 RESHAPE conv_states_reshaped-13
+860 RESHAPE linear_attn_qkv_mixed-13
+861 TRANSPOSE qkv_mixed_transposed-13
+862 CONCAT conv_input-13
+863 GET_ROWS node_869
+sync
+868 CPY cache_r_l13 (view) (copy of conv_input-13 (view))
+869 CPY cache_s_l13 (reshaped) (view) (copy of  (view))
+870 SSM_CONV conv_output_raw-13
+871 UNARY conv_output_silu-13
+sync
+877 RMS_NORM node_880
+878 SCALE q_conv_predelta-13
+879 RMS_NORM node_883
+880 SCALE k_conv_predelta-13
+881 MUL_MAT node_886
+882 RESHAPE alpha-13
+883 ADD node_888
+884 UNARY a_softplus-13
+885 MUL gate-13
+886 MUL_MAT node_892
+887 RESHAPE beta-13
+888 UNARY beta_sigmoid-13
+sync
+892 GATED_DELTA_NET node_896
+sync
+893 MUL_MAT z-13
+894 VIEW z-13 (view)
+895 UNARY node_905
+899 CPY cache_s_l13 (view) (copy of new_state-13)
+sync
+900 RMS_NORM norm-13
+901 MUL node_902
+902 MUL node_906
+sync
+904 MUL_MAT linear_attn_out-13
+905 ADD attn_residual-13
+sync
+906 RMS_NORM norm-13
+907 MUL attn_post_norm-13
+sync
+910 MUL_MAT ffn_gate-13
+911 MUL_MAT ffn_up-13
+sync
+912 GLU ffn_swiglu-13 SWIGLU split 
+sync
+913 MUL_MAT ffn_out-13
+914 ADD l_out-13
+sync
+915 RMS_NORM norm-14
+916 MUL attn_norm-14
+917 FILL cache_r_l14 (reshaped) (view) (view)
+sync
+919 GET_ROWS node_922
+sync
+924 CPY cache_r_l14 (reshaped) (view) (copy of  (view))
+925 FILL cache_s_l14 (reshaped) (view) (view)
+sync
+930 MUL_MAT node_931
+931 RESHAPE conv_states_reshaped-14
+932 RESHAPE linear_attn_qkv_mixed-14
+933 TRANSPOSE qkv_mixed_transposed-14
+934 CONCAT conv_input-14
+935 GET_ROWS node_941
+sync
+940 CPY cache_r_l14 (view) (copy of conv_input-14 (view))
+941 CPY cache_s_l14 (reshaped) (view) (copy of  (view))
+942 SSM_CONV conv_output_raw-14
+943 UNARY conv_output_silu-14
+sync
+949 RMS_NORM node_952
+950 SCALE q_conv_predelta-14
+951 RMS_NORM node_955
+952 SCALE k_conv_predelta-14
+953 MUL_MAT node_958
+954 RESHAPE alpha-14
+955 ADD node_960
+956 UNARY a_softplus-14
+957 MUL gate-14
+958 MUL_MAT node_964
+959 RESHAPE beta-14
+960 UNARY beta_sigmoid-14
+sync
+964 GATED_DELTA_NET node_968
+sync
+965 MUL_MAT z-14
+966 VIEW z-14 (view)
+967 UNARY node_977
+971 CPY cache_s_l14 (view) (copy of new_state-14)
+sync
+972 RMS_NORM norm-14
+973 MUL node_974
+974 MUL node_978
+sync
+976 MUL_MAT linear_attn_out-14
+977 ADD attn_residual-14
+sync
+978 RMS_NORM norm-14
+979 MUL attn_post_norm-14
+sync
+980 MUL_MAT ffn_gate-14
+981 MUL_MAT ffn_up-14
+sync
+982 GLU ffn_swiglu-14 SWIGLU split 
+sync
+983 MUL_MAT ffn_out-14
+984 ADD l_out-14
+sync
+985 RMS_NORM norm-15
+986 MUL attn_norm-15
+sync
+987 MUL_MAT Qcur_full-15
+988 VIEW gate_reshaped-15
+989 UNARY gate_sigmoid-15
+990 MUL_MAT Vcur-15
+991 RESHAPE Vcur-15
+992 VIEW Vcur-15 (view)
+993 SET_ROWS cache_v_l15 (view)
+994 MUL_MAT Kcur-15
+sync
+997 RMS_NORM norm-15
+998 MUL Qcur_normed-15
+999 ROPE Qcur-15 rope mode: 40
+1004 RMS_NORM norm-15
+1005 MUL Kcur_normed-15
+1006 ROPE Kcur-15 rope mode: 40
+1007 VIEW Kcur-15 (view)
+1008 SET_ROWS cache_k_l15 (view)
+sync
+1011 FLASH_ATTN_EXT node_1013
+sync
+1016 MUL node_1018
+1017 FILL cache_r_l16 (reshaped) (view) (view)
+sync
+1020 MUL_MAT attn_output-15
+1021 ADD attn_residual-15
+sync
+1022 RMS_NORM norm-15
+1023 MUL attn_post_norm-15
+1024 GET_ROWS node_1034
+sync
+1027 MUL_MAT ffn_gate-15
+1028 MUL_MAT ffn_up-15
+sync
+1029 GLU ffn_swiglu-15 SWIGLU split 
+sync
+1030 MUL_MAT ffn_out-15
+1031 ADD l_out-15
+sync
+1032 RMS_NORM norm-16
+1033 MUL attn_norm-16
+1034 CPY cache_r_l16 (reshaped) (view) (copy of  (view))
+sync
+1038 MUL_MAT node_1043
+1039 RESHAPE conv_states_reshaped-16
+1040 RESHAPE linear_attn_qkv_mixed-16
+1041 TRANSPOSE qkv_mixed_transposed-16
+1042 CONCAT conv_input-16
+sync
+1047 CPY cache_r_l16 (view) (copy of conv_input-16 (view))
+1048 FILL cache_s_l16 (reshaped) (view) (view)
+1049 SSM_CONV conv_output_raw-16
+1050 UNARY conv_output_silu-16
+sync
+1054 GET_ROWS node_1053
+1055 RMS_NORM node_1064
+1056 SCALE q_conv_predelta-16
+1057 RMS_NORM node_1067
+1058 SCALE k_conv_predelta-16
+1059 MUL_MAT node_1070
+1060 RESHAPE alpha-16
+1061 ADD node_1072
+1062 UNARY a_softplus-16
+1063 MUL gate-16
+sync
+1067 CPY cache_s_l16 (reshaped) (view) (copy of  (view))
+sync
+1072 MUL_MAT node_1076
+1073 RESHAPE beta-16
+1074 UNARY beta_sigmoid-16
+sync
+1076 GATED_DELTA_NET node_1080
+sync
+1077 MUL_MAT z-16
+1078 VIEW z-16 (view)
+1079 UNARY node_1089
+1083 CPY cache_s_l16 (view) (copy of new_state-16)
+sync
+1084 RMS_NORM norm-16
+1085 MUL node_1086
+1086 MUL node_1090
+sync
+1088 MUL_MAT linear_attn_out-16
+1089 ADD attn_residual-16
+sync
+1090 RMS_NORM norm-16
+1091 MUL attn_post_norm-16
+sync
+1094 MUL_MAT ffn_gate-16
+1095 MUL_MAT ffn_up-16
+sync
+1096 GLU ffn_swiglu-16 SWIGLU split 
+sync
+1097 MUL_MAT ffn_out-16
+1098 ADD l_out-16
+sync
+1099 RMS_NORM norm-17
+1100 MUL attn_norm-17
+1101 FILL cache_r_l17 (reshaped) (view) (view)
+sync
+1103 GET_ROWS node_1106
+sync
+1108 CPY cache_r_l17 (reshaped) (view) (copy of  (view))
+1109 FILL cache_s_l17 (reshaped) (view) (view)
+sync
+1114 MUL_MAT node_1115
+1115 RESHAPE conv_states_reshaped-17
+1116 RESHAPE linear_attn_qkv_mixed-17
+1117 TRANSPOSE qkv_mixed_transposed-17
+1118 CONCAT conv_input-17
+1119 GET_ROWS node_1125
+sync
+1124 CPY cache_r_l17 (view) (copy of conv_input-17 (view))
+1125 CPY cache_s_l17 (reshaped) (view) (copy of  (view))
+1126 SSM_CONV conv_output_raw-17
+1127 UNARY conv_output_silu-17
+sync
+1133 RMS_NORM node_1136
+1134 SCALE q_conv_predelta-17
+1135 RMS_NORM node_1139
+1136 SCALE k_conv_predelta-17
+1137 MUL_MAT node_1142
+1138 RESHAPE alpha-17
+1139 ADD node_1144
+1140 UNARY a_softplus-17
+1141 MUL gate-17
+1142 MUL_MAT node_1148
+1143 RESHAPE beta-17
+1144 UNARY beta_sigmoid-17
+sync
+1148 GATED_DELTA_NET node_1152
+sync
+1149 MUL_MAT z-17
+1150 VIEW z-17 (view)
+1151 UNARY node_1161
+1155 CPY cache_s_l17 (view) (copy of new_state-17)
+sync
+1156 RMS_NORM norm-17
+1157 MUL node_1158
+1158 MUL node_1162
+sync
+1160 MUL_MAT linear_attn_out-17
+1161 ADD attn_residual-17
+sync
+1162 RMS_NORM norm-17
+1163 MUL attn_post_norm-17
+sync
+1166 MUL_MAT ffn_gate-17
+1167 MUL_MAT ffn_up-17
+sync
+1168 GLU ffn_swiglu-17 SWIGLU split 
+sync
+1169 MUL_MAT ffn_out-17
+1170 ADD l_out-17
+sync
+1171 RMS_NORM norm-18
+1172 MUL attn_norm-18
+1173 FILL cache_r_l18 (reshaped) (view) (view)
+sync
+1175 GET_ROWS node_1178
+sync
+1180 CPY cache_r_l18 (reshaped) (view) (copy of  (view))
+1181 FILL cache_s_l18 (reshaped) (view) (view)
+sync
+1186 MUL_MAT node_1187
+1187 RESHAPE conv_states_reshaped-18
+1188 RESHAPE linear_attn_qkv_mixed-18
+1189 TRANSPOSE qkv_mixed_transposed-18
+1190 CONCAT conv_input-18
+1191 GET_ROWS node_1197
+sync
+1196 CPY cache_r_l18 (view) (copy of conv_input-18 (view))
+1197 CPY cache_s_l18 (reshaped) (view) (copy of  (view))
+1198 SSM_CONV conv_output_raw-18
+1199 UNARY conv_output_silu-18
+sync
+1205 RMS_NORM node_1208
+1206 SCALE q_conv_predelta-18
+1207 RMS_NORM node_1211
+1208 SCALE k_conv_predelta-18
+1209 MUL_MAT node_1214
+1210 RESHAPE alpha-18
+1211 ADD node_1216
+1212 UNARY a_softplus-18
+1213 MUL gate-18
+1214 MUL_MAT node_1220
+1215 RESHAPE beta-18
+1216 UNARY beta_sigmoid-18
+sync
+1220 GATED_DELTA_NET node_1224
+sync
+1221 MUL_MAT z-18
+1222 VIEW z-18 (view)
+1223 UNARY node_1233
+1227 CPY cache_s_l18 (view) (copy of new_state-18)
+sync
+1228 RMS_NORM norm-18
+1229 MUL node_1230
+1230 MUL node_1234
+sync
+1232 MUL_MAT linear_attn_out-18
+1233 ADD attn_residual-18
+sync
+1234 RMS_NORM norm-18
+1235 MUL attn_post_norm-18
+sync
+1236 MUL_MAT ffn_gate-18
+1237 MUL_MAT ffn_up-18
+sync
+1238 GLU ffn_swiglu-18 SWIGLU split 
+sync
+1239 MUL_MAT ffn_out-18
+1240 ADD l_out-18
+sync
+1241 RMS_NORM norm-19
+1242 MUL attn_norm-19
+sync
+1243 MUL_MAT Qcur_full-19
+1244 VIEW gate_reshaped-19
+1245 UNARY gate_sigmoid-19
+1246 MUL_MAT Vcur-19
+1247 RESHAPE Vcur-19
+1248 VIEW Vcur-19 (view)
+1249 SET_ROWS cache_v_l19 (view)
+1250 MUL_MAT Kcur-19
+sync
+1253 RMS_NORM norm-19
+1254 MUL Qcur_normed-19
+1255 ROPE Qcur-19 rope mode: 40
+1260 RMS_NORM norm-19
+1261 MUL Kcur_normed-19
+1262 ROPE Kcur-19 rope mode: 40
+1263 VIEW Kcur-19 (view)
+1264 SET_ROWS cache_k_l19 (view)
+sync
+1267 FLASH_ATTN_EXT node_1269
+sync
+1272 MUL node_1274
+1273 FILL cache_r_l20 (reshaped) (view) (view)
+sync
+1276 MUL_MAT attn_output-19
+1277 ADD attn_residual-19
+sync
+1278 RMS_NORM norm-19
+1279 MUL attn_post_norm-19
+1280 GET_ROWS node_1290
+sync
+1283 MUL_MAT ffn_gate-19
+1284 MUL_MAT ffn_up-19
+sync
+1285 GLU ffn_swiglu-19 SWIGLU split 
+sync
+1286 MUL_MAT ffn_out-19
+1287 ADD l_out-19
+sync
+1288 RMS_NORM norm-20
+1289 MUL attn_norm-20
+1290 CPY cache_r_l20 (reshaped) (view) (copy of  (view))
+sync
+1294 MUL_MAT node_1299
+1295 RESHAPE conv_states_reshaped-20
+1296 RESHAPE linear_attn_qkv_mixed-20
+1297 TRANSPOSE qkv_mixed_transposed-20
+1298 CONCAT conv_input-20
+sync
+1303 CPY cache_r_l20 (view) (copy of conv_input-20 (view))
+1304 FILL cache_s_l20 (reshaped) (view) (view)
+1305 SSM_CONV conv_output_raw-20
+1306 UNARY conv_output_silu-20
+sync
+1310 GET_ROWS node_1309
+1311 RMS_NORM node_1320
+1312 SCALE q_conv_predelta-20
+1313 RMS_NORM node_1323
+1314 SCALE k_conv_predelta-20
+1315 MUL_MAT node_1326
+1316 RESHAPE alpha-20
+1317 ADD node_1328
+1318 UNARY a_softplus-20
+1319 MUL gate-20
+sync
+1323 CPY cache_s_l20 (reshaped) (view) (copy of  (view))
+sync
+1328 MUL_MAT node_1332
+1329 RESHAPE beta-20
+1330 UNARY beta_sigmoid-20
+sync
+1332 GATED_DELTA_NET node_1336
+sync
+1333 MUL_MAT z-20
+1334 VIEW z-20 (view)
+1335 UNARY node_1345
+1339 CPY cache_s_l20 (view) (copy of new_state-20)
+sync
+1340 RMS_NORM norm-20
+1341 MUL node_1342
+1342 MUL node_1346
+sync
+1344 MUL_MAT linear_attn_out-20
+1345 ADD attn_residual-20
+sync
+1346 RMS_NORM norm-20
+1347 MUL attn_post_norm-20
+sync
+1350 MUL_MAT ffn_gate-20
+1351 MUL_MAT ffn_up-20
+sync
+1352 GLU ffn_swiglu-20 SWIGLU split 
+sync
+1353 MUL_MAT ffn_out-20
+1354 ADD l_out-20
+sync
+1355 RMS_NORM norm-21
+1356 MUL attn_norm-21
+1357 FILL cache_r_l21 (reshaped) (view) (view)
+sync
+1359 GET_ROWS node_1362
+sync
+1364 CPY cache_r_l21 (reshaped) (view) (copy of  (view))
+1365 FILL cache_s_l21 (reshaped) (view) (view)
+sync
+1370 MUL_MAT node_1371
+1371 RESHAPE conv_states_reshaped-21
+1372 RESHAPE linear_attn_qkv_mixed-21
+1373 TRANSPOSE qkv_mixed_transposed-21
+1374 CONCAT conv_input-21
+1375 GET_ROWS node_1381
+sync
+1380 CPY cache_r_l21 (view) (copy of conv_input-21 (view))
+1381 CPY cache_s_l21 (reshaped) (view) (copy of  (view))
+1382 SSM_CONV conv_output_raw-21
+1383 UNARY conv_output_silu-21
+sync
+1389 RMS_NORM node_1392
+1390 SCALE q_conv_predelta-21
+1391 RMS_NORM node_1395
+1392 SCALE k_conv_predelta-21
+1393 MUL_MAT node_1398
+1394 RESHAPE alpha-21
+1395 ADD node_1400
+1396 UNARY a_softplus-21
+1397 MUL gate-21
+1398 MUL_MAT node_1404
+1399 RESHAPE beta-21
+1400 UNARY beta_sigmoid-21
+sync
+1404 GATED_DELTA_NET node_1408
+sync
+1405 MUL_MAT z-21
+1406 VIEW z-21 (view)
+1407 UNARY node_1417
+1411 CPY cache_s_l21 (view) (copy of new_state-21)
+sync
+1412 RMS_NORM norm-21
+1413 MUL node_1414
+1414 MUL node_1418
+sync
+1416 MUL_MAT linear_attn_out-21
+1417 ADD attn_residual-21
+sync
+1418 RMS_NORM norm-21
+1419 MUL attn_post_norm-21
+sync
+1422 MUL_MAT ffn_gate-21
+1423 MUL_MAT ffn_up-21
+sync
+1424 GLU ffn_swiglu-21 SWIGLU split 
+sync
+1425 MUL_MAT ffn_out-21
+1426 ADD l_out-21
+sync
+1427 RMS_NORM norm-22
+1428 MUL attn_norm-22
+1429 FILL cache_r_l22 (reshaped) (view) (view)
+sync
+1431 GET_ROWS node_1434
+sync
+1436 CPY cache_r_l22 (reshaped) (view) (copy of  (view))
+1437 FILL cache_s_l22 (reshaped) (view) (view)
+sync
+1442 MUL_MAT node_1443
+1443 RESHAPE conv_states_reshaped-22
+1444 RESHAPE linear_attn_qkv_mixed-22
+1445 TRANSPOSE qkv_mixed_transposed-22
+1446 CONCAT conv_input-22
+1447 GET_ROWS node_1453
+sync
+1452 CPY cache_r_l22 (view) (copy of conv_input-22 (view))
+1453 CPY cache_s_l22 (reshaped) (view) (copy of  (view))
+1454 SSM_CONV conv_output_raw-22
+1455 UNARY conv_output_silu-22
+sync
+1461 RMS_NORM node_1464
+1462 SCALE q_conv_predelta-22
+1463 RMS_NORM node_1467
+1464 SCALE k_conv_predelta-22
+1465 MUL_MAT node_1470
+1466 RESHAPE alpha-22
+1467 ADD node_1472
+1468 UNARY a_softplus-22
+1469 MUL gate-22
+1470 MUL_MAT node_1476
+1471 RESHAPE beta-22
+1472 UNARY beta_sigmoid-22
+sync
+1476 GATED_DELTA_NET node_1480
+sync
+1477 MUL_MAT z-22
+1478 VIEW z-22 (view)
+1479 UNARY node_1489
+1483 CPY cache_s_l22 (view) (copy of new_state-22)
+sync
+1484 RMS_NORM norm-22
+1485 MUL node_1486
+1486 MUL node_1490
+sync
+1488 MUL_MAT linear_attn_out-22
+1489 ADD attn_residual-22
+sync
+1490 RMS_NORM norm-22
+1491 MUL attn_post_norm-22
+sync
+1492 MUL_MAT ffn_gate-22
+1493 MUL_MAT ffn_up-22
+sync
+1494 GLU ffn_swiglu-22 SWIGLU split 
+sync
+1495 MUL_MAT ffn_out-22
+1496 ADD l_out-22
+sync
+1497 RMS_NORM norm-23
+1498 MUL attn_norm-23
+sync
+1499 MUL_MAT Qcur_full-23
+1500 VIEW gate_reshaped-23
+1501 UNARY gate_sigmoid-23
+1502 MUL_MAT Vcur-23
+1503 RESHAPE Vcur-23
+1504 VIEW Vcur-23 (view)
+1505 SET_ROWS cache_v_l23 (view)
+1506 MUL_MAT Kcur-23
+sync
+1509 RMS_NORM norm-23
+1510 MUL Qcur_normed-23
+1511 ROPE Qcur-23 rope mode: 40
+1516 RMS_NORM norm-23
+1517 MUL Kcur_normed-23
+1518 ROPE Kcur-23 rope mode: 40
+1519 VIEW Kcur-23 (view)
+1520 SET_ROWS cache_k_l23 (view)
+sync
+1523 FLASH_ATTN_EXT node_1525
+sync
+1528 MUL node_1530
+1529 FILL cache_r_l24 (reshaped) (view) (view)
+sync
+1532 MUL_MAT attn_output-23
+1533 ADD attn_residual-23
+sync
+1534 RMS_NORM norm-23
+1535 MUL attn_post_norm-23
+1536 GET_ROWS node_1546
+sync
+1539 MUL_MAT ffn_gate-23
+1540 MUL_MAT ffn_up-23
+sync
+1541 GLU ffn_swiglu-23 SWIGLU split 
+sync
+1542 MUL_MAT ffn_out-23
+1543 ADD l_out-23
+sync
+1544 RMS_NORM norm-24
+1545 MUL attn_norm-24
+1546 CPY cache_r_l24 (reshaped) (view) (copy of  (view))
+sync
+1550 MUL_MAT node_1555
+1551 RESHAPE conv_states_reshaped-24
+1552 RESHAPE linear_attn_qkv_mixed-24
+1553 TRANSPOSE qkv_mixed_transposed-24
+1554 CONCAT conv_input-24
+sync
+1559 CPY cache_r_l24 (view) (copy of conv_input-24 (view))
+1560 FILL cache_s_l24 (reshaped) (view) (view)
+1561 SSM_CONV conv_output_raw-24
+1562 UNARY conv_output_silu-24
+sync
+1566 GET_ROWS node_1565
+1567 RMS_NORM node_1576
+1568 SCALE q_conv_predelta-24
+1569 RMS_NORM node_1579
+1570 SCALE k_conv_predelta-24
+1571 MUL_MAT node_1582
+1572 RESHAPE alpha-24
+1573 ADD node_1584
+1574 UNARY a_softplus-24
+1575 MUL gate-24
+sync
+1579 CPY cache_s_l24 (reshaped) (view) (copy of  (view))
+sync
+1584 MUL_MAT node_1588
+1585 RESHAPE beta-24
+1586 UNARY beta_sigmoid-24
+sync
+1588 GATED_DELTA_NET node_1592
+sync
+1589 MUL_MAT z-24
+1590 VIEW z-24 (view)
+1591 UNARY node_1601
+1595 CPY cache_s_l24 (view) (copy of new_state-24)
+sync
+1596 RMS_NORM norm-24
+1597 MUL node_1598
+1598 MUL node_1602
+sync
+1600 MUL_MAT linear_attn_out-24
+1601 ADD attn_residual-24
+sync
+1602 RMS_NORM norm-24
+1603 MUL attn_post_norm-24
+sync
+1606 MUL_MAT ffn_gate-24
+1607 MUL_MAT ffn_up-24
+sync
+1608 GLU ffn_swiglu-24 SWIGLU split 
+sync
+1609 MUL_MAT ffn_out-24
+1610 ADD l_out-24
+sync
+1611 RMS_NORM norm-25
+1612 MUL attn_norm-25
+1613 FILL cache_r_l25 (reshaped) (view) (view)
+sync
+1615 GET_ROWS node_1618
+sync
+1620 CPY cache_r_l25 (reshaped) (view) (copy of  (view))
+1621 FILL cache_s_l25 (reshaped) (view) (view)
+sync
+1626 MUL_MAT node_1627
+1627 RESHAPE conv_states_reshaped-25
+1628 RESHAPE linear_attn_qkv_mixed-25
+1629 TRANSPOSE qkv_mixed_transposed-25
+1630 CONCAT conv_input-25
+1631 GET_ROWS node_1637
+sync
+1636 CPY cache_r_l25 (view) (copy of conv_input-25 (view))
+1637 CPY cache_s_l25 (reshaped) (view) (copy of  (view))
+1638 SSM_CONV conv_output_raw-25
+1639 UNARY conv_output_silu-25
+sync
+1645 RMS_NORM node_1648
+1646 SCALE q_conv_predelta-25
+1647 RMS_NORM node_1651
+1648 SCALE k_conv_predelta-25
+1649 MUL_MAT node_1654
+1650 RESHAPE alpha-25
+1651 ADD node_1656
+1652 UNARY a_softplus-25
+1653 MUL gate-25
+1654 MUL_MAT node_1660
+1655 RESHAPE beta-25
+1656 UNARY beta_sigmoid-25
+sync
+1660 GATED_DELTA_NET node_1664
+sync
+1661 MUL_MAT z-25
+1662 VIEW z-25 (view)
+1663 UNARY node_1673
+1667 CPY cache_s_l25 (view) (copy of new_state-25)
+sync
+1668 RMS_NORM norm-25
+1669 MUL node_1670
+1670 MUL node_1674
+sync
+1672 MUL_MAT linear_attn_out-25
+1673 ADD attn_residual-25
+sync
+1674 RMS_NORM norm-25
+1675 MUL attn_post_norm-25
+sync
+1678 MUL_MAT ffn_gate-25
+1679 MUL_MAT ffn_up-25
+sync
+1680 GLU ffn_swiglu-25 SWIGLU split 
+sync
+1681 MUL_MAT ffn_out-25
+1682 ADD l_out-25
+sync
+1683 RMS_NORM norm-26
+1684 MUL attn_norm-26
+1685 FILL cache_r_l26 (reshaped) (view) (view)
+sync
+1687 GET_ROWS node_1690
+sync
+1692 CPY cache_r_l26 (reshaped) (view) (copy of  (view))
+1693 FILL cache_s_l26 (reshaped) (view) (view)
+sync
+1698 MUL_MAT node_1699
+1699 RESHAPE conv_states_reshaped-26
+1700 RESHAPE linear_attn_qkv_mixed-26
+1701 TRANSPOSE qkv_mixed_transposed-26
+1702 CONCAT conv_input-26
+1703 GET_ROWS node_1709
+sync
+1708 CPY cache_r_l26 (view) (copy of conv_input-26 (view))
+1709 CPY cache_s_l26 (reshaped) (view) (copy of  (view))
+1710 SSM_CONV conv_output_raw-26
+1711 UNARY conv_output_silu-26
+sync
+1717 RMS_NORM node_1720
+1718 SCALE q_conv_predelta-26
+1719 RMS_NORM node_1723
+1720 SCALE k_conv_predelta-26
+1721 MUL_MAT node_1726
+1722 RESHAPE alpha-26
+1723 ADD node_1728
+1724 UNARY a_softplus-26
+1725 MUL gate-26
+1726 MUL_MAT node_1732
+1727 RESHAPE beta-26
+1728 UNARY beta_sigmoid-26
+sync
+1732 GATED_DELTA_NET node_1736
+sync
+1733 MUL_MAT z-26
+1734 VIEW z-26 (view)
+1735 UNARY node_1745
+1739 CPY cache_s_l26 (view) (copy of new_state-26)
+sync
+1740 RMS_NORM norm-26
+1741 MUL node_1742
+1742 MUL node_1746
+sync
+1744 MUL_MAT linear_attn_out-26
+1745 ADD attn_residual-26
+sync
+1746 RMS_NORM norm-26
+1747 MUL attn_post_norm-26
+sync
+1748 MUL_MAT ffn_gate-26
+1749 MUL_MAT ffn_up-26
+sync
+1750 GLU ffn_swiglu-26 SWIGLU split 
+sync
+1751 MUL_MAT ffn_out-26
+1752 ADD l_out-26
+sync
+1753 RMS_NORM norm-27
+1754 MUL attn_norm-27
+sync
+1755 MUL_MAT Qcur_full-27
+1756 VIEW gate_reshaped-27
+1757 UNARY gate_sigmoid-27
+1758 MUL_MAT Vcur-27
+1759 RESHAPE Vcur-27
+1760 VIEW Vcur-27 (view)
+1761 SET_ROWS cache_v_l27 (view)
+1762 MUL_MAT Kcur-27
+sync
+1765 RMS_NORM norm-27
+1766 MUL Qcur_normed-27
+1767 ROPE Qcur-27 rope mode: 40
+1772 RMS_NORM norm-27
+1773 MUL Kcur_normed-27
+1774 ROPE Kcur-27 rope mode: 40
+1775 VIEW Kcur-27 (view)
+1776 SET_ROWS cache_k_l27 (view)
+sync
+1779 FLASH_ATTN_EXT node_1781
+sync
+1784 MUL node_1786
+1785 FILL cache_r_l28 (reshaped) (view) (view)
+sync
+1788 MUL_MAT attn_output-27
+1789 ADD attn_residual-27
+sync
+1790 RMS_NORM norm-27
+1791 MUL attn_post_norm-27
+1792 GET_ROWS node_1802
+sync
+1795 MUL_MAT ffn_gate-27
+1796 MUL_MAT ffn_up-27
+sync
+1797 GLU ffn_swiglu-27 SWIGLU split 
+sync
+1798 MUL_MAT ffn_out-27
+1799 ADD l_out-27
+sync
+1800 RMS_NORM norm-28
+1801 MUL attn_norm-28
+1802 CPY cache_r_l28 (reshaped) (view) (copy of  (view))
+sync
+1806 MUL_MAT node_1811
+1807 RESHAPE conv_states_reshaped-28
+1808 RESHAPE linear_attn_qkv_mixed-28
+1809 TRANSPOSE qkv_mixed_transposed-28
+1810 CONCAT conv_input-28
+sync
+1815 CPY cache_r_l28 (view) (copy of conv_input-28 (view))
+1816 FILL cache_s_l28 (reshaped) (view) (view)
+1817 SSM_CONV conv_output_raw-28
+1818 UNARY conv_output_silu-28
+sync
+1822 GET_ROWS node_1821
+1823 RMS_NORM node_1832
+1824 SCALE q_conv_predelta-28
+1825 RMS_NORM node_1835
+1826 SCALE k_conv_predelta-28
+1827 MUL_MAT node_1838
+1828 RESHAPE alpha-28
+1829 ADD node_1840
+1830 UNARY a_softplus-28
+1831 MUL gate-28
+sync
+1835 CPY cache_s_l28 (reshaped) (view) (copy of  (view))
+sync
+1840 MUL_MAT node_1844
+1841 RESHAPE beta-28
+1842 UNARY beta_sigmoid-28
+sync
+1844 GATED_DELTA_NET node_1848
+sync
+1845 MUL_MAT z-28
+1846 VIEW z-28 (view)
+1847 UNARY node_1857
+1851 CPY cache_s_l28 (view) (copy of new_state-28)
+sync
+1852 RMS_NORM norm-28
+1853 MUL node_1854
+1854 MUL node_1858
+sync
+1856 MUL_MAT linear_attn_out-28
+1857 ADD attn_residual-28
+sync
+1858 RMS_NORM norm-28
+1859 MUL attn_post_norm-28
+sync
+1862 MUL_MAT ffn_gate-28
+1863 MUL_MAT ffn_up-28
+sync
+1864 GLU ffn_swiglu-28 SWIGLU split 
+sync
+1865 MUL_MAT ffn_out-28
+1866 ADD l_out-28
+sync
+1867 RMS_NORM norm-29
+1868 MUL attn_norm-29
+1869 FILL cache_r_l29 (reshaped) (view) (view)
+sync
+1871 GET_ROWS node_1874
+sync
+1876 CPY cache_r_l29 (reshaped) (view) (copy of  (view))
+1877 FILL cache_s_l29 (reshaped) (view) (view)
+sync
+1882 MUL_MAT node_1883
+1883 RESHAPE conv_states_reshaped-29
+1884 RESHAPE linear_attn_qkv_mixed-29
+1885 TRANSPOSE qkv_mixed_transposed-29
+1886 CONCAT conv_input-29
+1887 GET_ROWS node_1893
+sync
+1892 CPY cache_r_l29 (view) (copy of conv_input-29 (view))
+1893 CPY cache_s_l29 (reshaped) (view) (copy of  (view))
+1894 SSM_CONV conv_output_raw-29
+1895 UNARY conv_output_silu-29
+sync
+1901 RMS_NORM node_1904
+1902 SCALE q_conv_predelta-29
+1903 RMS_NORM node_1907
+1904 SCALE k_conv_predelta-29
+1905 MUL_MAT node_1910
+1906 RESHAPE alpha-29
+1907 ADD node_1912
+1908 UNARY a_softplus-29
+1909 MUL gate-29
+1910 MUL_MAT node_1916
+1911 RESHAPE beta-29
+1912 UNARY beta_sigmoid-29
+sync
+1916 GATED_DELTA_NET node_1920
+sync
+1917 MUL_MAT z-29
+1918 VIEW z-29 (view)
+1919 UNARY node_1929
+1923 CPY cache_s_l29 (view) (copy of new_state-29)
+sync
+1924 RMS_NORM norm-29
+1925 MUL node_1926
+1926 MUL node_1930
+sync
+1928 MUL_MAT linear_attn_out-29
+1929 ADD attn_residual-29
+sync
+1930 RMS_NORM norm-29
+1931 MUL attn_post_norm-29
+sync
+1934 MUL_MAT ffn_gate-29
+1935 MUL_MAT ffn_up-29
+sync
+1936 GLU ffn_swiglu-29 SWIGLU split 
+sync
+1937 MUL_MAT ffn_out-29
+1938 ADD l_out-29
+sync
+1939 RMS_NORM norm-30
+1940 MUL attn_norm-30
+1941 FILL cache_r_l30 (reshaped) (view) (view)
+sync
+1943 GET_ROWS node_1946
+sync
+1948 CPY cache_r_l30 (reshaped) (view) (copy of  (view))
+1949 FILL cache_s_l30 (reshaped) (view) (view)
+sync
+1954 MUL_MAT node_1955
+1955 RESHAPE conv_states_reshaped-30
+1956 RESHAPE linear_attn_qkv_mixed-30
+1957 TRANSPOSE qkv_mixed_transposed-30
+1958 CONCAT conv_input-30
+1959 GET_ROWS node_1965
+sync
+1964 CPY cache_r_l30 (view) (copy of conv_input-30 (view))
+1965 CPY cache_s_l30 (reshaped) (view) (copy of  (view))
+1966 SSM_CONV conv_output_raw-30
+1967 UNARY conv_output_silu-30
+sync
+1973 RMS_NORM node_1976
+1974 SCALE q_conv_predelta-30
+1975 RMS_NORM node_1979
+1976 SCALE k_conv_predelta-30
+1977 MUL_MAT node_1982
+1978 RESHAPE alpha-30
+1979 ADD node_1984
+1980 UNARY a_softplus-30
+1981 MUL gate-30
+1982 MUL_MAT node_1988
+1983 RESHAPE beta-30
+1984 UNARY beta_sigmoid-30
+sync
+1988 GATED_DELTA_NET node_1992
+sync
+1989 MUL_MAT z-30
+1990 VIEW z-30 (view)
+1991 UNARY node_2001
+1995 CPY cache_s_l30 (view) (copy of new_state-30)
+sync
+1996 RMS_NORM norm-30
+1997 MUL node_1998
+1998 MUL node_2002
+sync
+2000 MUL_MAT linear_attn_out-30
+2001 ADD attn_residual-30
+sync
+2002 RMS_NORM norm-30
+2003 MUL attn_post_norm-30
+sync
+2004 MUL_MAT ffn_gate-30
+2005 MUL_MAT ffn_up-30
+sync
+2006 GLU ffn_swiglu-30 SWIGLU split 
+sync
+2007 MUL_MAT ffn_out-30
+2008 ADD l_out-30
+sync
+2009 RMS_NORM norm-31
+2010 MUL attn_norm-31
+sync
+2011 MUL_MAT Qcur_full-31
+2012 VIEW gate_reshaped-31
+2013 UNARY gate_sigmoid-31
+2014 MUL_MAT Vcur-31
+2015 RESHAPE Vcur-31
+2016 VIEW Vcur-31 (view)
+2017 SET_ROWS cache_v_l31 (view)
+2018 MUL_MAT Kcur-31
+sync
+2021 RMS_NORM norm-31
+2022 MUL Qcur_normed-31
+2023 ROPE Qcur-31 rope mode: 40
+2028 RMS_NORM norm-31
+2029 MUL Kcur_normed-31
+2030 ROPE Kcur-31 rope mode: 40
+2031 VIEW Kcur-31 (view)
+2032 SET_ROWS cache_k_l31 (view)
+sync
+2034 GET_ROWS node_2046
+2036 FLASH_ATTN_EXT node_2037
+sync
+2039 MUL node_2042
+sync
+2041 GET_ROWS node_2044
+sync
+2042 MUL_MAT attn_output-31
+2043 ADD attn_residual-31
+sync
+2044 RMS_NORM norm-31
+2045 MUL attn_post_norm-31
+sync
+2046 MUL_MAT ffn_gate-31
+2047 MUL_MAT ffn_up-31
+sync
+2048 GLU ffn_swiglu-31 SWIGLU split 
+sync
+2049 MUL_MAT ffn_out-31
+2050 ADD l_out-31
+sync
+2051 RMS_NORM norm
+2052 MUL result_norm
+sync
+2053 MUL_MAT result_output

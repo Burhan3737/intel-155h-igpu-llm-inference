@@ -81,7 +81,7 @@
 
 - **Probable cause, from the source:** for every 16 weights (9 bytes), the GPU fetches 24 bytes of input per token, so 192 bytes with 8 tokens. By default, a group on Intel handles one row at a time and fetches these inputs again for every row.
 - **What could shorten it:** groups of 2 or 4 rows that share the inputs (patch 2). llama.cpp already does this on newer AMD chips from 5 tokens on.
-- **A small extra target:** two tiny matrices per delta-net layer take 3.1 instead of 0.9 ms, because their 32 rows keep only a small part of the GPU busy.
+- **A small extra target:** 48 tiny matrices, two per delta-net layer. Their 32 rows keep only a small part of the GPU busy. With 8 tokens, they take 2.7 instead of 1.0 ms per pass, including the small steps that run at the same time. Test 11 tries larger groups for them.
 
 **42 ms for guessing.**
 
@@ -106,6 +106,7 @@ All savings are calculated, per round of 244 ms. The "before" stays the official
 | 3 | `--backend-sampling`: the GPU picks the tokens (row 8) | 0-2 ms | One flag | Not tried with drafting | llama.cpp |
 | 4 | DFlash file as Q4_K instead of Q4_0, at the same size | 0 ms (4 faster to 3 slower) | No build | See below | Tried by francescobianco with another model |
 | 5 | Larger groups for one-token passes (a switch in patch 2) | Nothing per round; about 4 ms per token of plain writing | In patch 2 | | New |
+| 6 | **Larger groups for the 48 tiny matrices** (a switch in patch 2), on top of change 1 | about 1 ms (0.7-1.3) | Built, not tested yet | Starting such short steps may take the time, not the work in them | Based on yoga-ai patch 0001. Idea: `research\new-angles-fewer-reads.md` |
 | | *Word table, for comparison* | *6.5 ms measured with a 2-bit copy (E022, one-token pass); 9-11% of a round calculated for N10* | | | *`research\word-table.md`* |
 
 **Patch 2, what speaks for and against it**
@@ -180,10 +181,19 @@ Test 10 needs more than 10 quiet minutes, so it comes after the official session
 | **3. Shapes** (E036) | `python -B engines\patches\passes.py shapes` | 3 | The best shape is 2-4% faster than the control with 8 tokens | At least 2% faster: go on to test 4. The control must stay within 3% of the official DLL |
 | **4. Best shape again** (E036) | `python -B engines\patches\passes.py confirm NAME=VALUE ...` | 2 | 40% that it passes | With 8 tokens, at least 3% (6 ms) faster on average, and faster in all four pairs |
 | **5. State** (E037) | `python -B engines\patches\passes.py state` | 2 | 1.6-3.2 ms less with 8 tokens. 55% that it passes | At least 2 ms less on average, and faster in all four pairs |
-| **6. Are the results still right?** (E038) | `python -B engines\patches\passes.py check` | Unknown. Each of its four parts stops after 15 at the latest | All steps pass | Exactly as many steps pass with the variables as without. **Needed before any run in the harness** |
+| **11. Tiny matrices** (E053) | `python -B engines\patches\passes.py tiny` | 1 | About 1.2 ms less with 8 tokens (0.8-1.5). 70% that it passes | On average at least 0.8 ms less per pass |
+| **6. Are the results still right?** (E038) | `python -B engines\patches\passes.py check` | Unknown, 100 at most | All steps pass | Exactly as many steps pass with the variables as without. **Needed before any run in the harness** |
 | 9. Patch 1 (E039) | `python -B engines\patches\passes.py limit` | 6 | `research\vulkan-small-batches.md`, section 6 | Only if E032 passes. It did not, so this test waits until several chats at once (row 9) need it |
 
 **One command for a short break:** `python -B engines\patches\passes.py break` runs tests 3, 5 and 4 in this order. I expect about 8 minutes (calculated). After 12 minutes it ends by itself, whatever is still missing.
+
+**Test 11 comes right after `break`, and before test 6** (added at 15:35, before any run):
+
+- **Why a test of its own:** test 3 tries its switch as well, `GGML_VK_MMVQ_LARGE_M=32`. But alone it can save only about 0.6% of a pass, and test 4 needs 2%. So test 11 uses it on top of the chosen shape.
+- **How it measures:** whole passes vary too much to show so little. The GPU log gives the time of just the steps with these matrices, and of the small steps that run at the same time. Both sides run with the log.
+- **What speaks for it, from the source:** with 8 tokens, the 32 rows make only 16 groups, and each group runs on a single GPU thread. The switch makes the groups four times as large. With one token, llama.cpp does that by itself.
+- **What speaks against it:** a llama.cpp developer tried larger groups in these programs, and "it just caused a slowdown" ([PR #14903][pr-14903], chip not named). Here, only the 48 smallest matrices change.
+- **The guesses take as long as before:** neither our DFlash nor DFlux has a matrix with so few rows (file headers).
 
 **How the shape for test 4 is chosen** (rule fixed at 14:45, before any run):
 
@@ -191,7 +201,12 @@ Test 10 needs more than 10 quiet minutes, so it comes after the official session
 - **The best shape for 1 token comes along** if it saves 2% there as well. Each run of test 3 tries one of each kind, because every switch acts on only one of the two. Alone, a gain with 1 token does not start test 4, because it does not make a round shorter.
 - **A shape whose run fails** is noted and cannot be chosen. If a control fails, everything ends.
 
-Test 6 takes the shape that was chosen last by itself. If none was, it uses `GGML_VK_RM_KQ_INT=2`. The switches of patches 1 and 3 are always on.
+**Test 6 takes the shape that was chosen last by itself,** and the switch of test 11 if that one passed. Without a shape, it uses `GGML_VK_RM_KQ_INT=2`. The switches of patches 1 and 3 are always on. It has four parts, each with and without the switches:
+
+- The delta-net steps.
+- Matrix steps on their own.
+- Matrix steps that the engine merges with the small steps after them. In the 9B, that is how 176 of its 249 matrices run. This part and the next were added at 15:35, before any run.
+- The merged ones again, with larger groups for all of them. llama.cpp's cases for merged steps have 64 to 2,048 rows, so a limit of 32 rows would never apply there. This part is left out if larger groups are off.
 
 **Test 1: what the result means**
 
@@ -228,7 +243,7 @@ Each value is the median of 5 or 6 repeats of one second. The GPU alone, writing
 - **All threads read at the same time.** Each lets numpy find the largest number in 8 MiB of whole numbers, and numpy [releases Python's global lock][np-threads] while it does that.
 - **Every byte is read.** The function [goes through all numbers][np-reduce], and for whole numbers it has no early exit (source code of version 2.5.5, the installed one).
 
-**After the break, in the harness.** The control is always our own DLL with all switches off, never the official one, because the compiler differs. The entries `passes-own-state`, `server-own-dflash-state` and `server-dflash-log` are in `bench-next\config.toml`. Only the best shape of patch 2 still needs one, with its variables.
+**After the break, in the harness.** The control is always our own DLL with all switches off, never the official one, because the compiler differs. The entries `passes-own-state`, `server-own-dflash-state` and `server-dflash-log` are in `bench-next\config.toml`. Only the best shape of patch 2 still needs one, with its variables and that of test 11 if it passed.
 
 **Answers:** with patch 3, they must be identical to those of the control, word for word. The same holds for patch 2 if only the rows change (`GGML_VK_RM_...`). Other group sizes add up the numbers in a different order, so tiny rounding differences are normal there, and the quality check decides.
 
@@ -257,8 +272,8 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 
 ## 8. Not verified
 
-- **The patches are built, but not tested.** They compiled at the first try, and none of the five warnings comes from a line of ours. The DLL loads, finds the graphics chip and contains all three switches. Whether it is as fast as the official one, gives the same results and gains anything, only tests 3-6 will show.
-- **`passes.py break`, `check` and `stop`** were tested only with made-up numbers and a stand-in for the engine.
+- **The patches are built, but not tested.** They compiled at the first try, and none of the five warnings comes from a line of ours. The DLL loads, finds the graphics chip and contains all three switches. Whether it is as fast as the official one, gives the same results and gains anything, only tests 3-6 and 11 will show.
+- **`passes.py break`, `tiny`, `check` and `stop`** were tested only with made-up numbers and a stand-in for the engine. The part of `tiny` that reads the GPU log also worked on the real log of E031.
 - **`ram-read.exe`** was built as well, but has never run.
 - **The long RAM test has never run** (`passes.py ram-long`, test 10). The short one ran without an error.
 - How close the Python reader gets to the real limit of the RAM. While 4 or more threads were reading, the processor lowered its clock to 1.3-1.8 GHz, which may cost a little speed.
@@ -271,13 +286,14 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 
 - **Our data:** `results\patches\2026-12-24-1136-ram-py\` (RAM test, E034), `results\first-session\perf-logger\` (time per step, E031), `results\first-session.md` (pass and round times, E019-E023), `results\drafting-ideas.md` (usable tokens), `research\word-table.md` (weights per second, N10). Sizes: file headers of the two model files
 - **Source code of b13683:** `mul_mat_vecq.comp`, `gated_delta_net.comp` and `ggml-vulkan.cpp`, in `engines\src\llama.cpp-b13683\src\ggml\src\ggml-vulkan\`
-- **Others:** [yoga-ai, tuning notes for this chip][yoga-doc], [PR #27973][pr-27973], [ravel7524's branch][ravel], [issue #34152][i-34152], [llama.cpp-bc250][bc250]
+- **Others:** [yoga-ai, tuning notes for this chip][yoga-doc], [PR #27973][pr-27973], [ravel7524's branch][ravel], [issue #34152][i-34152], [PR #14903][pr-14903], [llama.cpp-bc250][bc250]
 - **numpy, for test 1:** documentation on [threads][np-threads], [reductions][np-reduce] and [when data is copied][np-iter]; source of version 2.5.5, `reduce_loop()` in [`ufunc_object.c`][np-ufunc] and `simd_reduce_c_...()` in [`loops_minmax.dispatch.c.src`][np-minmax]
 
 [yoga-doc]: https://github.com/francescobianco/yoga-ai/blob/main/docs/vulkan-xe-lpg-tuning.md
 [pr-27973]: https://github.com/ggml-org/llama.cpp/pull/27973
 [ravel]: https://github.com/ravel7524/llama.cpp/tree/vulkan-gdn-cache-store
 [i-34152]: https://github.com/ggml-org/llama.cpp/issues/34152
+[pr-14903]: https://github.com/ggml-org/llama.cpp/pull/14903
 [bc250]: https://github.com/TechMakesArt/llama.cpp-bc250
 [np-threads]: https://numpy.org/doc/stable/reference/thread_safety.html
 [np-reduce]: https://numpy.org/doc/stable/reference/generated/numpy.ufunc.reduce.html

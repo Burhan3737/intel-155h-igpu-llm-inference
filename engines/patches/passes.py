@@ -7,8 +7,11 @@ Without a build:
 After a build with build.cmd:
     python -B engines\patches\passes.py break     shapes, then state, then confirm with the best      about 8 minutes, 12 at most
                                                   shape. Left out if no shape saves 2%. "break 15" allows 15 minutes
-    python -B engines\patches\passes.py check     are the results still right? With the shape that    unknown, 60 minutes at most
-                                                  was chosen last, or with NAME=VALUE ... from the command line
+    python -B engines\patches\passes.py tiny      patch 0002: larger groups for the 48 matrices       1 minute
+                                                  with only 32 rows, together with the shape that was
+                                                  chosen last. After break, before check
+    python -B engines\patches\passes.py check     are the results still right? With what break and    unknown, 100 minutes at most
+                                                  tiny chose last. Both also take NAME=VALUE ... instead
 
     python -B engines\patches\passes.py shapes    patch 0002: which shape reads fastest?              3 minutes
     python -B engines\patches\passes.py state     patch 0003: the state goes straight into the cache  2 minutes
@@ -21,8 +24,9 @@ To end a running test within seconds, from anywhere:
 
 No test asks anything. Each one holds the engine lock and saves everything in results\patches\<time>-<test>\. If it ends early, its
 finished parts stay there. The RAM tests first wait until the laptop is as cool as for a benchmark, 10 minutes at most, break
-only 1 minute. The patches are compared with a control that takes turns with the variants: the same DLL without the switches. The
-harness in bench\ confirms what looks good here. Predictions and limits: research\round-anatomy.md, section 6.
+only 1 minute. The patches are compared with a control that takes turns with the variants: the same DLL without the switches (in
+tiny, only without its own switch). The harness in bench\ confirms what looks good here. Predictions and limits:
+research\round-anatomy.md, section 6.
 """
 import _thread
 import contextlib
@@ -58,11 +62,15 @@ MODEL = "models/gguf/Qwen3.5-9B-Q4_K_M.gguf"
 PASS_GB = 5.097      # weights that one pass reads
 THEORY = 41.6        # GB/s of one DDR5-5200 stick
 LIMIT_S = 180        # per process
-CHECK_LIMIT_S = 900
 
-# What llama.cpp's own check compares: the delta-net step, and matrix steps in the formats of the 9B and its helper.
-CHECKED = {"states": ["-o", "GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION"],
-           "matrices": ["-o", "MUL_MAT", "-p", "type_a=(q4_K|q5_K|q6_K|q8_0|q4_0)"]}
+# What llama.cpp's own check compares, with the minutes that each part may take: the delta-net step, matrix steps in the formats of the
+# 9B and its helper, and matrix steps that are merged with the small steps after them, as the engine does it with most of the 9B's.
+FORMATS = ["-p", "type_a=(q4_K|q5_K|q6_K|q8_0|q4_0)"]
+MERGED = ["-o", "MUL_MAT_ADD,MUL_MAT_EPILOGUE,MUL_MAT_BRANCHES", *FORMATS]
+CHECKED = {"states": (15, ["-o", "GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION"]),
+           "matrices": (15, ["-o", "MUL_MAT", *FORMATS]),
+           "merged": (10, MERGED),
+           "merged-large": (10, MERGED)}  # again with larger groups, if they are on. These cases have 64 to 2048 rows, so the limit goes up
 STATE = {"GGML_VK_GDN_DIRECT_STATE": "1"}
 CHECK_WITH = {**STATE, "GGML_VK_MMV_MAX_COLS": "32"}  # plus a shape
 ANY_SHAPE = {"GGML_VK_RM_KQ_INT": "2"}  # if none was chosen
@@ -80,6 +88,12 @@ SHAPES = [
     ("large groups up to 12288 rows", {"GGML_VK_MMVQ_LARGE_M": "12288"}),
     ("2 rows, large groups up to 12288 rows", {"GGML_VK_RM_KQ_INT": "2", "GGML_VK_MMVQ_LARGE_M": "12288"}),
 ]
+# The 48 matrices with only 32 rows, two in each delta-net layer. Their few groups leave most of the GPU idle, larger ones use more of it.
+TINY = {"GGML_VK_MMVQ_LARGE_M": "32"}
+TINY_STEP, TINY_COUNT = "q8_0 m=32 ", 48  # in the GPU log, per pass
+TINY_SAVES_MS = 0.8
+GPU_LOG = {"GGML_VK_PERF_LOGGER": "1", "GGML_VK_PERF_LOGGER_CONCURRENT": "1"}  # as in E031: steps that run at the same time get one time
+
 SAVES_PCT = 2.0      # from here on, a shape gets the second test
 SAME_PCT = 3.0       # our build without switches may differ this much from the official one
 CONTROL = ("control", {}, PATCHED)
@@ -371,24 +385,76 @@ def short_break(minutes):
         s.save("Next", ["`passes.py check` compares the results with those of the processor. It is needed before any run in the harness."])
 
 
-def last_choice():
-    found = sorted(RESULTS.glob("*/choice.json"))
+def last(file):
+    """The switches that a test has chosen last: a shape in choice.json, larger groups in tiny.json."""
+    found = sorted(RESULTS.glob(f"*/{file}"))
     return json.loads(found[-1].read_text(encoding="utf-8")) if found else {}
+
+
+def tiny_ms(log):
+    """How long the steps with the tiny matrices take in each pass, without the warm-up. A line of the GPU log reads
+    "<step>, <step>: 17 x 83.2 us = 1415.5 us": 17 times, these steps ran at the same time, and that took 83.2 us on average."""
+    passes = []
+    for part in re.split(r"prompt run \d+/\d+", log)[1:]:
+        lines = [(int(times) * steps.count(TINY_STEP), float(us))
+                 for steps, times, us in re.findall(r"^(.*): (\d+) x \S+ us = (\S+) us", part, re.M)]
+        if sum(n for n, _ in lines) != TINY_COUNT:
+            raise Ended(f"a pass in the GPU log has {sum(n for n, _ in lines)} tiny matrices instead of {TINY_COUNT}")
+        passes.append(sum(us for n, us in lines if n) / 1000)
+    if not passes:
+        raise Ended("the log shows no pass")
+    return passes
+
+
+def tiny(shape):
+    """Larger groups for the tiny matrices, together with a shape. The GPU log slows every pass, and whole passes vary too much to show
+    so little. So only the steps with these matrices count, and the small steps that run at the same time."""
+    with session("tiny") as s:
+        rows, runs = [], 7
+        try:
+            for i in range(runs):
+                step, extra = f"tiny-{i + 1}", {**shape, **(TINY if i % 2 else {})}
+                print(f"{dt.datetime.now():%H:%M:%S} {step} {text(extra)}", flush=True)
+                out, log = s.finish(*s.start(step, bench_cmd("8", 5), {**extra, **GPU_LOG}))
+                if silent(extra, log):
+                    raise Ended(f"the log does not confirm {', '.join(silent(extra, log))}")
+                ready()  # as in compare()
+                rows.append({"control": not i % 2, "ms": {8: middle(tiny_ms(log))}, "pass": middle(samples(out).get(8)), "tzs1": s.tzs1(step)})
+        finally:
+            lines = ["| Run | Steps with the tiny matrices, ms | against control | Whole pass, ms | TZS1 |", "|---" * 5 + "|"]
+            for i, r in enumerate(rows):
+                change = against(rows, i, 8)
+                lines.append(f"| {'control' if r['control'] else 'larger groups'} | {r['ms'][8]:.2f} | {f'{change[0]:+.2f}' if change else ''} | "
+                             f"{r['pass']:.0f} | {r['tzs1']} |")
+            s.save("Patch 0002: larger groups for the 48 tiny matrices, passes of 8 tokens",
+                   [*lines, "", f"All runs with: `{text(shape) or 'no other switch'}`.", "", judge_tiny(s, rows, len(rows) == runs)])
+
+
+def judge_tiny(s, rows, complete):
+    if not complete:
+        return "**No verdict,** because runs are missing."
+    ms = statistics.mean(against(rows, i, 8)[0] for i, r in enumerate(rows) if not r["control"])
+    (s.folder / "tiny.json").write_text(json.dumps(TINY if -ms >= TINY_SAVES_MS else {}), encoding="utf-8")
+    return (f"**{'Passed' if -ms >= TINY_SAVES_MS else 'Not passed'}.** With larger groups, these steps take {ms:+.2f} ms per pass on average. "
+            f"Needed: at least {TINY_SAVES_MS} ms less.")
 
 
 def check(extra):
     """llama.cpp's own check: single steps on the GPU must give the same results as on the processor. First without the switches, then
     with them. The delta-net steps come first, because patch 0003 changes the most there."""
+    parts = {k: v for k, v in CHECKED.items() if k != "merged-large" or "GGML_VK_MMVQ_LARGE_M" in extra}
     with session("check") as s:
         lines, found, logs, both = ["| Steps | Switches | Result | Minutes |", "|---|---|---|---|"], {}, "", (("without", {}), ("with", extra))
         try:
-            for steps, args in CHECKED.items():
+            for steps, (minutes, args) in parts.items():
                 for name, switches in both:
+                    if steps == "merged-large" and switches:
+                        switches = {**switches, "GGML_VK_MMVQ_LARGE_M": "2048"}
                     ready()
                     step, clock = f"{steps}-{name}", time.monotonic()
                     print(f"{dt.datetime.now():%H:%M:%S} {step}", flush=True)
                     # The program takes its DLLs from the folder in which it runs.
-                    out, log = s.finish(*s.start(step, [CHECK, "test", "-b", "Vulkan0", *args], switches, PATCHED), CHECK_LIMIT_S, False)
+                    out, log = s.finish(*s.start(step, [CHECK, "test", "-b", "Vulkan0", *args], switches, PATCHED), 60 * minutes, False)
                     out = re.sub(r"\x1b\[[0-9;]*m", "", out)
                     passed = re.findall(r"(\d+)/(\d+) tests passed", out)
                     found[steps, name] = passed and passed[-1], set(re.findall(r"^\s*([A-Z]\w*\(.*\)): .*FAIL\s*$", out, re.M))
@@ -396,12 +462,13 @@ def check(extra):
                     lines.append(f"| {steps} | {name} | {'/'.join(passed[-1]) + ' passed' if passed else f'no result, see {step}.log'} | "
                                  f"{(time.monotonic() - clock) / 60:.1f} |")
         finally:
-            s.save("llama.cpp's own check of single GPU steps", [*lines, "", f"Switches: `{text(extra)}`.", "", *judge_check(found, silent(extra, logs))])
+            s.save("llama.cpp's own check of single GPU steps",
+                   [*lines, "", f"Switches: `{text(extra)}`.", "", *judge_check(parts, found, silent(extra, logs))])
 
 
-def judge_check(found, missing):
+def judge_check(parts, found, missing):
     """The limit of E038: exactly as many steps pass with the switches as without."""
-    lines, results = [], {steps: [found.get((steps, name), (None, set())) for name in ("without", "with")] for steps in CHECKED}
+    lines, results = [], {steps: [found.get((steps, name), (None, set())) for name in ("without", "with")] for steps in parts}
     for steps, (without, with_) in results.items():
         new = sorted(with_[1] - without[1])
         if new:
@@ -537,8 +604,14 @@ def main():
         ram_long()
     elif test == "break":
         short_break(float(given[0]) if given else 12)
+    elif test == "tiny":
+        shape = switches or last("choice.json")
+        if "GGML_VK_MMVQ_LARGE_M" in shape:
+            print(f"not needed: this shape has larger groups already, {text(shape)}")
+        else:
+            tiny(shape)
     elif test == "check":
-        check(switches or {**CHECK_WITH, **(last_choice() or ANY_SHAPE)})
+        check(switches or {**CHECK_WITH, **last("tiny.json"), **(last("choice.json") or ANY_SHAPE)})
     elif test in ("shapes", "state", "limit") or test == "confirm" and switches:
         with session(test) as s:
             {"shapes": shapes, "state": state, "limit": limit, "confirm": lambda s: confirm(s, switches)}[test](s)

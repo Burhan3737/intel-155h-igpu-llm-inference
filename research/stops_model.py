@@ -12,6 +12,8 @@ runs        rounds 1 and 2 of the official session: rests, long and short prompt
 nights      all rounds of the official session: does a slower run just have more slow slots, or does every pass take longer? How long did
             Windows take to hand out the memory for the model? And how do slow slots depend on the board's temperature? (measured)
 remedy      the single passes of the six loads in E099, before and after the RAM was filled once (measured)
+long        the long runs of E047 and the short ones of the same night, from the log of the RAM: how long the full speed lasts, the levels
+            of the traffic, their rhythm, and the shape of a round (measured)
 level       only for the runs named after it: the passes of 4 tokens against those of rounds 1 and 2 (measured)
 models      90 variants of a heat model, fitted to the hot series and two runs of the default, then checked by replaying the runs
 outlook     half an hour of writing without a pause, for every setup (calculated)
@@ -20,8 +22,9 @@ test        what stops.py should show (calculated)
 correction  models, outlook and test once more, if every pass of the hot series moved 5% more bytes than real writing (calculated)
 
 It needs numpy and scipy, starts no engine, writes nothing and reads only files in results\. All of them are in the repository, except for
-nights and remedy: while a run has no copy in results\public\, they read the original. All random draws have fixed seeds, so it always prints
-the same numbers. Do not run it beside a benchmark: one busy core is enough to disturb it.
+nights, remedy and long: while a run has no copy in results\public\, they read the original, and long needs the log ram-1.csv.gz in
+results\e047-e048\. All random draws have fixed seeds, so it always prints the same numbers. Do not run it beside a benchmark: one busy core
+is enough to disturb it.
 """
 import csv
 import ctypes
@@ -340,7 +343,7 @@ def depths():
         print(f"  series {i:2}, {p} tokens: {found[p][-1]:.0%} ({1 - near.max():.0%}-{1 - near.min():.0%}), "
               f"error {e.min():.1f}, {e[np.abs(R - .5).argmin()]:.1f}, {e[np.abs(R - .25).argmin()]:.1f}")
     for p, v in found.items():
-        print(f"  {p} tokens: {min(v):.0%}-{max(v):.0%}; 3200 of 5200 is {3200 / 5200:.1%}")
+        print(f"  {p} tokens: {min(v):.0%}-{max(v):.0%} of the full speed")
 
 
 def thermostat(fits):
@@ -681,6 +684,149 @@ def remedy():
         ms = np.array(next(json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.startswith("{"))["samples_ns"]) / 1e6
         watts = " ".join(f"{float(r['chip_w']):.0f}" for r in rows if r["step"] == path.stem)
         print(f"  {path.stem}: {np.median(ms[:20]):.0f}, {np.median(ms[-10:]):.0f} | {watts}")
+
+
+# ---------------------------------------------------------------- the long runs of E047, from the log of the RAM
+
+LEVELS = {  # GB/s, read and written together: full speed, then the slow level or both slow levels, as the readings show them
+    "server-default": (34.1, 20.9), "server-igpu-dflash": (29.9, 20.2), "server-igpu-dflux": (29.9, 19.9), "server-cpu": (32.5, 22.7, 18.8)}
+READING = 0.051  # s, the time that one reading covers
+
+
+@functools.cache
+def traffic():
+    """The log of ram_clock.py: the end of every reading (UTC, s), and the GB/s read and written together since the one before."""
+    t, read, written = np.loadtxt(RESULTS / "e047-e048" / "ram-1.csv.gz", delimiter=",", skiprows=1, usecols=(0, 2, 3), unpack=True)
+    return t, read + written
+
+
+def written(key):
+    """The answers of a run: begin and end of the writing (UTC, s), tokens, tokens or rounds after the first token, and s for reading the prompt."""
+    out = []
+    for r in record(key)["repetitions"]:
+        if r["gen_tokens"] > 20:
+            end = dt.datetime.fromisoformat(r["started_utc"]).timestamp() + r["wall_ms"] / 1e3
+            out.append((end - r["gen_ms"] / 1e3, end, r["gen_tokens"], r["gen_tokens"] - 1 - (r["draft_accepted"] or 0), r["prompt_ms"] / 1e3))
+    return out
+
+
+def full_speed(key, slow):
+    """Where the first 10 s of writing begin in which a fifth of the readings are at most this slow (GB/s): seconds of writing, seconds since the
+    first token, and tokens until then. The first answer is left out of the search, because the graphics programs are compiled meanwhile."""
+    (t, gbs), every, wrote, made = traffic(), written(key), 0, 0
+    rows = []
+    for n, (a, b, tokens, _, _) in enumerate(every):
+        here = (t > a + 0.3) & (t < b)  # the first readings still contain the end of reading the prompt
+        if n:
+            rows.append(np.c_[wrote + t[here] - a, t[here] - every[0][0], made + tokens * (t[here] - a) / (b - a), gbs[here] < slow])
+        wrote, made = wrote + b - a, made + tokens
+    rows, count = np.concatenate(rows), round(10 / READING)
+    hits = np.flatnonzero(np.convolve(rows[:, 3], np.ones(count), "valid") >= count / 5)
+    return rows[hits[0], :3] if len(hits) else None, wrote, made
+
+
+def while_writing(key, begin, end):
+    """Time and GB/s of the readings while a run was writing, between two times since its first token (s)."""
+    (t, gbs), every = traffic(), written(key)
+    here = np.any([(t > max(a + 0.1, every[0][0] + begin)) & (t < min(b, every[0][0] + end)) for a, b, *_ in every], axis=0)
+    return t[here], gbs[here]
+
+
+def jumps(key, high, low, begin, end):
+    """When the traffic changed between two levels (UTC, s). Every change lies within a reading, and the height of this reading shows where."""
+    t, gbs = while_writing(key, begin, end)
+    share = np.clip((gbs - low) / (high - low), 0, 1)
+    before, at, after = share[:-2], share[1:-1], share[2:]
+    joined = (t[2:] - t[:-2]) < 3 * READING
+    down, up = joined & (before > .85) & (after < .15), joined & (before < .15) & (after > .85)
+    return np.sort(np.r_[t[1:-1][down] - (1 - at[down]) * READING, t[1:-1][up] - at[up] * READING])
+
+
+def beat(times):
+    """The period between 100 and 160 ms that these times fit best (ms), how well (1: a perfect clock), and how well random times would do."""
+    periods = np.arange(100, 160, .02)
+    fit = np.abs(np.concatenate([np.exp(2j * np.pi * np.outer(1e3 / p, times - times[0])).mean(1) for p in np.split(periods, 10)]))
+    chance = math.sqrt(math.log(max(2, (times[-1] - times[0]) * (1 / .1 - 1 / .16))) / len(times))
+    return periods[fit.argmax()], fit.max(), chance
+
+
+def shape(key, begin, end, shortest, longest, keep):
+    """All readings of similar rounds on top of each other: length of a round (ms), GB per round, the usual GB/s, the GB/s of the 30 ms with the
+    least traffic, and how many ms each round would save if it always ran at the usual GB/s."""
+    t, gbs = while_writing(key, begin, end)
+    periods, size, where, height, lengths = np.arange(shortest, longest, .5) / 1e3, round(9 * (shortest + longest) / 2e3 / READING), [], [], []
+    for x, y in zip(np.split(t, range(size, len(t), size)), np.split(gbs, range(size, len(t), size))):
+        if len(x) < size or np.diff(x).max() > .1 or not keep(y):
+            continue
+        z = np.exp(-2j * np.pi * np.outer(1 / periods, x - x.mean())) @ (y - y.mean())
+        best = np.abs(z).argmax()
+        if np.abs(z[best]) ** 2 / (size * ((y - y.mean()) ** 2).sum()) > .2 and 0 < best < len(periods) - 1:  # a clear rhythm of rounds
+            where.append(((x - x.mean()) / periods[best] + np.angle(z[best]) / (2 * np.pi)) % 1)
+            height.append(y)
+            lengths.append(periods[best])
+    where, height, length = np.concatenate(where), np.concatenate(height), np.median(lengths)
+    steps_of_10 = np.round(length * 100).astype(int)
+    profile = np.array([height[(where * steps_of_10).astype(int) == i].mean() for i in range(steps_of_10)])
+    usual, least = np.median(np.sort(profile)[steps_of_10 // 2:]), np.convolve(np.r_[profile, profile[:2]], np.ones(3) / 3, "valid").min()
+    return 1e3 * length, height.mean() * length, usual, least, 1e3 * length * (1 - height.mean() / usual), len(lengths)
+
+
+def long():
+    blocks = load_json(RESULTS / "e047-e048" / "state.json")["blocks"]
+    every = [(kind, r["name"], r["run_id"]) for kind in ("headline", "short") for r in blocks[kind]["runs"] if r["status"] == "ok"]
+    print("How long does the full speed last? Until a fifth of the readings are slow for 10 s. GB/s means read and written together")
+    for kind, name, key in every:
+        found, wrote, made = full_speed(key, LEVELS[name][1] + 1.8)
+        text = f"not within {wrote / 60:.1f} min of writing, {made} tokens" if found is None else (
+            f"{found[0] / 60:.1f} min of writing, {found[1] / 60:.1f} min since the first token, {found[2]:.0f} tokens")
+        print(f"  {name}, {kind}: {text}")
+    print("ms per token or round, and tok/s, for every 3 minutes since the first token")
+    for kind, name, key in every:
+        some, row = written(key), []
+        for i in range(10):
+            part = [x for x in some if 180 * i <= (x[0] + x[1]) / 2 - some[0][0] < 180 * (i + 1)]
+            if part:
+                s, tokens, units_ = sum(b - a for a, b, *_ in part), sum(x[2] - 1 for x in part), sum(x[3] for x in part)
+                row.append(f"{1e3 * s / units_:.0f} ({tokens / s:.1f})")
+        print(f"  {name}, {kind}: " + ", ".join(row))
+    print("Readings within 0.8 GB/s of each level while writing, those closer to the slow levels than to the full speed, and the mean of all, by minutes "
+          "since the first token")
+    for kind, name, key in every:
+        for a, b in ((0, 3), (3, 6), (6, 9), (9, 12), (12, 15), (15, 20), (20, 31)):
+            _, gbs = while_writing(key, 60 * a, 60 * b)
+            if len(gbs) > 300:
+                print(f"  {name}, {kind}, {a}-{b}: " + ", ".join(f"{x}: {np.mean(np.abs(gbs - x) < .8):.0%}" for x in LEVELS[name]) +
+                      f" | slow {np.mean(gbs < sum(LEVELS[name][:2]) / 2):.0%} | mean {gbs.mean():.1f}")
+    print("A second slow level with a helper? Stretches of at least 0.5 s in which the average over 7 readings (one round) is below 18.3 GB/s")
+    for name, key in [(name, key) for kind, name, key in every if kind == "headline" and "dfl" in name]:
+        t, gbs = while_writing(key, 300, 1860)
+        low = np.flatnonzero(np.diff(np.r_[0, np.convolve(gbs, np.ones(7) / 7, "valid") < 18.3, 0]))
+        found = [(t[a], t[b - 1] - t[a], np.median(gbs[a:b + 6])) for a, b in zip(low[::2], low[1::2]) if .5 <= t[b - 1] - t[a] < 30]
+        found = [x for x in found if x[2] > 10]  # almost no traffic: a graphics program is compiled
+        print(f"  {name}: {sum(x[1] for x in found):.0f} s in all" + "".join(
+            f", {dt.datetime.fromtimestamp(a, dt.timezone.utc):%H:%M:%S} UTC {s:.1f} s at {level_:.1f} GB/s" for a, s, level_ in found))
+    print("The changes between two levels: how many, the period that they fit best, how well (1: a perfect clock), and how well by chance")
+    for kind, name, key in every:
+        for pair, a, b in ((LEVELS[name][:2], 3, 10), (LEVELS[name][:2], 10, 31), (LEVELS[name][1:], 12, 14), (LEVELS[name][1:], 14, 16), (LEVELS[name][1:], 16, 18)):
+            if len(pair) == 2 and len(times := jumps(key, *pair, 60 * a, 60 * b)) >= 20:
+                print(f"  {name}, {kind}, {pair[0]} and {pair[1]} GB/s, minutes {a}-{b}: {len(times)}, " + "{:.2f} ms, {:.2f} ({:.2f})".format(*beat(times)))
+    print("The shape of a round: ms, GB, usual GB/s, GB/s in the 30 ms with the least traffic, ms that a round would save without this dip, stretches used")
+    for kind, name, key in every:
+        if "dfl" in name:
+            slow_only = kind == "headline"
+            print(f"  {name}, {kind}: " + "{:.0f} ms, {:.2f} GB, {:.1f}, {:.1f}, {:.1f} ms, {}".format(
+                *(shape(key, 840, 1860, 315, 390, lambda y: np.mean(y > 23) < .03) if slow_only else shape(key, 60, 900, 215, 262, lambda y: y.mean() > 26))))
+    print("Reading a prompt as a rest: seconds at full speed at the begin of the answers after minute 12, by the time for reading (s), at the median")
+    for kind, name, key in every:
+        (t, gbs), some, found = traffic(), written(key), {}
+        for a, b, _, _, read in some:
+            if a > some[0][0] + 720 and kind == "headline":
+                here = (t > a + .1) & (t < b)
+                low = gbs[here] < LEVELS[name][1] + 1.8
+                first = np.flatnonzero(low[:-1] & low[1:])
+                found.setdefault("under 3" if read < 3 else "over 6" if read > 6 else "3-6", []).append(t[here][first[0]] - a if len(first) else b - a)
+        if found:
+            print(f"  {name}: " + ", ".join(f"{k} s: {np.median(v):.1f} ({len(v)} answers)" for k, v in sorted(found.items(), reverse=True)))
 
 
 # ---------------------------------------------------------------- heat models
@@ -1186,8 +1332,8 @@ def correction():
         test(good)
 
 
-PARTS = dict(passes=passes, clock=clock, runs=runs, nights=nights, remedy=remedy, level=level, models=models, outlook=outlook, ideas=ideas,
-             test=test, correction=correction)
+PARTS = dict(passes=passes, clock=clock, runs=runs, nights=nights, remedy=remedy, long=long, level=level, models=models, outlook=outlook,
+             ideas=ideas, test=test, correction=correction)
 
 
 def main(names):

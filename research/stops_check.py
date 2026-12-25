@@ -1,6 +1,6 @@
 r"""Tests of stops.py. They need no model, no graphics unit and no engine: a pretend laptop stands in for all of that.
 
-    python -B research\stops_check.py              everything, about two minutes
+    python -B research\stops_check.py              everything, about half a minute
     python -B research\stops_check.py Verdicts     only this group
 
 The pretend laptop has a clock of its own, so minutes pass in a moment. Its RAM heats up with the traffic. Whenever it is too hot, the
@@ -10,6 +10,7 @@ tests while a benchmark is running.
 import contextlib
 import datetime as dt
 import io
+import itertools
 import json
 import os
 import random
@@ -157,7 +158,7 @@ class Verdicts(Case):
         for seed in range(4):
             text, r = self.verdict(kind="ram", seed=seed, warm=0.5 * (seed % 2))
             self.assertIn("**RAM SIDE", text)
-            self.assertIn("a lower RAM clock", text)
+            self.assertIn("both have about the same ceiling", text)
             self.assertTrue(r["same_clock"], text)
             self.assertGreater(r["ping_ratio"], 1.3)
 
@@ -176,7 +177,7 @@ class Verdicts(Case):
             self.assertIn("only its own traffic counts", text)
 
     def test_other_depths(self):
-        for depth, words in ((0.5, "half the traffic"), (0.75, "three quarters")):
+        for depth, words in ((0.5, "the processor has a lower ceiling"), (0.75, "the processor has a higher ceiling")):
             text, _ = self.verdict(kind="ram", depth=depth, seed=3)
             self.assertIn(words, text)
 
@@ -323,6 +324,7 @@ class Finding(Case):
         d = stops.dips(0.0, np.full(1600, 20.7), 33.7)
         self.assertEqual(d["slow"], 1)
         self.assertAlmostEqual(d["depth"], 0.614, delta=0.001)
+        self.assertAlmostEqual(d["level"], 20.7, delta=0.001)
         self.assertNotIn("clock", d)
 
     def test_curve_keeps_every_byte(self):
@@ -384,6 +386,19 @@ class Around(Case):
     def test_a_slow_start_of_some_seconds_does_not_count(self):
         r, _ = self.play("decide", warm=0.9, longer=1.07, starting=28)
         self.assertEqual(len(r["probes"]), 1)
+
+    def test_some_longer_passes_do_not_count(self):
+        """Heat and other programs make some passes longer, slow memory all of them. Here it is three of four, by a quarter."""
+        real, count = Pretend.gpu, itertools.count()
+
+        def gpu(self, tokens=1):
+            start, ms = real(self, tokens)
+            return start, ms * (1.25 if tokens == 4 and next(count) % 4 else 1)
+        with mock.patch.object(Pretend, "gpu", gpu):
+            r, _ = self.play("decide", warm=0.9)
+        self.assertIsNone(r["ended_early"])
+        self.assertEqual(len(r["probes"]), 1)
+        self.assertLess(r["probes"][0], 175)
 
     def test_filling_that_fails(self):
         self.fill.side_effect = stops.Ended("filling the RAM failed")

@@ -52,7 +52,10 @@ HOT, WARM = 0.3, 0.2                    # share of slow slots: heated up from he
 HEAT_S = 270                            # heating up ends after this, slow or not
 THREADS, PIECE, BIN = 4, 8 << 20, 5.0   # the processor's reading: threads, bytes per piece, ms per point of the curve
 DIP_MS = 60                             # shorter dips of the processor's reading are hiccups, not slow slots
-NORMAL_MS, TRIES = 176, 3               # a pass of 4 tokens right after loading takes at most this. Otherwise, it is loaded again
+NORMAL_MS, TRIES, LAST = bench.PASS_MS, bench.PROBES, bench.LAST  # the harness's own probe of the memory: a pass of 4 tokens right after
+                                        # loading takes at most this. Otherwise, it is loaded again. Of 40 passes, only the last ones count
+CEILING, THEORY = 20.9, 41.6            # GB/s: what the RAM lets through in a slow slot of the graphics unit (other programs included), and
+                                        # its theoretical bandwidth. research\new-angles-cooler-ram.md, section 7
 
 
 class Ended(Exception):
@@ -259,7 +262,8 @@ def dips(start, gbs, control=0.0):
     if slow.any():
         # If nearly everything is slow, there is no fast stretch to compare with, so its speed before the heating up has to serve
         fast = float(np.median(v[~slow])) if slow.mean() < 0.95 else control
-        result["depth"], result["ms"] = float(np.median(v[slow])) / fast, float(np.median(lengths))
+        result["level"] = float(np.median(v[slow]))  # GB/s in a dip
+        result["depth"], result["ms"] = result["level"] / fast, float(np.median(lengths))
     if slow.any() and slow.mean() < 0.95:
         t, fits = start + (np.arange(len(gbs)) + 0.5) * BIN, []
         for T in np.arange(124.8, 126.11, 0.1):
@@ -330,9 +334,18 @@ def judge_decide(r):
     elif len(turns) < 4:
         verdict = "NO VERDICT: it ended too early"
     elif slow >= 0.15 and 0.45 <= depth <= 0.8 and length >= 80:
-        kind = "a lower RAM clock (3200 instead of 5200 is 62%)" if 0.57 <= depth <= 0.67 else "half the traffic" if depth < 0.55 else \
-            "three quarters of the traffic" if depth > 0.7 else "no single one of the known steps"
-        verdict = f"RAM SIDE: the processor alone is slowed in the same way. Its speed in a dip, {100 * depth:.0f}%, fits {kind}"
+        # The limits are the old ones. What the depth means was corrected on 25 December 2026, before the first run: it is no lower clock
+        # of the RAM, because that stays at 5200 MT/s in the slow slots
+        if 0.57 <= depth <= 0.67:
+            meaning = "both have about the same ceiling. That fits a heat limit in the memory controller"
+        elif 0.55 <= depth <= 0.7:
+            meaning = "it stays open whether both have the same ceiling"
+        else:
+            meaning = f"the processor has a {'lower' if depth < 0.55 else 'higher'} ceiling. That rather fits a power budget, which " \
+                      "also counts how often rows of the RAM are opened"
+        level = middle([c.get("level") for c in cpu])
+        verdict = f"RAM SIDE: the processor alone is slowed in the same way. In a dip, it reads {level:.1f} GB/s, {100 * depth:.0f}% " \
+                  f"of its speed. In a slow slot, the graphics unit gets {CEILING} GB/s, half of the theoretical {THEORY}. So {meaning}"
     elif slow <= 0.03 and speed >= 0.95:
         verdict = "GRAPHICS SIDE: right after the slow passes, the processor reads the RAM at full speed"
         if middle(gpu) < before / 2:  # otherwise, the limiter would also count what the processor reads
@@ -492,8 +505,9 @@ def fill():
 
 
 def loaded(laptop, minutes, r):
-    """Fills the RAM and loads the engine, until the graphics unit has its normal speed. The first half of the short passes does not count,
-    because other work on the processor can slow them down for some seconds after loading."""
+    """Fills the RAM and loads the engine, until the graphics unit has its normal speed, measured as in bench.check_memory(). The first half
+    of the short passes does not count, because other work on the processor can slow them down for some seconds after loading. Of the
+    others, the lowest eighth decides: slow memory makes every pass longer, heat and other programs only some."""
     r["probes"] = []
     for _ in range(TRIES):
         fill()
@@ -501,7 +515,7 @@ def loaded(laptop, minutes, r):
         try:
             for _ in range(10):
                 machine.gpu()  # the engine records its commands for the graphics unit
-            r["probes"].append(round(middle([machine.gpu(4)[1] for _ in range(40)][20:]), 1))
+            r["probes"].append(round(float(bench.lowest([machine.gpu(4)[1] for _ in range(40)][-LAST:])), 1))
         except BaseException:
             machine.close()
             raise

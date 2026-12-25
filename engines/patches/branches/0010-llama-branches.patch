@@ -1,0 +1,1198 @@
+llama: passes over a tree of guesses, for Qwen3.5
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b). Apply with: git apply -p1 <this file>
+It does not depend on patches 0004 to 0008 and also applies after them.
+
+The helper model guesses the next tokens, and the 9B model checks all guesses in one pass. So far the guesses form a chain. With
+this patch, they can form a tree: every token of the batch names the earlier token that it follows. Every token then gets the result
+that it would get in a plain text that ends with its path. After the pass, the caller names the last accepted token. Its path stays in
+the memory, all other branches are forgotten.
+
+- Attention layers: a token sees only the text and its own ancestors (mask), at its real place in the text (position).
+- Layers with a running state: the graphics unit gets a list of steps, and a list of the four inputs of every token for the short
+  convolution (patch 0009). The accepted path is replayed at the start of the next pass, as llama.cpp already does for chains.
+
+New functions in llama.h: llama_batch_ext_set_parent(), llama_memory_seq_commit_path(), llama_supports_branches().
+
+Switch:  LLAMA_BRANCHES=1 when the context is made. It counts only for Qwen3.5, with one sequence and 1 to 31 tokens that can be taken
+         back (n_rs_seq, in llama-server the number of guesses). All other contexts ignore it. Not set or 0: as before, and batches
+         with parents are refused.
+Proof:   the log says "LLAMA_BRANCHES=1: accepts trees of up to 16 tokens" once for each such context, as a warning.
+Status:  written on 25 December 2026, not compiled yet and not measured. llama-server does not use trees yet.
+Credit:  tree passes for models with a recurrent state follow PRs #35095 to #35098 by ArshM17-NV (MIT, open), written for the Mamba
+         layers of Nemotron-H: parents in the batch, one mask for each branch, going back to a saved state. The replay of pending
+         tokens is by am17an (#31669). The code here is our own, for the delta-net layers of Qwen3.5.
+Limits:  one sequence, only token ids, output for every token, at most 32 tokens. Needs ggml-vulkan.dll with patch 0009, and
+         ggml-cpu.dll with patch 0012 if a layer runs on the processor. Otherwise making the context fails with a message.
+Build:   engines\patches\branches\build.cmd
+Test:    python -I -B engines\patches\branches\test_branches.py engine
+Details: research\branching-drafts.md
+
+diff --git a/include/llama.h b/include/llama.h
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -859,6 +859,16 @@ extern "C" {
+             llama_memory_t mem,
+               llama_seq_id seq_id);
+ 
++    // After a pass over a tree of guesses (see llama_batch_ext_set_parent()): keep the path from entry 0 to the entry leaf and forget all others.
++    // pos_next is the place in the text of the next token: the place of entry 0 plus the length of the path, entry 0 included.
++    // With leaf -1, and if there was no such pass, this is llama_memory_seq_rm(mem, seq_id, pos_next, -1).
++    // Returns false if this is not possible. The memory is then unchanged.
++    LLAMA_API bool llama_memory_seq_commit_path(
++            struct llama_context * ctx,
++                    llama_seq_id   seq_id,
++                       llama_pos   pos_next,
++                         int32_t   leaf);
++
+     // Check if the memory supports shifting
+     LLAMA_API bool llama_memory_can_shift(llama_memory_t mem);
+ 
+@@ -1119,6 +1129,18 @@ extern "C" {
+                                                int32_t   idx,
+                                        const llama_pos * pos);
+ 
++    // Check a tree of guesses in one pass: every entry names the earlier entry that it follows. Entry 0 is the last token of the text and
++    // has the parent -1. Several entries can follow the same one. Every entry gets the same result as in a plain text that ends with its path.
++    // Rules for such a batch: only token ids, one sequence, at most 32 entries, output logits for all entries, the positions p, p + 1, p + 2, ...
++    // in the order of the entries, where p is the place of entry 0. The engine works out the real places in the text from the parents.
++    // The context has to be made with the environment variable LLAMA_BRANCHES=1, see llama_supports_branches().
++    // After the pass, llama_memory_seq_commit_path() has to say which entry the text goes on from.
++    // Returns false for a parent that is not possible.
++    LLAMA_API bool llama_batch_ext_set_parent(struct llama_batch_ext * batch, int32_t idx, int32_t parent);
++
++    // Whether llama_process() accepts batches with parents. n_entries: the longest one that it accepts, may be NULL
++    LLAMA_API bool llama_supports_branches(const struct llama_context * ctx, int32_t * n_entries);
++
+     // TODO: implement get_embeddings() and get_logits() for llama_batch_ext
+ 
+     // Return values are the same as llama_decode()
+diff --git a/src/llama-batch.cpp b/src/llama-batch.cpp
+--- a/src/llama-batch.cpp
++++ b/src/llama-batch.cpp
+@@ -626,11 +626,52 @@ bool llama_batch_allocr::init(
+         }
+     }
+ 
++    if (batch_inp.has_parents() && !init_tree(batch_inp)) {
++        return false;
++    }
++
+     split_reset();
+ 
+     return true;
+ }
+ 
++bool llama_batch_allocr::init_tree(const llama_batch_ext & batch_inp) {
++    if (batch.n_tokens > llama_tree_batch::max_nodes) {
++        LLAMA_LOG_ERROR("%s: a tree of guesses can have %d entries, not %d\n", __func__, llama_tree_batch::max_nodes, batch.n_tokens);
++        return false;
++    }
++
++    auto res = std::make_shared<llama_tree_batch>();
++
++    res->seq_id  = batch.seq_id[0][0];
++    res->root    = batch.pos[0];
++    res->n_nodes = batch.n_tokens;
++
++    for (int32_t i = 0; i < batch.n_tokens; ++i) {
++        const auto & tok = batch_inp.tokens[i];
++
++        if (i > 0 && (tok.parent < 0 || tok.parent >= i)) {
++            LLAMA_LOG_ERROR("%s: entry %d of the tree has no parent\n", __func__, i);
++            return false;
++        }
++
++        if (tok.id == LLAMA_TOKEN_NULL || tok.has_embd || tok.has_state || tok.state_row >= 0 || tok.span != 0 || tok.attn_scope != 0 ||
++                !batch.logits[i] || batch.n_seq_id[i] != 1 || batch.seq_id[i][0] != res->seq_id || batch.pos[i] != res->root + i) {
++            LLAMA_LOG_ERROR("%s: entry %d of the tree breaks a rule: only a token id, output logits, the same sequence as entry 0, position %d\n",
++                    __func__, i, res->root + i);
++            return false;
++        }
++
++        res->parent[i]    = tok.parent;
++        res->depth[i]     = i > 0 ? res->depth[tok.parent] + 1 : 0;
++        res->ancestors[i] = (i > 0 ? res->ancestors[tok.parent] : 0) | (1u << i);
++    }
++
++    tree = std::move(res);
++
++    return true;
++}
++
+ llama_ubatch llama_batch_allocr::ubatch_reserve(uint32_t n_seq_tokens, uint32_t n_seqs) {
+     const uint32_t n_tokens = n_seq_tokens*n_seqs;
+ 
+@@ -708,6 +749,10 @@ uint32_t llama_batch_allocr::get_n_spans() const {
+     return n_spans;
+ }
+ 
++const std::shared_ptr<const llama_tree_batch> & llama_batch_allocr::get_tree() const {
++    return tree;
++}
++
+ std::vector<int32_t> & llama_batch_allocr::get_out_ids() {
+     return out_ids;
+ }
+@@ -998,6 +1043,7 @@ void llama_batch_allocr::clear() {
+     n_spans = 0;
+     span_type   .clear();
+     attn_scope  .clear();
++    tree        .reset();
+ 
+     for (auto & cur : seq_pos) {
+         cur.clear();
+@@ -1155,6 +1201,12 @@ llama_ubatch llama_batch_allocr::ubatch_add(const std::vector<int32_t> & idxs, u
+         /*.data         =*/ std::move(udata),
+     };
+ 
++    // a tree without branches is a normal batch
++    if (tree && !tree->is_chain()) {
++        GGML_ASSERT(n_seqs == 1 && n_tokens == (uint32_t) tree->n_nodes && "a tree of guesses cannot be split");
++        res.tree = tree;
++    }
++
+     if (debug > 0) {
+         LLAMA_LOG_DEBUG("%s: added ubatch to split:\n", __func__);
+ 
+@@ -1582,6 +1634,19 @@ bool llama_batch_ext::set_attn_scope(int32_t idx, int32_t scope) {
+     return true;
+ }
+ 
++bool llama_batch_ext::set_parent(int32_t idx, int32_t parent) {
++    if (idx < 0 || idx >= (int32_t) tokens.size()) {
++        return false;
++    }
++    if (idx == 0 ? parent != -1 : (!has_parents() || parent < 0 || parent >= idx)) {
++        LLAMA_LOG_ERROR("%s: entry %d cannot follow entry %d: the first entry has the parent -1, any other one an earlier entry\n",
++                __func__, idx, parent);
++        return false;
++    }
++    tokens[idx].parent = parent;
++    return true;
++}
++
+ // llama_batch_ext C API
+ 
+ llama_batch_ext * llama_batch_ext_init(llama_context * ctx) {
+@@ -1724,6 +1789,10 @@ bool llama_batch_ext_set_attn_scope(llama_batch_ext * batch, int32_t idx, int32_
+     return batch->set_attn_scope(idx, scope);
+ }
+ 
++bool llama_batch_ext_set_parent(llama_batch_ext * batch, int32_t idx, int32_t parent) {
++    return batch->set_parent(idx, parent);
++}
++
+ // llama_batch_compat
+ 
+ void llama_batch_compat::init(llama_batch_ext & dst, const llama_batch & batch_inp, size_t n_embd_row) {
+diff --git a/src/llama-batch.h b/src/llama-batch.h
+--- a/src/llama-batch.h
++++ b/src/llama-batch.h
+@@ -14,6 +14,29 @@
+ #include <unordered_map>
+ #include <unordered_set>
+ 
++// a pass over a tree of guesses, see llama_batch_ext_set_parent(). Its tokens are the nodes. Node 0, the root, is the last token of the text
++struct llama_tree_batch {
++    static constexpr int32_t max_nodes = 32; // the ancestors are a 32-bit mask
++
++    llama_seq_id seq_id  = 0;
++    llama_pos    root    = 0; // place of the root in the text. Until one node is accepted, node i is stored at the position root + i
++    int32_t      n_nodes = 0;
++
++    std::array<int32_t,  max_nodes> parent    = {}; // the node that this one follows, always a smaller number. -1 for the root
++    std::array<int32_t,  max_nodes> depth     = {}; // the place of the node in the text is root + depth
++    std::array<uint32_t, max_nodes> ancestors = {}; // bit i is set if node i is on the way from the root to this node, itself included
++
++    // every node follows the one before, as in any normal batch
++    bool is_chain() const {
++        for (int32_t i = 0; i < n_nodes; ++i) {
++            if (parent[i] != i - 1) {
++                return false;
++            }
++        }
++        return true;
++    }
++};
++
+ // keep this struct lightweight
+ struct llama_ubatch {
+     bool equal_seqs() const {
+@@ -95,6 +118,9 @@ struct llama_ubatch {
+ 
+     // the llama_ubatch pointers above point to this data if set. otherwise - point to external non-owning data
+     std::shared_ptr<data_t> data;
++
++    // set if the tokens are a tree with branches. The positions above are then root + i, not the places in the text
++    std::shared_ptr<const llama_tree_batch> tree = nullptr;
+ };
+ 
+ // a span of a ubatch, see llama_batch_ext_set_pool_span()
+@@ -145,6 +171,7 @@ struct llama_batch_ext {
+         bool         output = false; // TODO: have dedicated output flags
+         int32_t      span = 0; // see llama_batch_ext_set_pool_span()
+         int32_t      attn_scope = 0; // see llama_batch_ext_set_attn_scope()
++        int32_t      parent = -2; // see llama_batch_ext_set_parent(), -2 if not set
+         std::unordered_set<llama_seq_id> seq_ids;
+         std::array<llama_pos, GGML_MROPE_SECTIONS> pos = {0, 0, 0, 0};
+     };
+@@ -190,6 +217,12 @@ struct llama_batch_ext {
+     bool set_span(int32_t idx, int32_t span);
+     bool set_span_type(int32_t span, int32_t type);
+     bool set_attn_scope(int32_t idx, int32_t scope);
++
++    // the batch is a tree if the first entry was made its root with set_parent(0, -1)
++    bool set_parent(int32_t idx, int32_t parent);
++    bool has_parents() const {
++        return !tokens.empty() && tokens.front().parent == -1;
++    }
+ };
+ 
+ // a helper for sanitizing, fulfilling and splitting a batch
+@@ -212,6 +245,9 @@ public:
+     bool     has_spans()   const;
+     uint32_t get_n_spans() const;
+ 
++    // empty if the batch has no parents, see llama_batch_ext_set_parent()
++    const std::shared_ptr<const llama_tree_batch> & get_tree() const;
++
+     // the array of output indices in the order they were encountered during the ubatch splitting
+     std::vector<int32_t> & get_out_ids();
+ 
+@@ -241,6 +277,9 @@ public:
+ private:
+     void clear();
+ 
++    // work out the tree of a batch with parents, false if the batch breaks one of the rules
++    bool init_tree(const llama_batch_ext & batch_inp);
++
+     // create the next ubatch based on the provided batch indices (idxs) and the number of sequence sets (n_seqs)
+     // return llama_ubatch.n_tokens == 0 if the entire batch was consumed
+     llama_ubatch ubatch_add(const std::vector<int32_t> & idxs, uint32_t n_seqs, bool equal_seqs);
+@@ -284,6 +323,8 @@ private:
+     std::vector<int32_t>        span_type;  // empty if no entry has a span
+     std::vector<int32_t>        attn_scope; // empty if no entry has one
+ 
++    std::shared_ptr<const llama_tree_batch> tree; // empty if the batch has no parents
++
+     using pos_set_t = std::set<llama_pos>;
+     using seq_cpl_t = std::vector<bool>;
+ 
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -7,6 +7,7 @@
+ #include "llama-batch.h"
+ #include "llama-io.h"
+ #include "llama-memory.h"
++#include "llama-memory-hybrid.h"
+ #include "llama-mmap.h"
+ #include "llama-model.h"
+ #include "llama-moe-cache.h"
+@@ -213,6 +214,18 @@ llama_context::llama_context(
+             model.arch == LLM_ARCH_KIMI_K3 || model.arch == LLM_ARCH_KIMI_K31 || model.arch == LLM_ARCH_GLM5_NEXT ||
+             model.arch == LLM_ARCH_BAILINGMOE3 || model.arch == LLM_ARCH_RAON1_MINI);
+ 
++    // a batch can be a tree of guesses, see llama_batch_ext_set_parent(). Contexts of other models, such as the helper, ignore the switch
++    const char * LLAMA_BRANCHES = getenv("LLAMA_BRANCHES");
++    if (LLAMA_BRANCHES && atoi(LLAMA_BRANCHES) != 0 && model.arch == LLM_ARCH_QWEN35 && params.ctx_type == LLAMA_CONTEXT_TYPE_DEFAULT) {
++        cparams.branches = cparams.rs_replay && cparams.n_seq_max == 1 && cparams.n_rs_seq < (uint32_t) llama_tree_batch::max_nodes;
++        if (cparams.branches) {
++            LLAMA_LOG_WARN("%s: LLAMA_BRANCHES=1: accepts trees of up to %u tokens\n", __func__, cparams.n_rs_seq + 1);
++        } else {
++            LLAMA_LOG_WARN("%s: LLAMA_BRANCHES=1 is ignored: needs n_seq_max = 1 and n_rs_seq from 1 to %d, not %u and %u\n",
++                    __func__, llama_tree_batch::max_nodes - 1, cparams.n_seq_max, cparams.n_rs_seq);
++        }
++    }
++
+     cparams.n_threads               = params.n_threads;
+     cparams.n_threads_batch         = params.n_threads_batch;
+     cparams.yarn_ext_factor         = params.yarn_ext_factor  >= 0.0f ? params.yarn_ext_factor  : hparams.yarn_ext_factor;
+@@ -1022,6 +1035,32 @@ void llama_context::sched_sync_family() {
+     }
+ }
+ 
++// The nodes for trees of guesses look like ordinary ones to a backend that does not know them. It would compute something wrong without any
++// error, so each of them has to be on a backend that says it knows them.
++static bool llama_tree_nodes_known(ggml_backend_sched_t sched, ggml_cgraph * gf) {
++    for (int i = 0; i < ggml_graph_n_nodes(gf); ++i) {
++        ggml_tensor * node = ggml_graph_node(gf, i);
++
++        if (!(node->op == GGML_OP_SSM_CONV        && node->op_params[0] == 1) &&
++            !(node->op == GGML_OP_GATED_DELTA_NET && node->op_params[3] == 1)) {
++            continue;
++        }
++
++        ggml_backend_t     backend = ggml_backend_sched_get_tensor_backend(sched, node);
++        ggml_backend_dev_t dev     = backend ? ggml_backend_get_device(backend) : nullptr;
++        ggml_backend_reg_t reg     = dev ? ggml_backend_dev_backend_reg(dev) : nullptr;
++
++        auto * version = reg ? (int (*)(void)) ggml_backend_reg_get_proc_address(reg, "ggml_backend_tree_version") : nullptr;
++        if (!version || version() != 1) {
++            LLAMA_LOG_ERROR("%s: LLAMA_BRANCHES=1: %s would run on %s, which cannot compute trees of guesses. Patch 0009 is needed for "
++                    "ggml-vulkan, 0012 for ggml-cpu\n", __func__, node->name, backend ? ggml_backend_name(backend) : "no backend");
++            return false;
++        }
++    }
++
++    return true;
++}
++
+ void llama_context::sched_reserve() {
+     // the contexts that share the compute buffers must be done with them, before this context uses or grows them
+     sched_sync_family();
+@@ -1096,6 +1135,13 @@ void llama_context::sched_reserve() {
+     // only the recreate above uses the memory parameters
+     params_mem.mem_other = nullptr;
+ 
++    if (cparams.branches) {
++        auto * gf = graph_reserve(1, 1, 1, mctx.get(), true);
++        if (!gf || !llama_tree_nodes_known(sched.get(), gf)) {
++            throw std::runtime_error("the graph for trees of guesses is not possible on these backends");
++        }
++    }
++
+     // the MoE cache borrows the part of the compute buffer that only the large ubatches use
+     // only the main decoder uses the borrowed layers
+     // without allocations nothing is borrowed, the cache only tells what it would borrow (see llama_get_moe_cache_borrow_size)
+@@ -2228,6 +2274,11 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+             return nullptr;
+         }
+ 
++        if (cparams.branches && !llama_tree_nodes_known(sched.get(), gf)) {
++            ret = GGML_STATUS_FAILED;
++            return nullptr;
++        }
++
+         gf_res_prev_active = res;
+     }
+ 
+@@ -2258,6 +2309,11 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+ }
+ 
+ int llama_context::encode(const llama_batch_ext & batch_inp) {
++    if (batch_inp.has_parents()) {
++        LLAMA_LOG_ERROR("%s: a tree of guesses can only be decoded\n", __func__);
++        return -1;
++    }
++
+     if (batch_inp.tokens.empty()) {
+         LLAMA_LOG_ERROR("%s: n_tokens == 0\n", __func__);
+         return -1;
+@@ -2608,6 +2664,26 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+     const uint32_t n_tokens_all  = balloc->get_n_tokens();
+     const uint32_t n_outputs_all = balloc->get_n_outputs();
+ 
++    if (has_uncommitted_tree()) {
++        LLAMA_LOG_ERROR("%s: the last batch was a tree of guesses, call llama_memory_seq_commit_path() first\n", __func__);
++        return -1;
++    }
++    pending_tree.reset();
++
++    const std::shared_ptr<const llama_tree_batch> tree = balloc->get_tree();
++    if (tree) {
++        if (!cparams.branches || !cparams.causal_attn || n_tokens_all > cparams.n_rs_seq + 1 || n_tokens_all > cparams.n_ubatch) {
++            LLAMA_LOG_ERROR("%s: cannot decode a tree of %u guesses (LLAMA_BRANCHES=1: %s, n_rs_seq = %u, n_ubatch = %u)\n",
++                    __func__, n_tokens_all, cparams.branches ? "yes" : "no", cparams.n_rs_seq, cparams.n_ubatch);
++            return -1;
++        }
++        if (memory->seq_pos_max(tree->seq_id) != tree->root - 1) {
++            LLAMA_LOG_ERROR("%s: a tree of guesses has to start at the next place of the text, %d, not at %d\n",
++                    __func__, memory->seq_pos_max(tree->seq_id) + 1, tree->root);
++            return -1;
++        }
++    }
++
+     if (output_all) {
+         // require that all tokens are output
+         if (n_outputs_all != n_tokens_all) {
+@@ -3026,9 +3102,43 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+     // wait for the computation to finish (automatically done when obtaining the model output)
+     //synchronize();
+ 
++    pending_tree = tree;
++
+     return 0;
+ }
+ 
++bool llama_context::has_uncommitted_tree() const {
++    // the memory can have been cleared since
++    return pending_tree && !pending_tree->is_chain() && memory &&
++        memory->seq_pos_max(pending_tree->seq_id) == pending_tree->root + pending_tree->n_nodes - 1;
++}
++
++bool llama_context::seq_commit_path(llama_seq_id seq_id, llama_pos pos_next, int32_t leaf) {
++    if (!memory) {
++        return true;
++    }
++
++    if (!pending_tree || pending_tree->seq_id != seq_id || leaf < 0) {
++        return memory->seq_rm(seq_id, pos_next, -1);
++    }
++
++    const llama_tree_batch & tree = *pending_tree;
++
++    if (leaf >= tree.n_nodes || pos_next != tree.root + tree.depth[leaf] + 1) {
++        LLAMA_LOG_ERROR("%s: entry %d of the last batch does not fit to the next place %d\n", __func__, leaf, pos_next);
++        return false;
++    }
++
++    auto * mem_hybrid = dynamic_cast<llama_memory_hybrid *>(memory.get());
++    if (!mem_hybrid || !mem_hybrid->commit_tree(tree, leaf)) {
++        return false;
++    }
++
++    pending_tree.reset();
++
++    return true;
++}
++
+ //
+ // output
+ //
+@@ -4545,6 +4655,10 @@ size_t llama_context::state_seq_save_file(llama_seq_id seq_id, const char * file
+ size_t llama_context::state_write_data(llama_io_write_i & io) {
+     LLAMA_LOG_DEBUG("%s: writing state\n", __func__);
+ 
++    if (has_uncommitted_tree()) {
++        throw std::runtime_error("the last batch was a tree of guesses, call llama_memory_seq_commit_path() first");
++    }
++
+     // write model info
+     {
+         LLAMA_LOG_DEBUG("%s: - writing model info\n", __func__);
+@@ -4589,6 +4703,10 @@ size_t llama_context::state_read_data(llama_io_read_i & io) {
+ }
+ 
+ size_t llama_context::state_seq_write_data(llama_io_write_i & io, llama_seq_id seq_id, llama_state_seq_flags flags) {
++    if (has_uncommitted_tree()) {
++        throw std::runtime_error("the last batch was a tree of guesses, call llama_memory_seq_commit_path() first");
++    }
++
+     if (memory) {
+         memory->state_write(io, seq_id, flags);
+     }
+@@ -5493,6 +5611,20 @@ bool llama_memory_can_shift(llama_memory_t mem) {
+     return mem->get_can_shift();
+ }
+ 
++bool llama_memory_seq_commit_path(llama_context * ctx, llama_seq_id seq_id, llama_pos pos_next, int32_t leaf) {
++    return ctx->seq_commit_path(seq_id, pos_next, leaf);
++}
++
++bool llama_supports_branches(const llama_context * ctx, int32_t * n_entries) {
++    const auto & cparams = ctx->get_cparams();
++
++    if (n_entries) {
++        *n_entries = cparams.branches ? (int32_t) std::min(cparams.n_rs_seq + 1, cparams.n_ubatch) : 0;
++    }
++
++    return cparams.branches;
++}
++
+ // llama state API
+ 
+ // Returns the *actual* size of the state.
+diff --git a/src/llama-context.h b/src/llama-context.h
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -18,6 +18,7 @@
+ 
+ struct llama_model;
+ class llama_batch_allocr;
++struct llama_tree_batch;
+ class llama_moe_cache;
+ 
+ class llama_io_read_i;
+@@ -78,6 +79,9 @@ struct llama_context {
+ 
+     llama_memory_t get_memory() const;
+ 
++    // see llama_memory_seq_commit_path()
++    bool seq_commit_path(llama_seq_id seq_id, llama_pos pos_next, int32_t leaf);
++
+     // return true if the memory was updated
+     bool memory_update(bool optimize);
+ 
+@@ -362,6 +366,12 @@ private:
+     llama_cparams cparams;
+     bool kv_rows_active = false;
+ 
++    // the last batch, if it had parents (llama_batch_ext_set_parent), until seq_commit_path() says which of its tokens stay
++    std::shared_ptr<const llama_tree_batch> pending_tree;
++
++    // whether the memory still holds all tokens of a batch with branches. Then it is neither a text to go on from nor one to save
++    bool has_uncommitted_tree() const;
++
+     llama_adapter_cvec_ptr  cvec;
+     llama_adapter_loras_ptr loras;
+ 
+diff --git a/src/llama-cparams.h b/src/llama-cparams.h
+--- a/src/llama-cparams.h
++++ b/src/llama-cparams.h
+@@ -16,6 +16,7 @@ struct llama_cparams {
+     uint32_t n_seq_max;
+     uint32_t n_rs_seq;        // number of recurrent-state snapshots per seq for rollback
+     bool     rs_replay;       // roll back by replaying kept tokens instead of keeping n_rs_seq snapshots
++    bool     branches = false; // passes over trees of guesses (LLAMA_BRANCHES=1), see llama_batch_ext_set_parent()
+     uint32_t n_outputs_max;   // max outputs supported by the context
+     uint32_t n_outputs_max_per_seq;
+     int32_t  n_threads;       // number of threads to use for generation
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -268,6 +268,19 @@ void llm_graph_input_pos::set_input(const llama_ubatch * ubatch) {
+     if (ubatch->pos && pos) {
+         const int64_t n_tokens = ubatch->n_tokens;
+ 
++        // tree of guesses: ubatch->pos are the numbers under which the memory stores the tokens. The model needs the places in the text,
++        // for M-RoPE as [p, p, p, 0] like for any text token
++        if (ubatch->tree) {
++            std::vector<llama_pos> pos_data(n_tokens*n_pos_per_embd, 0);
++            for (int64_t s = 0; s < std::min<int64_t>(3, n_pos_per_embd); ++s) {
++                for (int64_t i = 0; i < n_tokens; ++i) {
++                    pos_data[s*n_tokens + i] = ubatch->tree->root + ubatch->tree->depth[i];
++                }
++            }
++            ggml_backend_tensor_set(pos, pos_data.data(), 0, pos_data.size()*ggml_element_size(pos));
++            return;
++        }
++
+         const bool has_embd = ubatch->is_mixed() || ubatch->token == nullptr;
+         if (rope_section_order == LLAMA_ROPE_SECTION_ORDER_TYXZ || !has_embd) {
+             ggml_backend_tensor_set(pos, ubatch->pos, 0, n_tokens*n_pos_per_embd*ggml_element_size(pos));
+@@ -590,6 +603,11 @@ void llm_graph_input_rs::set_input_rep(const llama_memory_recurrent_context * mc
+         return;
+     }
+ 
++    if (tree_steps) {
++        set_input_tree(mctx, ubatch);
++        return;
++    }
++
+     const int64_t n_seqs = ubatch->n_seqs;
+ 
+     int32_t * reps = (int32_t *) rep_n->data;
+@@ -611,6 +629,75 @@ void llm_graph_input_rs::set_input_rep(const llama_memory_recurrent_context * mc
+     }
+ }
+ 
++// a step of the gated delta net is the number of a new token and these flags. The backends read the same numbers, see gated_delta_net.comp
++static constexpr int32_t LLAMA_GDN_STEP_BACK  = 1 << 16; // first go back to the saved state
++static constexpr int32_t LLAMA_GDN_STEP_SAVE  = 1 << 17; // save the state after this token
++static constexpr int32_t LLAMA_GDN_STEP_WRITE = 1 << 18; // write the output. Without it, the step only repeats an ancestor
++
++void llm_graph_input_rs::set_input_tree(const llama_memory_recurrent_context * mctx, const llama_ubatch * ubatch) {
++    GGML_ASSERT(ubatch->n_seqs == 1);
++    GGML_ASSERT(ggml_backend_buffer_is_host(rep_cols->buffer));
++    GGML_ASSERT(ggml_backend_buffer_is_host(tree_steps->buffer));
++    GGML_ASSERT(ggml_backend_buffer_is_host(tree_look->buffer));
++
++    const llama_tree_batch * tree = ubatch->tree.get();
++
++    const std::vector<int32_t> rep_rows = mctx->get_rs_rep_rows(0);
++
++    const int32_t n_rep    = rep_rows.size();
++    const int32_t n_tokens = ubatch->n_tokens;
++    GGML_ASSERT(n_rep <= n_pend);
++
++    // the conv history is [window | pending rows]. The new window are the last columns of [window | replayed rows]
++    int32_t * cols = (int32_t *) rep_cols->data;
++    for (int32_t c = 0; c < n_conv; ++c) {
++        const int32_t j = n_rep + c;
++        cols[c] = j < n_conv ? j : n_conv + rep_rows[j - n_conv];
++    }
++
++    // walk back from every token to its ancestors, then into the window
++    int32_t * look = (int32_t *) tree_look->data;
++    const int32_t n_look = tree_look->ne[0];
++    for (int32_t i = 0; i < n_tokens; ++i) {
++        for (int32_t j = n_look - 1, node = i; j >= 0; --j) {
++            look[i*n_look + j] = node + n_look - 1;
++            node = tree && node > 0 ? tree->parent[node] : node - 1;
++        }
++    }
++
++    int32_t * steps = (int32_t *) tree_steps->data;
++    std::fill(steps, steps + tree_steps->ne[0], 0);
++    std::copy(rep_rows.begin(), rep_rows.end(), steps + 2);
++    steps[0] = n_rep;
++    if (!tree) {
++        return; // 0 steps: the new tokens simply follow each other
++    }
++
++    // the state after the root is saved. A token that does not follow the one before starts from there and first repeats its ancestors
++    const int32_t n_room = tree_steps->ne[0] - 2 - n_pend;
++    int32_t * list    = steps + 2 + n_pend;
++    int32_t   n_steps = 0;
++    const auto add = [&](int32_t step) {
++        GGML_ASSERT(n_steps < n_room);
++        list[n_steps++] = step;
++    };
++    add(0 | LLAMA_GDN_STEP_SAVE | LLAMA_GDN_STEP_WRITE);
++    for (int32_t i = 1; i < n_tokens; ++i) {
++        int32_t back = 0;
++        if (tree->parent[i] != i - 1) {
++            back = LLAMA_GDN_STEP_BACK;
++            for (int32_t j = 1; j < i; ++j) {
++                if (tree->ancestors[i] & (1u << j)) {
++                    add(j | back);
++                    back = 0;
++                }
++            }
++        }
++        add(i | back | LLAMA_GDN_STEP_WRITE);
++    }
++    steps[1] = n_steps;
++}
++
+ bool llm_graph_input_rs::can_reuse(const llm_graph_params & params) {
+     const auto * mctx = static_cast<const llama_memory_recurrent_context *>(params.mctx);
+ 
+@@ -1355,6 +1442,9 @@ bool llm_graph_input_mem_hybrid::can_reuse(const llm_graph_params & params) {
+     res &= inp_rs->rs_z == mctx->get_recr()->get_rs_z();
+     res &= inp_rs->rs_in_place == mctx->get_recr()->get_rs_in_place();
+ 
++    // the size of the other list follows from the number of tokens
++    res &= inp_rs->tree_look == nullptr || inp_rs->tree_look->ne[1] == params.ubatch.n_tokens;
++
+     return res;
+ }
+ 
+@@ -4508,6 +4598,20 @@ static std::unique_ptr<llm_graph_input_rs> build_rs_inp_impl(
+         inp->rep_n = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_seqs);
+         ggml_set_input(inp->rep_n);
+         ggml_set_name(inp->rep_n, "rs_rep_n");
++
++        if (cparams.branches) {
++            GGML_ASSERT(n_seqs == 1 && inp->n_conv == n_conv_r && inp->n_rep_stride == 1);
++
++            // all tokens of a tree stay pending, so there are at most n_pend, and they need less than n_pend^2 steps
++            // the same size for every ubatch, so that no tree is larger than what was planned at reserve time
++            inp->tree_steps = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, 2 + inp->n_pend + inp->n_pend*inp->n_pend);
++            ggml_set_input(inp->tree_steps);
++            ggml_set_name(inp->tree_steps, "rs_tree_steps");
++
++            inp->tree_look = ggml_new_tensor_2d(ctx0, GGML_TYPE_I32, hparams.ssm_d_conv, ubatch.n_seq_tokens);
++            ggml_set_input(inp->tree_look);
++            ggml_set_name(inp->tree_look, "rs_tree_look");
++        }
+     }
+ 
+     return inp;
+diff --git a/src/llama-graph.h b/src/llama-graph.h
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -361,7 +361,16 @@ public:
+     ggml_tensor * rep_cols_r = nullptr;
+     ggml_tensor * rep_cols_p = nullptr;
+ 
++    // cparams.branches: the new tokens can be a tree of guesses (llama_ubatch::tree), so the recurrent layers get lists instead of rep_n
++    // tree_steps, for the gated delta net: [number of pending tokens to replay | number of steps, 0: all new tokens in order |
++    //     the pending rows to replay, room for n_pend | the steps, room for n_pend^2, see set_input_tree()]
++    // tree_look, for the short conv: the d_conv inputs of every new token, the token itself last. Below d_conv - 1: a column of the window
++    //     before the ubatch, else new token + d_conv - 1
++    ggml_tensor * tree_steps = nullptr; // I32 [2 + n_pend + n_pend^2]
++    ggml_tensor * tree_look  = nullptr; // I32 [d_conv, n_tokens]
++
+     void set_input_rep(const llama_memory_recurrent_context * mctx, const llama_ubatch * ubatch);
++    void set_input_tree(const llama_memory_recurrent_context * mctx, const llama_ubatch * ubatch);
+ 
+     const llama_memory_recurrent_context * mctx;
+ 
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -626,6 +626,43 @@ bool llama_kv_cache::seq_rm(llama_seq_id seq_id, llama_pos p0, llama_pos p1) {
+     return true;
+ }
+ 
++bool llama_kv_cache::commit_tree(const llama_tree_batch & tree, int32_t leaf) {
++    if (other || leaf < 0 || leaf >= tree.n_nodes || tree.seq_id < 0 || (size_t) tree.seq_id >= seq_to_stream.size()) {
++        return false;
++    }
++
++    auto & cells = v_cells[seq_to_stream[tree.seq_id]];
++    auto & head  = v_heads[seq_to_stream[tree.seq_id]];
++
++    // the cells of the nodes. Change nothing if one is missing or shared
++    std::array<uint32_t, llama_tree_batch::max_nodes> idxs;
++
++    const auto & seq_pos = cells.seq_pos_get(tree.seq_id);
++
++    auto it = seq_pos.lower_bound({ tree.root, 0 });
++    for (int32_t i = 0; i < tree.n_nodes; ++i, ++it) {
++        if (it == seq_pos.end() || it->first != tree.root + i || cells.seq_count(it->second) != 1) {
++            return false;
++        }
++        idxs[i] = it->second;
++    }
++    if (it != seq_pos.end()) {
++        return false;
++    }
++
++    for (int32_t i = 0; i < tree.n_nodes; ++i) {
++        if (!(tree.ancestors[leaf] & (1u << i))) {
++            cells.rm(idxs[i]);
++            head = std::min(head, idxs[i]);
++        } else if (tree.depth[i] != i) {
++            // the number of a node is never below its depth, so this place is free by now
++            cells.pos_relabel(idxs[i], tree.root + tree.depth[i]);
++        }
++    }
++
++    return true;
++}
++
+ void llama_kv_cache::seq_cp(llama_seq_id seq_id_src, llama_seq_id seq_id_dst, llama_pos p0, llama_pos p1) {
+     // TODO: refactor [TAG_KV_CACHE_SHARE_CELLS]
+     if (other) {
+@@ -1980,6 +2017,14 @@ static void set_input_attn_mask_impl(const args_set_input_attn_mask & args, T *
+                         goto skip;
+                     }
+ 
++                    // tree of guesses: of the tokens of this pass, only the ones on the way to this token are visible
++                    if (ubatch->tree && p0 >= ubatch->tree->root) {
++                        const int32_t node = p0 - ubatch->tree->root; // at most iq, see above
++                        if (!(ubatch->tree->ancestors[iq] & (1u << node))) {
++                            goto skip;
++                        }
++                    }
++
+                     // M-RoPE causal mask
+                     if (is_2d) {
+                         if (p0 == p1) {
+diff --git a/src/llama-kv-cache.h b/src/llama-kv-cache.h
+--- a/src/llama-kv-cache.h
++++ b/src/llama-kv-cache.h
+@@ -174,6 +174,10 @@ public:
+     uint32_t get_n_seq_max() const;
+     uint32_t get_n_stream() const;
+ 
++    // after a pass over a tree of guesses: keep the path to the node leaf, stored under its places in the text, and remove all other nodes
++    // returns false and changes nothing if the last cells of the sequence are not this tree
++    bool commit_tree(const llama_tree_batch & tree, int32_t leaf);
++
+     bool get_has_shift() const;
+ 
+     ggml_type type_k() const;
+diff --git a/src/llama-kv-cells.h b/src/llama-kv-cells.h
+--- a/src/llama-kv-cells.h
++++ b/src/llama-kv-cells.h
+@@ -600,6 +600,23 @@ public:
+         ext[i] = p;
+     }
+ 
++    // change only the number under which a text cell is stored. The key was already rotated for the position p, so this is no shift
++    // note: call only if the cell is not empty
++    void pos_relabel(uint32_t i, llama_pos p) {
++        assert(i < pos.size());
++        assert(pos[i] != -1);
++        assert(shift[i] == 0);
++        assert(p >= 0);
++
++        seq_pos_rm(i);
++
++        pos[i]   = p;
++        ext[i].x = p;
++        ext[i].y = p;
++
++        seq_pos_add(i);
++    }
++
+     // pos[i] = pos[i] + d
+     // sets "has_shift" to true
+     // note: call only if the cell is not empty
+diff --git a/src/llama-memory-hybrid.cpp b/src/llama-memory-hybrid.cpp
+--- a/src/llama-memory-hybrid.cpp
++++ b/src/llama-memory-hybrid.cpp
+@@ -226,6 +226,11 @@ llama_memory_recurrent * llama_memory_hybrid::get_mem_recr() const {
+     return mem_recr.get();
+ }
+ 
++bool llama_memory_hybrid::commit_tree(const llama_tree_batch & tree, int32_t leaf) {
++    // nothing is changed before both have checked that they can do it
++    return mem_recr->holds_tree(tree) && mem_attn->commit_tree(tree, leaf) && mem_recr->commit_tree(tree, leaf);
++}
++
+ llama_memory_hybrid_context::llama_memory_hybrid_context(llama_memory_status status) : status(status) {}
+ 
+ llama_memory_hybrid_context::llama_memory_hybrid_context(llama_memory_hybrid * mem) :
+diff --git a/src/llama-memory-hybrid.h b/src/llama-memory-hybrid.h
+--- a/src/llama-memory-hybrid.h
++++ b/src/llama-memory-hybrid.h
+@@ -89,6 +89,10 @@ public:
+     llama_kv_cache * get_mem_attn() const;
+     llama_memory_recurrent * get_mem_recr() const;
+ 
++    // after a pass over a tree of guesses: go on from the node leaf and forget the nodes that are not on its path
++    // returns false and changes nothing if this is not possible
++    bool commit_tree(const llama_tree_batch & tree, int32_t leaf);
++
+ private:
+     const llama_hparams & hparams;
+ 
+diff --git a/src/llama-memory-recurrent.cpp b/src/llama-memory-recurrent.cpp
+--- a/src/llama-memory-recurrent.cpp
++++ b/src/llama-memory-recurrent.cpp
+@@ -190,6 +190,8 @@ void llama_memory_recurrent::clear(bool data) {
+         cells[i].rs_max = 0;
+         cells[i].rs_pend = 0;
+         cells[i].rs_rep = 0;
++        cells[i].rs_rows.clear();
++        cells[i].rs_rep_rows.clear();
+     }
+ 
+     head = 0;
+@@ -307,6 +309,45 @@ bool llama_memory_recurrent::seq_rm(llama_seq_id seq_id, llama_pos p0, llama_pos
+     return true;
+ }
+ 
++bool llama_memory_recurrent::holds_tree(const llama_tree_batch & tree) const {
++    if (!rs_replay || tree.seq_id < 0 || tree.seq_id >= (llama_seq_id) n_seq_max || tree.seq_id >= (llama_seq_id) size) {
++        return false;
++    }
++
++    const int32_t tail_id = cells[tree.seq_id].tail;
++    if (tail_id < 0) {
++        return false;
++    }
++
++    // a single token is not kept pending: the stored state already contains it
++    const auto & cell = cells[tail_id];
++    return cell.seq_id.size() == 1 && cell.pos == tree.root + tree.n_nodes - 1 && cell.rs_pend == (tree.n_nodes > 1 ? (uint32_t) tree.n_nodes : 0);
++}
++
++bool llama_memory_recurrent::commit_tree(const llama_tree_batch & tree, int32_t leaf) {
++    if (leaf < 0 || leaf >= tree.n_nodes || !holds_tree(tree)) {
++        return false;
++    }
++
++    auto & cell = cells[cells[tree.seq_id].tail];
++
++    cell.pos    = tree.root + tree.depth[leaf];
++    cell.rs_max = 0; // like after seq_rm(): only one step back
++
++    if (cell.rs_pend > 0) {
++        // the numbers of the nodes grow along the path
++        cell.rs_rows.clear();
++        for (int32_t i = 0; i < tree.n_nodes; ++i) {
++            if (tree.ancestors[leaf] & (1u << i)) {
++                cell.rs_rows.push_back(i);
++            }
++        }
++        cell.rs_pend = cell.rs_rows.size();
++    }
++
++    return true;
++}
++
+ void llama_memory_recurrent::seq_cp(llama_seq_id seq_id_src, llama_seq_id seq_id_dst, llama_pos p0, llama_pos p1) {
+     if (seq_id_src == seq_id_dst) {
+         return;
+@@ -663,6 +704,7 @@ bool llama_memory_recurrent::find_slot(const llama_ubatch & ubatch) {
+                 empty_cell.pos = orig_cell.pos;
+                 empty_cell.src = orig_cell.src;
+                 empty_cell.rs_pend = orig_cell.rs_pend;
++                empty_cell.rs_rows = orig_cell.rs_rows;
+                 orig_cell.seq_id.erase(seq_id);
+                 empty_cell.seq_id.insert(seq_id); // will be overwritten
+                 GGML_ASSERT(!orig_cell.is_empty()); // has at least one remaining seq_id
+@@ -695,6 +737,7 @@ bool llama_memory_recurrent::find_slot(const llama_ubatch & ubatch) {
+             std::swap(dst_cell.src, src_cell.src);
+             std::swap(dst_cell.rs_max, src_cell.rs_max);
+             std::swap(dst_cell.rs_pend, src_cell.rs_pend);
++            std::swap(dst_cell.rs_rows, src_cell.rs_rows);
+             std::swap(dst_cell.seq_id, src_cell.seq_id);
+             // the cell moved out only gets its final state copied, its rollback snapshots stay behind
+             if (!rs_replay) {
+@@ -732,6 +775,14 @@ bool llama_memory_recurrent::find_slot(const llama_ubatch & ubatch) {
+             // replay what the last ubatch left pending, then keep this ubatch pending if it can be rolled back
+             cell.rs_rep  = cell.src >= 0 ? cell.rs_pend : 0;
+             cell.rs_pend = cell.rs_max > 0 ? n_seq_tokens : 0;
++
++            cell.rs_rep_rows = cell.rs_rep > 0 ? cell.rs_rows : std::vector<int32_t>();
++            cell.rs_rows.clear();
++
++            // a tree has no last n tokens to take back. commit_tree() says what stays
++            if (ubatch.tree) {
++                cell.rs_max = 0;
++            }
+         }
+         cell.seq_id.clear();
+         for (int32_t j = 0; j < ubatch.n_seq_id[i]; ++j) {
+@@ -966,6 +1017,33 @@ void llama_memory_recurrent::state_read(llama_io_read_i & io, llama_seq_id seq_i
+     }
+ }
+ 
++// set in the saved number of pending tokens if their row numbers follow, which is only needed after a tree of guesses
++static constexpr uint32_t RS_PEND_HAS_ROWS = 1u << 31;
++
++bool llama_memory_recurrent::state_read_pend(llama_io_read_i & io, uint32_t & rs_pend, std::vector<int32_t> & rs_rows) const {
++    rs_rows.clear();
++    io.read(&rs_pend, sizeof(rs_pend));
++
++    if (rs_pend & RS_PEND_HAS_ROWS) {
++        rs_pend &= ~RS_PEND_HAS_ROWS;
++
++        bool ok = rs_pend <= n_rs_seq + 1;
++        if (ok) {
++            rs_rows.resize(rs_pend);
++            io.read(rs_rows.data(), rs_pend*sizeof(int32_t));
++        }
++        for (size_t i = 0; i < rs_rows.size(); ++i) {
++            ok = ok && rs_rows[i] >= (i > 0 ? rs_rows[i - 1] + 1 : 0) && rs_rows[i] <= (int32_t) n_rs_seq;
++        }
++        if (!ok) {
++            LLAMA_LOG_ERROR("%s: invalid row numbers of the pending tokens\n", __func__);
++            return false;
++        }
++    }
++
++    return true;
++}
++
+ void llama_memory_recurrent::state_write_meta(llama_io_write_i & io, const std::vector<std::pair<uint32_t, uint32_t>> & cell_ranges, llama_seq_id seq_id) const {
+     for (const auto & range : cell_ranges) {
+         for (uint32_t i = range.first; i < range.second; ++i) {
+@@ -983,7 +1061,13 @@ void llama_memory_recurrent::state_write_meta(llama_io_write_i & io, const std::
+             }
+ 
+             if (rs_replay) {
+-                io.write(&cell.rs_pend, sizeof(cell.rs_pend));
++                // the highest bit says that the row numbers follow
++                const uint32_t rs_pend = cell.rs_rows.empty() ? cell.rs_pend : cell.rs_pend | RS_PEND_HAS_ROWS;
++                io.write(&rs_pend, sizeof(rs_pend));
++                if (!cell.rs_rows.empty()) {
++                    GGML_ASSERT(cell.rs_rows.size() == cell.rs_pend);
++                    io.write(cell.rs_rows.data(), cell.rs_pend*sizeof(int32_t));
++                }
+             }
+         }
+     }
+@@ -1119,6 +1203,7 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+         llama_ubatch ubatch = balloc.ubatch_reserve(cell_count, 1);
+ 
+         std::vector<uint32_t> rs_pend(cell_count, 0);
++        std::vector<std::vector<int32_t>> rs_rows(cell_count);
+ 
+         for (uint32_t i = 0; i < cell_count; ++i) {
+             llama_pos pos;
+@@ -1132,8 +1217,8 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+                 return false;
+             }
+ 
+-            if (rs_replay) {
+-                io.read(&rs_pend[i], sizeof(rs_pend[i]));
++            if (rs_replay && !state_read_pend(io, rs_pend[i], rs_rows[i])) {
++                return false;
+             }
+ 
+             ubatch.pos[i] = pos;
+@@ -1156,6 +1241,7 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+ 
+         for (uint32_t i = 0; i < cell_count; ++i) {
+             cells[head + i].rs_pend = rs_pend[i];
++            cells[head + i].rs_rows = std::move(rs_rows[i]);
+             cells[head + i].rs_max  = 0;
+         }
+     } else {
+@@ -1198,8 +1284,8 @@ bool llama_memory_recurrent::state_read_meta(llama_io_read_i & io, uint32_t cell
+                 tail = i;
+             }
+ 
+-            if (rs_replay) {
+-                io.read(&cell.rs_pend, sizeof(cell.rs_pend));
++            if (rs_replay && !state_read_pend(io, cell.rs_pend, cell.rs_rows)) {
++                return false;
+             }
+         }
+ 
+@@ -1529,6 +1615,19 @@ uint32_t llama_memory_recurrent_context::get_rs_rep(int i) const {
+     return is_full ? 0 : mem->cells[i + mem->head].rs_rep;
+ }
+ 
++std::vector<int32_t> llama_memory_recurrent_context::get_rs_rep_rows(int i) const {
++    const uint32_t n_rep = get_rs_rep(i);
++    if (n_rep > 0 && !mem->cells[i + mem->head].rs_rep_rows.empty()) {
++        return mem->cells[i + mem->head].rs_rep_rows;
++    }
++
++    std::vector<int32_t> res(n_rep);
++    for (uint32_t r = 0; r < n_rep; ++r) {
++        res[r] = r;
++    }
++    return res;
++}
++
+ int32_t llama_memory_recurrent_context::s_copy(int i) const {
+     const uint32_t cell_idx = i + mem->head;
+     const int32_t  src0     = mem->cells[cell_idx].src0;
+diff --git a/src/llama-memory-recurrent.h b/src/llama-memory-recurrent.h
+--- a/src/llama-memory-recurrent.h
++++ b/src/llama-memory-recurrent.h
+@@ -83,6 +83,10 @@ public:
+ 
+     void set_rs_idx(llama_seq_id seq_id, uint32_t idx);
+ 
++    // after a pass over a tree of guesses: go on from the node leaf. The next ubatch replays the inputs of its path only
++    bool holds_tree (const llama_tree_batch & tree) const; // false if the last ubatch of the sequence was not this tree
++    bool commit_tree(const llama_tree_batch & tree, int32_t leaf);
++
+     // computed before each graph build
+     uint32_t n = 0;
+ 
+@@ -104,6 +108,10 @@ public:
+         uint32_t rs_pend = 0;
+         uint32_t rs_rep  = 0;
+ 
++        // which pending rows these are. Empty: 0, 1, 2, ... Filled after a tree of guesses, whose kept path can skip rows, see commit_tree()
++        std::vector<int32_t> rs_rows;
++        std::vector<int32_t> rs_rep_rows;
++
+         std::set<llama_seq_id> seq_id;
+ 
+         bool has_seq_id(const llama_seq_id & id) const {
+@@ -153,6 +161,7 @@ private:
+     void state_write_data(llama_io_write_i & io, const std::vector<std::pair<uint32_t, uint32_t>> & cell_ranges) const;
+ 
+     bool state_read_meta(llama_io_read_i & io, uint32_t cell_count, llama_seq_id dest_seq_id = -1);
++    bool state_read_pend(llama_io_read_i & io, uint32_t & rs_pend, std::vector<int32_t> & rs_rows) const;
+     bool state_read_data(llama_io_read_i & io, uint32_t cell_count);
+ 
+     void state_clear(llama_seq_id seq_id, uint32_t cell_head, uint32_t cell_count);
+@@ -206,6 +215,7 @@ public:
+     bool     get_rs_replay() const;
+     bool     get_rs_snapshots() const; // rollback keeps per-seq snapshots: the states are never in place
+     uint32_t get_rs_rep(int i) const; // pending tokens replayed by ubatch seq i
++    std::vector<int32_t> get_rs_rep_rows(int i) const; // the pending rows of these tokens, in their order
+ 
+ private:
+     const llama_memory_status status;
+diff --git a/src/models/delta-net-base.cpp b/src/models/delta-net-base.cpp
+--- a/src/models/delta-net-base.cpp
++++ b/src/models/delta-net-base.cpp
+@@ -197,6 +197,64 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
+     return conv_input;
+ }
+ 
++// The same as build_conv_state_replay() and ggml_ssm_conv() for a batch that can be a tree of guesses. There, the tokens before
++// a token are not always its ancestors, so every token brings the list of its inputs (inp->tree_look).
++ggml_tensor * llm_build_delta_net_base::build_conv_tree(
++        llm_graph_input_rs * inp,
++        ggml_tensor *        conv_states_all,
++        ggml_tensor *        x,
++        ggml_tensor *        conv_kernel,
++        int                  il) {
++    const int64_t channels = x->ne[0];
++    const int64_t n_tokens = x->ne[1];
++    const int64_t n_conv   = conv_kernel->ne[0] - 1;
++    const int64_t n_hist   = n_conv + cparams.n_rs_seq + 1;
++
++    GGML_ASSERT(x->ne[2] == 1 && x->ne[3] == 1 && x->type == GGML_TYPE_F32);
++    GGML_ASSERT(conv_kernel->ne[1] == channels);
++    GGML_ASSERT(conv_states_all->ne[0] == channels*n_hist && conv_states_all->type == GGML_TYPE_F32);
++    GGML_ASSERT(inp->rep_cols_r->ne[0] == n_conv);
++    GGML_ASSERT(inp->tree_look->ne[0] == n_conv + 1 && inp->tree_look->ne[1] == n_tokens);
++
++    // the last n_conv tokens of the text. They are read before the new tokens overwrite the history
++    ggml_tensor * hist   = ggml_reshape_2d(ctx0, build_rs(inp, conv_states_all, conv_states_all->ne[0], 1), channels, n_hist);
++    ggml_tensor * window = ggml_get_rows(ctx0, hist, inp->rep_cols_r);
++    cb(window, "conv_window", il);
++    ggml_build_forward_expand(gf, window);
++
++    // the same columns as in build_conv_state_replay(), but without putting the window and the new tokens into one tensor first
++    const size_t col_size = ggml_row_size(conv_states_all->type, channels);
++    const auto store = [&](ggml_tensor * src, int64_t i0, int64_t col, int64_t n) {
++        if (n <= 0) {
++            return;
++        }
++        ggml_tensor * from = ggml_view_2d(ctx0, src, channels, n, src->nb[1], i0*src->nb[1]);
++        ggml_tensor * to   = ggml_view_2d(ctx0, conv_states_all, channels, n, col_size,
++                inp->mctx->get_head()*conv_states_all->nb[1] + col*col_size);
++        ggml_build_forward_expand(gf, ggml_cpy(ctx0, from, to));
++    };
++
++    if (rs_replay_keep(cparams, n_tokens)) {
++        store(window, 0, 0,      n_conv);
++        store(x,      0, n_conv, n_tokens);
++    } else {
++        const int64_t n_new = std::min(n_conv, n_tokens);
++        store(window, n_new,            0,              n_conv - n_new);
++        store(x,      n_tokens - n_new, n_conv - n_new, n_new);
++    }
++
++    // ggml.h has no function for this form of the node, see ggml_vk_is_ssm_conv_tree()
++    ggml_tensor * result = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, channels, n_tokens);
++    result->op           = GGML_OP_SSM_CONV;
++    result->op_params[0] = 1;
++    result->src[0]       = x;
++    result->src[1]       = conv_kernel;
++    result->src[2]       = window;
++    result->src[3]       = inp->tree_look;
++
++    return result;
++}
++
+ ggml_tensor * llm_build_delta_net_base::build_recurrent_attn_replay(
+         llm_graph_input_rs * inp,
+         ggml_tensor *        ssm_states_all,
+@@ -271,6 +329,11 @@ ggml_tensor * llm_build_delta_net_base::build_recurrent_attn_replay(
+ 
+     // the gdn op replays the kept pending tokens, then runs the new tokens
+     ggml_tensor * result = ggml_gated_delta_net_ext(ctx0, q, k, v, g, b, s, pk, pv, pgb, inp->rep_n, keep);
++    if (inp->tree_steps) {
++        // the batch can be a tree of guesses: the node gets a list of steps instead of rep_n, see ggml_vk_is_gdn_steps()
++        result->op_params[3] = 1;
++        result->src[9]       = inp->tree_steps;
++    }
+ 
+     ggml_tensor * output = ggml_view_4d(ctx0, result, S_v, H_v, n_tokens, n_seqs,
+             ggml_row_size(result->type, S_v),
+diff --git a/src/models/models.h b/src/models/models.h
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -96,6 +96,15 @@ struct llm_build_delta_net_base : public llm_graph_context {
+             ggml_tensor *        hist_rows = nullptr,
+             int64_t              blk       = 0);
+ 
++    // the whole short convolution, without the SiLU, for a batch that can be a tree of guesses (cparams.branches)
++    // x: [channels, n_tokens] new conv inputs of one sequence; conv_kernel: [n_conv + 1, channels]; returns [channels, n_tokens]
++    ggml_tensor * build_conv_tree(
++            llm_graph_input_rs * inp,
++            ggml_tensor *        conv_states_all,
++            ggml_tensor *        x,
++            ggml_tensor *        conv_kernel,
++            int                  il);
++
+     ggml_tensor * build_recurrent_attn_replay(
+             llm_graph_input_rs * inp,
+             ggml_tensor *        ssm_states_all,
+diff --git a/src/models/qwen35.cpp b/src/models/qwen35.cpp
+--- a/src/models/qwen35.cpp
++++ b/src/models/qwen35.cpp
+@@ -451,15 +451,19 @@ ggml_tensor * llama_model_qwen35::graph::build_layer_attn_linear(
+     const int64_t conv_kernel_size = conv_kernel->ne[0];
+     const int64_t conv_channels    = d_inner + 2 * hparams.ssm_n_group * hparams.ssm_d_state;
+ 
+-    ggml_tensor * conv_input = build_conv_state(inp, conv_states_all, qkv_mixed, conv_kernel_size, conv_channels, il);
++    ggml_tensor * conv_output_proper = nullptr;
++    if (inp->tree_look) {
++        conv_output_proper = build_conv_tree(inp, conv_states_all, qkv_mixed, conv_kernel, il);
++    } else {
++        ggml_tensor * conv_input = build_conv_state(inp, conv_states_all, qkv_mixed, conv_kernel_size, conv_channels, il);
++        conv_output_proper = ggml_ssm_conv(ctx0, conv_input, conv_kernel);
++    }
++    cb(conv_output_proper, "conv_output_raw", il);
+ 
+     ggml_tensor * state = build_rs(inp, ssm_states_all, hparams.n_embd_s(), n_seqs);
+     state = ggml_reshape_4d(ctx0, state, head_v_dim, head_v_dim, num_v_heads, n_seqs);
+     cb(state, "state_predelta", il);
+ 
+-    ggml_tensor * conv_output_proper = ggml_ssm_conv(ctx0, conv_input, conv_kernel);
+-    cb(conv_output_proper, "conv_output_raw", il);
+-
+     ggml_tensor * conv_output_silu = ggml_silu(ctx0, conv_output_proper);
+     cb(conv_output_silu, "conv_output_silu", il);
+ 

@@ -1,0 +1,498 @@
+ggml-vulkan: passes over a tree of guesses, for the delta-net step and the short convolution
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b), on top of patches 0001 to 0003. Apply after them with:
+git apply -p1 <this file>
+
+The helper model guesses the next tokens, and the 9B model checks all guesses in one pass. So far the guesses form a chain. In a
+tree, two guesses can follow the same token, so that a wrong guess ends only its own branch. The attention layers need no new
+program for that, only another mask. The other 24 layers read their tokens strictly in order. This patch gives the graphics unit two
+more programs for them:
+
+- Delta-net step: the state after the last known token stays in the registers. At a new branch, the program goes back to it and
+  repeats the ancestors of the branch, without writing their output again. The large state is still read and written only once.
+- Short convolution: every token brings the list of its four inputs.
+
+Switch:  none of its own. The programs run only for nodes that the caller marks, and only patch 0010 marks them, with
+         LLAMA_BRANCHES=1. All other nodes run the same programs as before. GGML_VK_MMV_MAX_COLS=16 (patch 0001) is needed for
+         passes of more than 8 tokens at full speed. GGML_VK_RM_KQ_INT, GGML_VK_MMVQ_LARGE_M (0002) and GGML_VK_GDN_DIRECT_STATE
+         (0003) work together with it.
+Proof:   as soon as the new convolution runs for the first time, the log says "ggml_vulkan: passes over trees of guesses" once, as a
+         warning, because llama-server hides less important lines by default.
+Status:  written on 25 December 2026, not compiled yet and not measured. A build without errors proves only half of it: the programs
+         for the graphics unit are compiled when they are used for the first time.
+Credit:  tree passes for models with a recurrent state follow PRs #35095 to #35098 by ArshM17-NV (MIT, open), which do it for the
+         Mamba layers of Nemotron-H by going back to a saved state and repeating the ancestors. The replay of pending tokens is by
+         am17an (#31669). The programs here are changed copies of those in b13683; the code of those PRs is not included.
+Limits:  one sequence, a delta-net step with one gate per head, weights of the convolution as F32. The new programs do not use
+         cooperative matrices. A build with GGML_VULKAN_CHECK_RESULTS does not know the marked nodes.
+Build:   engines\patches\branches\build.cmd
+Test:    python -I -B engines\patches\branches\test_branches.py nodes
+Details: research\branching-drafts.md
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-codegen.cpp b/ggml/src/ggml-vulkan/ggml-vulkan-codegen.cpp
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-codegen.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-codegen.cpp
+@@ -1384,6 +1384,9 @@ static vk_epilogue_anchor_info ggml_vk_epilogue_anchor(ggml_backend_vk_context *
+         case GGML_OP_RMS_NORM:
+             return { f32 ? sizeof(vk_op_binary_push_constants) : 0, 4 };
+         case GGML_OP_SSM_CONV:
++            if (ggml_vk_is_ssm_conv_tree(node)) {
++                return { 0, 0 }; // no store hook, see ggml_vk_can_fuse_ssm_conv
++            }
+             return { f32 ? sizeof(vk_op_ssm_conv_push_constants) : 0, 4 };
+         case GGML_OP_OUT_PROD:
+             return { sizeof(vk_op_binary_push_constants), 3 };
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-common.h b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-common.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+@@ -182,6 +182,13 @@ void ggml_vk_rwkv_wkv7(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_t
+ void ggml_vk_gated_linear_attn(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst);
+ void ggml_vk_lightning_indexer(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst);
+ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst);
++// Nodes for a pass over a tree of guesses, in which a token can follow any earlier one. The caller marks them itself:
++// GATED_DELTA_NET with op_params[3] == 1: from ggml_gated_delta_net_ext() for one sequence, but src[9] is a list with the
++//     pending tokens to replay and the steps to take, see gated_delta_net.comp
++// SSM_CONV with op_params[0] == 1: src[0] = tokens [channels, n_tokens], src[1] = kernel [4, channels],
++//     src[2] = the last known tokens [channels, 3], src[3] = the four inputs of every token [4, n_tokens], see ssm_conv_tree.comp
++bool ggml_vk_is_gdn_steps(const ggml_tensor * op);
++bool ggml_vk_is_ssm_conv_tree(const ggml_tensor * op);
+ void ggml_vk_ssm_scan(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst);
+ void ggml_vk_ssm_conv(ggml_backend_vk_context * ctx, vk_context& subctx, const struct ggml_cgraph * cgraph, int node_idx);
+ void ggml_vk_opt_step_adamw(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst);
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+@@ -958,6 +958,12 @@ struct vk_op_ssm_conv_push_constants {
+     uint32_t nc, ncs, nr, n_t, n_s;
+ };
+ 
++// ssm_conv_tree.comp. Strides are in floats.
++struct vk_op_ssm_conv_tree_push_constants {
++    uint32_t x_nb1, kernel_nb1, window_nb1, dst_nb1;
++    uint32_t nr, n_t;
++};
++
+ struct vk_op_conv2d_push_constants {
+     uint32_t Cout;
+     uint32_t Cin;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1166,6 +1166,8 @@ struct vk_device_struct {
+     vk_pipeline pipeline_gated_delta_net[4][2][2];
+     // the same programs, but they write the new state into the recurrent cache (binding 11)
+     vk_pipeline pipeline_gated_delta_net_cache[4][2][2];
++    // the same for a tree of guesses, always with replay: [size_idx][cache]
++    vk_pipeline pipeline_gated_delta_net_steps[4][2];
+     vk_pipeline pipeline_gated_delta_net_cm[2];
+     vk_pipeline pipeline_gated_delta_net_cm_v32[2];
+     vk_pipeline pipeline_gated_delta_net_cm_v128[2];
+@@ -1180,6 +1182,7 @@ struct vk_device_struct {
+     vk_pipeline pipeline_ssm_conv_f32;
+     vk_pipeline pipeline_ssm_conv_silu_f32;
+     vk_pipeline pipeline_ssm_conv_bias_silu_f32;
++    vk_pipeline pipeline_ssm_conv_tree_f32[2]; // for a tree of guesses: [silu]
+     std::map<vk_moe_vec_key, vk_pipeline> pipeline_moe_vec;
+     vk_pipeline pipeline_opt_step_adamw_f32;
+     vk_pipeline pipeline_opt_step_sgd_f32;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -5081,21 +5081,35 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             const char * gdn_data;
+             size_t gdn_cache_len;
+             const char * gdn_cache_data;
++            size_t gdn_steps_len[2]; // [cache]
++            const char * gdn_steps_data[2];
+             if (use_clustered_reduce) {
+                 gdn_len = gated_delta_net_f32_len;
+                 gdn_data = gated_delta_net_f32_data;
+                 gdn_cache_len = gated_delta_net_cache_f32_len;
+                 gdn_cache_data = gated_delta_net_cache_f32_data;
++                gdn_steps_len[0] = gated_delta_net_steps_f32_len;
++                gdn_steps_data[0] = gated_delta_net_steps_f32_data;
++                gdn_steps_len[1] = gated_delta_net_steps_cache_f32_len;
++                gdn_steps_data[1] = gated_delta_net_steps_cache_f32_data;
+             } else if (use_subgroup_reduce) {
+                 gdn_len = gated_delta_net_f32_nocluster_len;
+                 gdn_data = gated_delta_net_f32_nocluster_data;
+                 gdn_cache_len = gated_delta_net_cache_f32_nocluster_len;
+                 gdn_cache_data = gated_delta_net_cache_f32_nocluster_data;
++                gdn_steps_len[0] = gated_delta_net_steps_f32_nocluster_len;
++                gdn_steps_data[0] = gated_delta_net_steps_f32_nocluster_data;
++                gdn_steps_len[1] = gated_delta_net_steps_cache_f32_nocluster_len;
++                gdn_steps_data[1] = gated_delta_net_steps_cache_f32_nocluster_data;
+             } else {
+                 gdn_len = gated_delta_net_f32_shmem_len;
+                 gdn_data = gated_delta_net_f32_shmem_data;
+                 gdn_cache_len = gated_delta_net_cache_f32_shmem_len;
+                 gdn_cache_data = gated_delta_net_cache_f32_shmem_data;
++                gdn_steps_len[0] = gated_delta_net_steps_f32_shmem_len;
++                gdn_steps_data[0] = gated_delta_net_steps_f32_shmem_data;
++                gdn_steps_len[1] = gated_delta_net_steps_cache_f32_shmem_len;
++                gdn_steps_data[1] = gated_delta_net_steps_cache_f32_shmem_data;
+             }
+ 
+             const uint32_t cols_per_wg = gdn_subgroup_size / lanes_per_column;
+@@ -5112,6 +5126,12 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                         wg_denoms, {S_V, kda, gdn_subgroup_size, lanes_per_column, uint32_t(gdn_packed_rows), rep}, 1, true, use_subgroup_ops, gdn_subgroup_size);
+                 }
+             }
++            for (uint32_t cache = 0; cache < 2; cache++) {
++                const std::string name = std::string(gdn_names[si][0]) + (cache ? "_steps_cache" : "_steps");
++                ggml_vk_create_pipeline(device, device->pipeline_gated_delta_net_steps[si][cache],
++                    name.c_str(), gdn_steps_len[cache], gdn_steps_data[cache], "main", 11 + cache, sizeof(vk_op_gated_delta_net_push_constants),
++                    wg_denoms, {S_V, 0u, gdn_subgroup_size, lanes_per_column, uint32_t(gdn_packed_rows), 1u}, 1, true, use_subgroup_ops, gdn_subgroup_size);
++            }
+         }
+ 
+         // Chunked GDN prefill uses workgroup matrices on CM2 and subgroup matrices on CM1.
+@@ -5214,6 +5234,8 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+     ggml_vk_create_pipeline(device, device->pipeline_ssm_conv_f32,           "ssm_conv_f32",           ssm_conv_f32_len, ssm_conv_f32_data, "main", 4, sizeof(vk_op_ssm_conv_push_constants), {32, 16, 1}, {32, 16, 0, 0}, 1);
+     ggml_vk_create_pipeline(device, device->pipeline_ssm_conv_silu_f32,      "ssm_conv_silu_f32",      ssm_conv_f32_len, ssm_conv_f32_data, "main", 4, sizeof(vk_op_ssm_conv_push_constants), {32, 16, 1}, {32, 16, 0, 1}, 1);
+     ggml_vk_create_pipeline(device, device->pipeline_ssm_conv_bias_silu_f32, "ssm_conv_bias_silu_f32", ssm_conv_f32_len, ssm_conv_f32_data, "main", 4, sizeof(vk_op_ssm_conv_push_constants), {32, 16, 1}, {32, 16, 1, 1}, 1);
++    ggml_vk_create_pipeline(device, device->pipeline_ssm_conv_tree_f32[0],   "ssm_conv_tree_f32",      ssm_conv_tree_f32_len, ssm_conv_tree_f32_data, "main", 5, sizeof(vk_op_ssm_conv_tree_push_constants), {32, 16, 1}, {32, 16, 0}, 1);
++    ggml_vk_create_pipeline(device, device->pipeline_ssm_conv_tree_f32[1],   "ssm_conv_tree_silu_f32", ssm_conv_tree_f32_len, ssm_conv_tree_f32_data, "main", 5, sizeof(vk_op_ssm_conv_tree_push_constants), {32, 16, 1}, {32, 16, 1}, 1);
+     // The MoE kernels (mul_mat_vec_moe.comp) are created on demand, see ggml_vk_moe_vec_pipeline.
+     for (auto & moe : device->pipeline_moe_vec) {
+         const vk_moe_vec_key & key = moe.first;
+@@ -13075,6 +13097,9 @@ vk_pipeline ggml_vk_op_get_pipeline(ggml_backend_vk_context * ctx, const ggml_te
+                 case 128: si = 3; break;
+                 default: return nullptr;
+             }
++            if (ggml_vk_is_gdn_steps(dst)) {
++                return kda || !rep ? nullptr : ctx->device->pipeline_gated_delta_net_steps[si][0];
++            }
+             return ctx->device->pipeline_gated_delta_net[si][kda][rep];
+         }
+         return nullptr;
+@@ -14300,6 +14325,40 @@ void ggml_vk_lightning_indexer(ggml_backend_vk_context * ctx, vk_context& subctx
+         pc, {n_tiles_kv, n_tiles_t, n_streams});
+ }
+ 
++bool ggml_vk_is_gdn_steps(const ggml_tensor * op) {
++    return op->op == GGML_OP_GATED_DELTA_NET && ggml_get_op_params_i32(op, 3) == 1;
++}
++
++bool ggml_vk_is_ssm_conv_tree(const ggml_tensor * op) {
++    return op->op == GGML_OP_SSM_CONV && ggml_get_op_params_i32(op, 0) == 1;
++}
++
++// The sources that the programs for a tree of guesses expect. Anything else is refused.
++static bool ggml_vk_gdn_steps_supported(const ggml_tensor * op) {
++    const ggml_tensor * v    = op->src[2];
++    const ggml_tensor * list = op->src[9];
++    const int64_t n_pend = ggml_get_op_params_i32(op, 1);
++    return op->src[6] && op->src[7] && op->src[8] && list && list->type == GGML_TYPE_I32 && ggml_is_contiguous(list) &&
++           ggml_nelements(list) >= 2 + n_pend && n_pend > 0 &&
++           ggml_get_op_params_i32(op, 0) == 1 &&     // one state in the result
++           op->src[3]->ne[0] == 1 &&                 // no KDA
++           v->ne[3] == 1 && v->ne[2] <= UINT16_MAX;  // one sequence, and a step has 16 bits for the token
++}
++
++static bool ggml_vk_ssm_conv_tree_supported(const ggml_tensor * op) {
++    const auto is_matrix = [](const ggml_tensor * t, ggml_type type, int64_t ne0, int64_t ne1) {
++        return t && t->type == type && t->ne[0] == ne0 && t->ne[1] == ne1 && ggml_is_matrix(t) &&
++               t->nb[0] == sizeof(float) && t->nb[1] % sizeof(float) == 0;
++    };
++    const int64_t nr  = op->ne[0];
++    const int64_t n_t = op->ne[1];
++    return is_matrix(op, GGML_TYPE_F32, nr, n_t) &&
++           is_matrix(op->src[0], GGML_TYPE_F32, nr, n_t) &&
++           is_matrix(op->src[1], GGML_TYPE_F32, 4, nr) &&
++           is_matrix(op->src[2], GGML_TYPE_F32, nr, 3) &&
++           is_matrix(op->src[3], GGML_TYPE_I32, 4, n_t) && ggml_is_contiguous(op->src[3]);
++}
++
+ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst) {
+     const ggml_tensor * src_q     = dst->src[0];
+     const ggml_tensor * src_k     = dst->src[1];
+@@ -14321,6 +14380,8 @@ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx,
+     const ggml_tensor * src_g = dst->src[3];
+     const bool replay = dst->src[6] != nullptr;
+     const bool keep = replay && ggml_get_op_params_i32(dst, 2) != 0;
++    const bool steps = ggml_vk_is_gdn_steps(dst);
++    GGML_ASSERT(!steps || ggml_vk_gdn_steps_supported(dst));
+     const vk_pipeline & cm = ctx->device->pipeline_gated_delta_net_cm[replay];
+     const vk_pipeline & cm_v32 = ctx->device->pipeline_gated_delta_net_cm_v32[replay];
+     const vk_pipeline & cm_v128 = ctx->device->pipeline_gated_delta_net_cm_v128[replay];
+@@ -14328,7 +14389,7 @@ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx,
+     // RDNA3: the scan is faster below ~4k tokens
+     const uint32_t cm_min_tokens = rdna3 ? 4096u : 64u;
+     const bool use_cm = (cm || cm_v32 || cm_v128) &&
+-        src_g->ne[0] == 1 && S_v == 128 && dst->src[0]->ne[0] == 128 && K == 1 && n_tokens >= cm_min_tokens && !keep;
++        src_g->ne[0] == 1 && S_v == 128 && dst->src[0]->ne[0] == 128 && K == 1 && n_tokens >= cm_min_tokens && !keep && !steps;
+ 
+     const bool use_cm2 = use_cm && ctx->device->coopmat2;
+     const bool have_v64 = cm != nullptr;
+@@ -14366,8 +14427,13 @@ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx,
+         std::call_once(logged, [] { GGML_LOG_WARN("ggml_vulkan: GGML_VK_GDN_DIRECT_STATE=1\n"); });
+         const uint32_t si  = S_v == 16 ? 0 : S_v == 32 ? 1 : S_v == 64 ? 2 : 3;
+         const uint32_t kda = src_g->ne[0] == (int64_t) S_v ? 1 : 0;
+-        GGML_ASSERT(pipeline == ctx->device->pipeline_gated_delta_net[si][kda][replay]);
+-        pipeline = ctx->device->pipeline_gated_delta_net_cache[si][kda][replay];
++        if (steps) {
++            GGML_ASSERT(pipeline == ctx->device->pipeline_gated_delta_net_steps[si][0]);
++            pipeline = ctx->device->pipeline_gated_delta_net_steps[si][1];
++        } else {
++            GGML_ASSERT(pipeline == ctx->device->pipeline_gated_delta_net[si][kda][replay]);
++            pipeline = ctx->device->pipeline_gated_delta_net_cache[si][kda][replay];
++        }
+     }
+ 
+     ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
+@@ -14554,11 +14620,40 @@ void ggml_vk_ssm_scan(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_te
+         pc, elements);
+ }
+ 
++// dst is the result of the convolution, or of the SILU that is merged into it
++static void ggml_vk_ssm_conv_tree(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * conv, const ggml_tensor * dst) {
++    GGML_ASSERT(ggml_vk_ssm_conv_tree_supported(conv));
++    // Proof that the change is in use. WARN, because llama-server hides INFO by default.
++    static std::once_flag logged;
++    std::call_once(logged, [] { GGML_LOG_WARN("ggml_vulkan: passes over trees of guesses\n"); });
++
++    vk_pipeline pipeline = ctx->device->pipeline_ssm_conv_tree_f32[dst != conv];
++    ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
++
++    const vk_op_ssm_conv_tree_push_constants pc = {
++        (uint32_t)(conv->src[0]->nb[1] / sizeof(float)),
++        (uint32_t)(conv->src[1]->nb[1] / sizeof(float)),
++        (uint32_t)(conv->src[2]->nb[1] / sizeof(float)),
++        (uint32_t)(dst->nb[1] / sizeof(float)),
++        (uint32_t)dst->ne[0], (uint32_t)dst->ne[1],
++    };
++    ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
++        {ggml_vk_tensor_subbuffer(ctx, conv->src[0]), ggml_vk_tensor_subbuffer(ctx, conv->src[1]), ggml_vk_tensor_subbuffer(ctx, conv->src[2]),
++         ggml_vk_tensor_subbuffer(ctx, conv->src[3]), ggml_vk_tensor_subbuffer(ctx, dst)},
++        pc, {pc.nr, pc.n_t, 1});
++}
++
+ void ggml_vk_ssm_conv(ggml_backend_vk_context * ctx, vk_context& subctx, const struct ggml_cgraph * cgraph, int node_idx) {
+     ggml_tensor * conv = cgraph->nodes[node_idx];
+     const ggml_tensor * src0 = conv->src[0];
+     const ggml_tensor * src1 = conv->src[1];
+ 
++    if (ggml_vk_is_ssm_conv_tree(conv)) {
++        GGML_ASSERT(!ctx->epilogue && ctx->num_additional_fused_ops <= 1);
++        ggml_vk_ssm_conv_tree(ctx, subctx, conv, cgraph->nodes[node_idx + ctx->num_additional_fused_ops]);
++        return;
++    }
++
+     // Pick the destination tensor (last node in the fused chain) and the optional bias.
+     // Fusion modes: 0 = ssm_conv, 1 = ssm_conv+silu, 2 = ssm_conv+add(bias)+silu.
+     ggml_tensor * dst = conv;
+@@ -18165,7 +18260,7 @@ bool ggml_vk_can_fuse_ssm_conv(const ggml_backend_vk_context * ctx, const struct
+         }
+         silu = cgraph->nodes[node_idx + 1];
+     } else if (num_extra == 2) {
+-        if (!ggml_can_fuse(cgraph, node_idx, { GGML_OP_SSM_CONV, GGML_OP_ADD, GGML_OP_UNARY })) {
++        if (ggml_vk_is_ssm_conv_tree(conv) || !ggml_can_fuse(cgraph, node_idx, { GGML_OP_SSM_CONV, GGML_OP_ADD, GGML_OP_UNARY })) {
+             return false;
+         }
+         const ggml_tensor * add = cgraph->nodes[node_idx + 1];
+@@ -21018,6 +21113,9 @@ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggm
+                         return false;
+                     }
+                 }
++                if (ggml_vk_is_gdn_steps(op) && !ggml_vk_gdn_steps_supported(op)) {
++                    return false;
++                }
+                 return op->type == GGML_TYPE_F32;
+             }
+         case GGML_OP_SSM_SCAN:
+@@ -21059,6 +21157,9 @@ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggm
+                 return true;
+             }
+         case GGML_OP_SSM_CONV:
++            if (ggml_vk_is_ssm_conv_tree(op)) {
++                return ggml_vk_ssm_conv_tree_supported(op);
++            }
+             return op->src[0]->type == GGML_TYPE_F32;
+         case GGML_OP_CONV_TRANSPOSE_1D:
+             return op->src[0]->type == GGML_TYPE_F32 && op->src[1]->type == GGML_TYPE_F32;
+@@ -21287,11 +21388,19 @@ static ggml_backend_feature * ggml_backend_vk_get_features(ggml_backend_reg_t re
+     return features + 1;
+ }
+ 
++// The version of the nodes for trees of guesses, see ggml_vk_is_gdn_steps. A backend without this function would misread them.
++static int ggml_backend_vk_tree_version(void) {
++    return 1;
++}
++
+ static void * ggml_backend_vk_reg_get_proc_address(ggml_backend_reg_t reg, const char * name) {
+     UNUSED(reg);
+     if (strcmp(name, "ggml_backend_get_features") == 0) {
+         return (void *) ggml_backend_vk_get_features;
+     }
++    if (strcmp(name, "ggml_backend_tree_version") == 0) {
++        return (void *) ggml_backend_vk_tree_version;
++    }
+ #if !defined(_WIN32)
+     if (strcmp(name, "ggml_backend_comm_init") == 0) {
+         return (void *) ggml_backend_vk_comm_init;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp b/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp
+@@ -72,6 +72,17 @@ layout(binding = 11) writeonly buffer CacheBuf { FLOAT_TYPE data_cache[]; };
+ #define STORE_STATE(I, X) data_dst[s_off + (I)] = (X)
+ #endif
+ 
++#ifdef GDN_STEPS
++// The new tokens are a tree of guesses, see ggml_vk_is_gdn_steps(). Only one sequence, and data_n_rep holds a list:
++//   [0]           number of pending tokens to replay
++//   [1]           number of steps, or 0 if the new tokens simply follow each other
++//   [2]...        the pending tokens to replay, in this order (room for n_pend)
++//   [2 + n_pend]  the steps: the number of a new token in the low 16 bits, and these flags
++const uint STEP_BACK  = 1u << 16; // first go back to the saved state
++const uint STEP_SAVE  = 1u << 17; // save the state after this token
++const uint STEP_WRITE = 1u << 18; // write the output. Without it, the step only repeats an ancestor of the next one
++#endif
++
+ #if !USE_SUBGROUP_ADD && !USE_SUBGROUP_CLUSTERED
+ shared FLOAT_TYPE temp[SUBGROUP_SIZE];
+ 
+@@ -146,7 +157,12 @@ void main() {
+     if (REPLAY != 0) {
+         const uint n_r = uint(clamp(data_n_rep[seq_id], 0, int(n_pend)));
+ 
++#ifdef GDN_STEPS
++        for (uint i = 0; i < n_r; i++) {
++            const uint t = uint(data_n_rep[2u + i]);
++#else
+         for (uint t = 0; t < n_r; t++) {
++#endif
+             const uint k_off = seq_id * spk3 + t * spk2 + iq1 * spk1;
+             const uint v_off = seq_id * spv3 + t * spv2 + head_id * spv1;
+             const uint g_off = seq_id * spg3 + t * spg2 + head_id * spg1;
+@@ -197,7 +213,24 @@ void main() {
+ 
+     uint attn_off = (seq_id * n_tokens * H + head_id) * S_V;
+ 
++#ifdef GDN_STEPS
++    // Every branch starts from the state after the last known token, so a copy of it stays in the registers.
++    FLOAT_TYPE s_saved[ROWS_PER_LANE];
++    const uint n_list = uint(data_n_rep[1]);
++    const uint n_steps = n_list == 0u ? n_tokens : n_list;
++
++    for (uint n = 0; n < n_steps; n++) {
++        const uint entry = n_list == 0u ? (n | STEP_WRITE) : uint(data_n_rep[2u + n_pend + n]);
++        const uint t = entry & 0xffffu;
++        if ((entry & STEP_BACK) != 0u) {
++            [[unroll]] for (uint r = 0; r < ROWS_PER_LANE; r++) {
++                s_shard[r] = s_saved[r];
++            }
++        }
++        attn_off = (t * H + head_id) * S_V;
++#else
+     for (uint t = 0; t < n_tokens; t++) {
++#endif
+         const uint q_off = iq3 * sq3 + t * sq2 + iq1 * sq1;
+         const uint k_off = iq3 * sk3 + t * sk2 + iq1 * sk1;
+         const uint v_off = seq_id * sv3 + t * sv2 + head_id * sv1;
+@@ -241,6 +274,16 @@ void main() {
+             s_shard[r] = g_exp[r] * s_shard[r] + k_reg[r] * delta_col;
+             attn_partial += s_shard[r] * q_reg[r];
+         }
++#ifdef GDN_STEPS
++        if ((entry & STEP_SAVE) != 0u) {
++            [[unroll]] for (uint r = 0; r < ROWS_PER_LANE; r++) {
++                s_saved[r] = s_shard[r];
++            }
++        }
++        if ((entry & STEP_WRITE) == 0u) {
++            continue; // the same for all invocations, because they read the same list
++        }
++#endif
+         FLOAT_TYPE attn_col = reduce_partial(attn_partial);
+ 
+         if (lane == 0) {
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/ssm_conv_tree.comp b/ggml/src/ggml-vulkan/vulkan-shaders/ssm_conv_tree.comp
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/ssm_conv_tree.comp
+@@ -0,0 +1,55 @@
++#version 450
++
++#extension GL_EXT_control_flow_attributes : require
++
++// The same short convolution as ssm_conv.comp, but every token brings the list of its four inputs. So the new tokens can be a
++// tree of guesses, in which the tokens before one are not its ancestors. See ggml_vk_is_ssm_conv_tree().
++
++layout(constant_id = 0) const uint BLOCK_SIZE = 32;
++layout(constant_id = 1) const uint TOKENS_PER_WG = 16;
++layout(constant_id = 2) const bool APPLY_SILU = false;
++
++layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
++
++layout(binding = 0) readonly buffer X      { float x[]; };          // new tokens                 [nr, n_t]
++layout(binding = 1) readonly buffer Kernel { float kernel[]; };     // weights                    [4, nr]
++layout(binding = 2) readonly buffer Window { float window[]; };     // last known tokens          [nr, 3]
++layout(binding = 3) readonly buffer Inputs { int inputs[]; };       // the four inputs of a token [4, n_t]
++layout(binding = 4) writeonly buffer Dst   { float dst[]; };        //                            [nr, n_t]
++
++layout(push_constant) uniform PushConstants {
++    uint x_nb1; uint kernel_nb1; uint window_nb1; uint dst_nb1;     // in floats
++    uint nr; uint n_t;
++};
++
++// 0 to 2 is a row of the window, 3 and more a new token
++float load(uint row, uint i) {
++    if (row < 3u) {
++        return window[row * window_nb1 + i];
++    }
++    return x[(row - 3u) * x_nb1 + i];
++}
++
++void main() {
++    const uint i1 = gl_GlobalInvocationID.x;
++    const uint i2 = gl_GlobalInvocationID.y;
++
++    if (i1 >= nr || i2 >= n_t) {
++        return;
++    }
++
++    vec4 a;
++    vec4 b;
++    [[unroll]] for (uint i0 = 0; i0 < 4; i0++) {
++        a[i0] = load(uint(inputs[i2 * 4 + i0]), i1);
++        b[i0] = kernel[i1 * kernel_nb1 + i0];
++    }
++
++    float sum = dot(a, b);
++
++    if (APPLY_SILU) {
++        sum = sum / (1.0f + exp(-sum));
++    }
++
++    dst[i2 * dst_nb1 + i1] = sum;
++}
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -988,6 +988,17 @@ void process_shaders() {
+     string_to_spv("gated_delta_net_cache_f32", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "1"}, {"GDN_CACHE", "1"}}));
+     string_to_spv("gated_delta_net_cache_f32_nocluster", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "0"}, {"GDN_CACHE", "1"}}));
+     string_to_spv("gated_delta_net_cache_f32_shmem", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "0"}, {"USE_SUBGROUP_CLUSTERED", "0"}, {"GDN_CACHE", "1"}}));
++    // the new tokens are a tree of guesses
++    for (bool cache : {false, true}) {
++        auto defines = merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"GDN_STEPS", "1"}});
++        if (cache) {
++            defines["GDN_CACHE"] = "1";
++        }
++        const std::string name = cache ? "gated_delta_net_steps_cache_f32" : "gated_delta_net_steps_f32";
++        string_to_spv(name,                "gated_delta_net.comp", merge_maps(defines, {{"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "1"}}));
++        string_to_spv(name + "_nocluster", "gated_delta_net.comp", merge_maps(defines, {{"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "0"}}));
++        string_to_spv(name + "_shmem",     "gated_delta_net.comp", merge_maps(defines, {{"USE_SUBGROUP_ADD", "0"}, {"USE_SUBGROUP_CLUSTERED", "0"}}));
++    }
+ 
+     string_to_spv("gated_delta_net_f32", "gated_delta_net_cm2.comp", base_dict, true, false, true);
+     string_to_spv("gated_delta_net_f32", "gated_delta_net_cm2.comp", merge_maps(base_dict, {{"GDN_REPLAY", "1"}}), true, false, true, false, "_rep");
+@@ -1085,6 +1096,7 @@ void process_shaders() {
+     string_to_spv("ssm_scan_f32", "ssm_scan_cm2.comp", {}, true, false, true);
+ 
+     string_to_spv("ssm_conv_f32", "ssm_conv.comp", {{"A_TYPE", "float"}});
++    string_to_spv("ssm_conv_tree_f32", "ssm_conv_tree.comp", {});
+ 
+     string_to_spv("topk_moe_f32", "topk_moe.comp", {});
+ 

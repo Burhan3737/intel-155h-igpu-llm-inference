@@ -416,15 +416,17 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 
 **Added on 25 December 2026. Everything here is calculated** from the source code and the sizes in the file headers. Only the times of single steps are measured (logs of section 1). 1 MB is a million bytes, and the laptop has one RAM stick.
 
+**Corrected on the same day, after 12:45 (UTC-5): the caches probably keep far less than estimated here.** Two short trials with the counters of the RAM showed 5.80 GB for a pass of 8 tokens in `llama-bench` and 6.12 GB for one of 16, with all three patches. If nothing stayed in a cache, it would be about 5.7 and 5.9 GB (calculated). The rest would fit the screen and Windows, if they move 0.8-0.9 GB/s, but that was not measured. **So for intermediate results, count with the highest figures below.** More on this: [vulkan-small-batches.md](vulkan-small-batches.md#why-each-token-moves-about-40-mb).
+
 **Why it matters:** in long texts, the warm RAM delivers only about 24-25 GB/s on average ([stops.md](stops.md)). At that speed, 100 MB take 4 ms.
 
-- **Besides the 5,097 MB of weights, a pass of 8 tokens moves at most 530 MB, a pass of 1 token at most 270.** Probably about 350 and 200 MB of that reach the RAM. The GPU's caches absorb the rest.
+- **Besides the 5,097 MB of weights, a pass of 8 tokens moves at most 530 MB, a pass of 1 token at most 270.** As first estimated, about 350 and 200 MB of that reach the RAM, and the GPU's caches absorb the rest. By the correction above, it is probably nearly all.
 - **So traffic explains only part of the extra heat of 8-token passes.** They behave as if they heated the RAM 8% more (5-11%). But in the runs behind that figure ([first session](../results/first-session.md), step e), they moved at most 165-190 MB more than passes of 1 token, which is 3.2-3.7%. The rest must have another cause, for example heat from the chip. Written bytes do not fill the gap: they would have to heat the RAM about four times as much as bytes that are read.
 - **The largest part that could go without changing an answer is the helper's own word table,** about 155 MB per round. All smaller parts together are 130-240 MB, or 2-4% of a round. Two more parts are of unknown size (last table). For comparison: N10 saves about 630 MB, or 10%, but may change an answer in rare cases.
 
 **The 9B: read / written in MB, as if nothing stayed in a cache** (rounded, with 1,000 tokens of text so far)
 
-| | 1 token, plain writing | 4 tokens, 3 guesses | 8 tokens, 7 guesses | Reaches the RAM (estimate) |
+| | 1 token, plain writing | 4 tokens, 3 guesses | 8 tokens, 7 guesses | Reaches the RAM (first estimate) |
 |---|---|---|---|---|
 | Weights | 5,097 / 0 | 5,097 / 0 | 5,097 / 0 | All, once |
 | States of the delta-net layers, 24 x 2.1 MB, renewed in every pass | 101 / 101 | 101 / 101 | 101 / 101 | Half of what is read, all that is written |
@@ -448,7 +450,7 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 
 - **Inputs of the matrices: nearly all, certain.** A pass of 8 tokens fetches 69 GB of them (section 6), about eight times what the RAM could deliver in that time. So they are not in the tables. At most about 15 MB come from the RAM a second time (estimate).
 - **States: the second copy finds at least part of the new state in the cache.** With 1 token, such a copy takes about 50 µs for 2.1 MB (average in the log). Just reading them from the RAM would need 42 GB/s, more than this RAM delivers. But both versions are probably written to the RAM later, because a cache cannot know that nobody needs the first one any more.
-- **Intermediate results: about half, only an estimate.** The next step usually finds them in the cache. Then a matrix of 10-40 MB pushes them out, which costs a write. If all of them or none stayed there, the 350 MB would be 230 or 530. No counter on this laptop shows it.
+- **Intermediate results: first estimated at about half, but probably only little.** The estimate assumed that the next step usually finds them in the cache, before a matrix of 10-40 MB pushes them out. If all of them or none stayed there, the 350 MB would be 230 or 530. The two trials speak for nearly 530 (see the correction above).
 - **Attention memory with 8 tokens: open.** The GPU splits this step into four groups, and each of them fetches the same memory. They start together, so the cache probably serves most of it. In a short text with 4 tokens, it does: 4.2 MB in 64 µs are 66 GB/s. At worst, a round reads 98 MB more for the 9B and 61-74 MB more for the helper, per 1,000 tokens of text. The logs hold no long texts, and with 8 tokens this step computes longer than it reads. From 9 tokens on, there are eight groups ([vulkan-small-batches.md](vulkan-small-batches.md#what-else-changes-above-8-tokens)).
 
 **`llama-bench` moves more than real writing.** Each of its passes starts a new text, so it also clears and moves all states. That adds 263 MB, or 5%, with 1, 4 and 8 tokens alike. The heat models in [stops.md](stops.md) are fitted partly to such passes.
@@ -463,7 +465,7 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 | Unknown size, only with DFlux: results handed on between its mixing steps | 0-36 | 0-1.5 ms | Under 1 ms | Medium: a new GPU program. First look at a log (E040), because the engine may merge these steps already |
 | Three copies before each small convolution | 10-39 | 0.4-1.6 ms | About 0.5 ms | Medium: a new GPU program |
 | Two matrices in each layer of the helper that a round reads twice, first to take over the 9B's state, then to guess | 24-28 | 1 ms | 0.9 ms | Much: both steps in one pass of up to 16 tokens, which also needs patch 1 |
-| Joining the two halves of a feed-forward layer inside the matrix step | 13-25 | 0.5-1 ms | About 0.5 ms | Medium: the engine's code generator |
+| Joining the two halves of a feed-forward layer inside the matrix step | 13-25, probably 25 | 0.5-1 ms | 0-0.7 ms, because the two matrix steps can then no longer overlap | Small: one condition in the engine's code generator (`ggml-vulkan-codegen.cpp`, line 1549), a build. A remark there says that it costs more than it saves. Not tried |
 | The copy of the 9B's scores for the processor | 16-20 | 0.7-0.8 ms | Under 0.5 ms | One flag, `--backend-sampling`. Not tried with a helper yet |
 | Spreading the helper's 98,304 scores over the full vocabulary | 10-20 | 0.4-0.8 ms | About 0.5 ms | A small change, a build |
 | One more copy of the inputs kept for wrong guesses | 5-10 | 0.2-0.4 ms | About 0.2 ms | A small change, a build |
@@ -474,7 +476,7 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 
 **Not verified in this section**
 
-- The share that the caches keep, see above.
+- The share that the caches keep. Two short trials speak for a small one (see the correction above), but they also contain what the screen and Windows moved.
 - That a real round consists of the steps in the source code. No log of one exists yet (E040). The engine may merge some of these steps, which would lower the figures for the convolutions and for DFlux's mixing steps.
 - That the helper's scores stay on the GPU. This is the default in the source code.
 - Where the rest of the 8% comes from.

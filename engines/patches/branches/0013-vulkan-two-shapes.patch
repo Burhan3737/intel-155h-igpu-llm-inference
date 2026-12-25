@@ -1,0 +1,80 @@
+ggml-vulkan: one shape for passes of up to 8 tokens, another one for longer passes
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b), on top of patches 0001 and 0002. Apply after them with:
+git apply -p1 <this file>
+
+Patch 0002 sets the shape of the few-token programs for the whole process. But the best shape depends on the number of tokens. On
+this GPU, large groups are the fastest for 8 tokens, and small groups for 12 and 16. A round with a branching draft needs both in
+the same process: the helper model guesses in passes of up to 8 tokens, and the 9B checks 16 tokens in one pass.
+
+For passes of 9 or more tokens (integer programs, both models):
+  GGML_VK_MMVQ_LARGE_M_9=<rows>   like GGML_VK_MMVQ_LARGE_M: groups 4 times as large for matrices of up to this many rows.
+                                  0 = small groups for every matrix. Not set: GGML_VK_MMVQ_LARGE_M holds for every pass, as before
+  GGML_VK_RM_KQ_INT_9=1|2|4|8     like GGML_VK_RM_KQ_INT: rows per group, Q3_K to Q6_K. Not set, or 0: as before
+
+Best values so far:
+  GGML_VK_MMV_MAX_COLS=16 GGML_VK_RM_KQ_INT=2 GGML_VK_MMVQ_LARGE_M=12288 GGML_VK_MMVQ_LARGE_M_9=32
+
+Needs:   GGML_VK_MMV_MAX_COLS=16 (patch 0001). Without it, longer passes run other programs, and both variables have no effect.
+Proof:   the log says "ggml_vulkan: <variable>=<value>" once for each variable that is set, as in patch 0002. A 0 is logged only for
+         GGML_VK_MMVQ_LARGE_M_9. The line proves the setting, not that a pass of 9 or more tokens has run.
+Expected: 174 ms for a pass of 8 tokens and 208 ms for one of 16 in the same process, cool laptop, one RAM stick. Both were
+         measured on 25 December 2026, but in separate programs with one shape each (E104, E120).
+Status:  written on 25 December 2026. Not compiled, not checked with git apply and not measured. Only compared by eye with a copy of
+         the source that has patches 0001 to 0003, which is also where the line numbers come from.
+Limits:  the border between the two shapes is fixed at 8 tokens. The other formats, such as Q4_0 and Q8_0, keep one number of rows for
+         all passes. The two shapes add up in another order, so the last digits of a score can differ between a pass of 8 and one of
+         16 tokens. The check of the results (E038) has to run with both.
+Credit:  extends patch 0002, see there.
+Details: research\vulkan-small-batches.md
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1941,6 +1941,16 @@ static uint32_t ggml_vk_env_rows(const char * name) {
+     return (uint32_t) value;
+ }
+
++// The same for passes of 9 or more tokens. Not set: `rows`, the value for shorter passes. 0 is a value of its own, so it is logged.
++static uint32_t ggml_vk_env_rows_9(const char * name, uint32_t rows) {
++    const char * s = getenv(name);
++    if (s && *s) {
++        rows = (uint32_t) std::max(atoi(s), 0);
++        GGML_LOG_WARN("ggml_vulkan: %s=%u\n", name, rows);
++    }
++    return rows;
++}
++
+ // Specialization constants of ssm_scan_cm2.comp and ssm_scan_prefill.comp.
+ static constexpr uint32_t GGML_VK_SSM_CM2_T = 32;
+ static constexpr uint32_t GGML_VK_SSM_CM2_ROWS = 32;
+@@ -4158,11 +4168,17 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+
+                 const bool use_four_rows = is_rdna3_or_4 && i >= 4;
+                 const bool rdna4_amd_prop = device->architecture == AMD_RDNA4 && device->driver_id == vk::DriverId::eAmdProprietary;
++                // GGML_VK_RM_KQ_INT_9: rows per workgroup of Q3_K to Q6_K for 9 or more columns. i + 1 is the number of columns.
++                static const uint32_t env_kq_int_9 = ggml_vk_env_pow2("GGML_VK_RM_KQ_INT_9", 1, 8);
+                 for (const auto & shader : shaders) {
+                     // Four rows can be slower for these quants on the AMD proprietary driver.
+                     const bool use_default_rows = rdna4_amd_prop &&
+                         (shader.type == GGML_TYPE_Q3_K || shader.type == GGML_TYPE_Q5_K || shader.type == GGML_TYPE_IQ4_XS);
+-                    const uint32_t rows = use_four_rows && !use_default_rows ? 4u : shader.default_rows;
++                    uint32_t rows = use_four_rows && !use_default_rows ? 4u : shader.default_rows;
++                    if (env_kq_int_9 && i >= 8 && (shader.type == GGML_TYPE_Q3_K || shader.type == GGML_TYPE_Q4_K ||
++                                                   shader.type == GGML_TYPE_Q5_K || shader.type == GGML_TYPE_Q6_K)) {
++                        rows = env_kq_int_9;
++                    }
+
+                     create_mat_vec_pipelines(device->pipeline_dequant_mul_mat_vec_q8_1[w][shader.type][i], shader.variants, mul_mat_vec_num_bindings,
+                                              sizeof(vk_mat_vec_push_constants), {rows, 1, 1}, {wg_size_subgroup_int, rows, i+1}, true, use_subgroups, subgroup_size_int);
+@@ -7393,7 +7409,9 @@ static vk_pipeline ggml_vk_get_dequantize_mul_mat_vec(ggml_backend_vk_context *
+         if (ctx->device->vendor_id == VK_VENDOR_ID_INTEL) {
+             // GGML_VK_MMVQ_LARGE_M: use the larger workgroups for up to this many rows. Small matrices do not fill the GPU otherwise.
+             static const uint32_t large_m = ggml_vk_env_rows("GGML_VK_MMVQ_LARGE_M");
+-            dmmv_wg = m <= large_m ? DMMV_WG_SIZE_LARGE : DMMV_WG_SIZE_SUBGROUP;
++            // GGML_VK_MMVQ_LARGE_M_9: the same for 9 or more columns. There, the smaller workgroups are faster for most matrices.
++            static const uint32_t large_m_9 = ggml_vk_env_rows_9("GGML_VK_MMVQ_LARGE_M_9", large_m);
++            dmmv_wg = m <= (num_cols > 8 ? large_m_9 : large_m) ? DMMV_WG_SIZE_LARGE : DMMV_WG_SIZE_SUBGROUP;
+         }
+         return ctx->device->pipeline_dequant_mul_mat_vec_q8_1[dmmv_wg][a_type][num_cols-1][dst_idx];
+     }

@@ -1,8 +1,8 @@
 # Why passes of 9 to 32 tokens are slow on the GPU, and how to fix it
 
-**Version of 25 December 2026, after 07:20 (UTC-5).** Research only: nothing was run for this page. The pass times were measured in E020 (Qwen3.5-9B Q4_K_M, build b13683, cool laptop, one RAM stick). **Everything about the fix is calculated, not measured.**
+**Version of 25 December 2026, after 12:45 (UTC-5).** Research only: nothing was run for this page. The pass times were measured in E020 (Qwen3.5-9B Q4_K_M, build b13683, cool laptop, one RAM stick). **Everything about the fix is calculated, unless a later test is named.**
 
-**What changed:** on 24 December, the usable tokens with 11 guesses were counted with the real engine (E032), and the fix was built (patch 0001, `engines\VERSIONS.md`). **On 25 December, a [new section](#new-9-to-16-tokens-with-all-three-patches-25-december) was added** on passes of 9 to 16 tokens together with patches 0002 and 0003. It corrects the expected costs. The test for it is ready (E104). Later that morning, a part on [what else changes above 8 tokens](#what-else-changes-above-8-tokens) followed, and a second test, for the hot laptop (E109).
+**What changed:** on 24 December, the usable tokens with 11 guesses were counted with the real engine (E032), and the fix was built (patch 0001, `engines\VERSIONS.md`). **On 25 December, a [new section](#new-9-to-16-tokens-with-all-three-patches-25-december) was added** on passes of 9 to 16 tokens together with patches 0002 and 0003. It corrects the expected costs. Its test has run since then (E104). Later that morning, a part on [what else changes above 8 tokens](#what-else-changes-above-8-tokens) followed, and a second test, for the hot laptop (E109). After 12:45, two more parts were added: [what could make a token above 8 cheaper](#what-could-make-a-token-above-8-cheaper), and [why each token moves about 40 MB](#why-each-token-moves-about-40-mb).
 
 **Measured since (25 December, 12:03 to 12:40; E104, E107, E120 and E121): the costs calculated below for more than 8 tokens are too low.** On the cool laptop, with all three patches, in ms per pass:
 
@@ -14,19 +14,19 @@
 | **2 rows, small groups, but large ones for matrices of up to 32 rows** (four pairs) | 182 | 192 | **208** | - |
 | 4 rows, small groups (one run) | 193 | 220 | 338 | about the same as large groups |
 
-So large groups are only the best choice up to 8 tokens. Above that, small groups with 2 rows are much faster, probably because the inputs of all tokens then still fit into the first cache. 4 rows run into a limit, probably the registers. **What still holds:** the cause of the jump at 9 tokens, and the way around it.
+So large groups are only the best choice up to 8 tokens. Above that, small groups with 2 rows are much faster, probably because the inputs of all tokens then still fit into the first cache. 4 rows run into a limit, probably the registers. **What still holds:** the cause of the jump at 9 tokens, and the way around it. Why the calculation failed: [what the measurements changed](#what-the-measurements-changed).
 
 ## Answer first
 
 - **Cause:** from 9 tokens on, llama.cpp switches to a different GPU program, made for long prompts. It always computes 32 tokens, even if only 9 are needed, and it keeps only part of this GPU busy. The switch itself is certain. Why the second program is so slow is about 80% sure.
 - **Proposed fix:** raise the limit for this switch from 8 to 16 tokens. That is a small change in the C++ code, and the GPU programs stay as they are. No flag, environment variable or newer official build does it.
-- **Expected cost after the fix alone:** 12 tokens take about 1.3 times as long as one token (now about 3.5), and 16 tokens about 1.5 times. **Together with patches 0002 and 0003, only about 1.12 and 1.19 times** (calculated on 25 December), which is 2.6 ms for each token above 8.
+- **Expected cost after the fix alone:** 12 tokens take about 1.3 times as long as one token (now about 3.5), and 16 tokens about 1.5 times. Together with patches 0002 and 0003, 1.12 and 1.19 times were calculated. **Measured: 1.29 and 1.58 times with the shape that is best for 8 tokens (E104), 1.17 and 1.27 times with the best one for 16 (E120).**
 - **Expected gain, with 11 guesses in a row instead of 7:** about +14% on our own code and reasoning prompts, but only about +4% at the median of all 8 code and reasoning prompts (tokens counted, speeds calculated). **Nothing on factual, summary and creative prompts, and so nothing on the median of the 20 prompts.**
 - **The limit for going on was missed:** 1.24 times the usable tokens were needed on 4 of the 8 prompts, and only 2 reach it.
 - **Branching drafts: the first answer is outdated.** On 24 December, a tree of 7 guesses beat every larger one, even with the fix. That was calculated with the helper DFlash and before patch 0002. With the newer helper DFlux, 15 guesses in branches bring 21% more usable tokens at the median of the 20 prompts (E103, counted, before any cost). **So now it depends on what a token above 8 costs.** That count is indicative only, because its recording missed one of its controls (E049).
 - **The Vulkan SDK is not needed.** A build needs about 54 MB of source code in the project folder and changes nothing on the system.
 
-**Recommendation:** do not use the fix for longer drafts in a row. For branches with up to 15 guesses, two tests decide: E104 on the cool laptop (about 7 minutes) and E109 on the hot one, as in long texts (about 45 minutes). The fix also stays open for several chats at once (row 9): there, it could raise the best total from about 41 to about 65 tok/s, and to about 80 with all three patches (all calculated).
+**Recommendation:** do not use the fix for longer drafts in a row. For branches with up to 15 guesses, a token above 8 is still too expensive on the cool laptop, also with small groups. For long texts, E109 decides on the hot laptop. The fix also stays open for several chats at once (row 9): there, it could raise the best total from about 41 to about 65 tok/s, and to about 75 with all three patches and small groups (calculated, the last one from the times of E120).
 
 **Words used here**
 
@@ -37,6 +37,8 @@ So large groups are only the best choice up to 8 tokens. Above that, small group
 - **Group:** the workers that handle some rows of a matrix together. A worker is one of the 8 lanes of a thread.
 
 ## New: 9 to 16 tokens with all three patches (25 December)
+
+**The costs in this section were refuted by the tests of the same day,** see the table at the top. They stay as they were written, and [what the measurements changed](#what-the-measurements-changed) explains the difference.
 
 **Written at about 06:05 (UTC-5), before any pass of this size had been timed with them.** Read in the source code and the documentation, and calculated. "All three" means the raised limit (patch 0001), the confirmed shape of patch 0002 (2 rows per group, and larger groups for matrices of up to 12,288 rows), and patch 0003.
 
@@ -95,15 +97,25 @@ These passes score only their last token, as `llama-bench` does.
 - **For 4 rows,** the formula alone is too optimistic: with 8 tokens, it expects 5 ms less, but 1.6 ms more were measured. So 6.7 ms were added at every size, and 2 ms more at 16 tokens for the tight registers.
 - **What could be wrong:** if computing is the limit and not the fetching, a token above 8 may cost up to about 6 ms.
 
-**Other shapes with 16 tokens,** calculated against the confirmed one:
+**Other shapes with 16 tokens,** against the confirmed one:
 
-| Shape | Verdict |
-|---|---|
-| **4 rows, larger groups:** `GGML_VK_RM_KQ_INT=4 GGML_VK_MMVQ_LARGE_M=12288` | **About 8 ms shorter. Worth a try** |
-| 4 rows, small groups | About the same |
-| 2 rows, 16 workers per thread, small groups | About 7 ms longer. In larger groups, it was 13.5% slower with 8 tokens (E085) |
-| 2 rows, small groups | About 17 ms longer |
-| 4 rows with 16 workers per thread, or 8 rows | Impossible: the totals alone would fill all 128 registers |
+| Shape | Calculated before the tests | Measured (E107, E120) |
+|---|---|---|
+| 4 rows, larger groups: `GGML_VK_RM_KQ_INT=4 GGML_VK_MMVQ_LARGE_M=12288` | About 8 ms shorter. Worth a try | 141 ms longer |
+| 4 rows, small groups | About the same | 78 ms longer |
+| 2 rows, 16 workers per thread, small groups | About 7 ms longer. In larger groups, it was 13.5% slower with 8 tokens (E085) | 212 ms longer |
+| **2 rows, small groups** | About 17 ms longer | **47 ms shorter,** and 51 ms with large groups for matrices of up to 32 rows |
+| 4 rows with 16 workers per thread, or 8 rows | Impossible: the totals alone would fill all 128 registers | 4 rows: 1,190 ms longer. 8 rows: not tried |
+
+### What the measurements changed
+
+**Added on 25 December 2026, after 12:45 (UTC-5), so after the results of E104, E107, E120 and E121.** The explanation was fitted to the measured times afterwards. It is no prediction.
+
+- **Reading the RAM and working hide each other almost completely.** The formula above lets them add up too early. A sharper one fits: (R^7 + L^7)^(1/7), plus 35.2 ms for the word table and the small steps, and 0.5 ms for each token above 8. R is the time that the RAM needs, L the work. It meets the 14 measured passes that kept within the registers to about 3 ms.
+- **With large groups, fetching the inputs is about 1.7 times as expensive.** With 2 rows, the work is 27 ms plus 12 ms per token, against 36 ms plus 8 ms with small groups. The likely reason is the first cache: shared memory leaves only 64 of its 160 KB. What was called a small risk above is the main cost.
+- **Small groups lose RAM speed instead.** R is about 147 ms instead of 132, probably because 2,048 rows are read at the same time instead of 512. That is why large groups stay the best choice for up to 8 tokens.
+- **Registers:** 2 rows with 16 tokens fit. 4 rows get slower from 12 tokens on, also in small groups, so shared memory is not the reason. The program loads the inputs of one token at a time, so they are hardly the reason either. What grows with the rows are the running totals and the unpacked weights.
+- **Not proven.** llama.cpp can print the driver's own figures for each GPU program, perhaps also how many registers did not fit: `GGML_VK_PIPELINE_STATS=_q8_1_f32`. That needs no build and no timing, but it has not been tried. Which figures Intel's driver gives is not known.
 
 ### What this means for branches
 
@@ -116,7 +128,7 @@ These passes score only their last token, as `llama-bench` does.
 | **Left for the pass itself** | **about 1.4 ms, or 1.6 with patch 0005** | |
 
 - **The processor's part is small, because it only counts for tokens that the server looks at.** Those are the usable ones, not all 16. With 15 guesses, there are about 0.8 more of them per round, at 2.6 ms each.
-- **By these calculated times, it would be close.** With the confirmed shape, a token above 8 costs about 3.3 ms in all. Then 15 guesses bring about 10% on the prose prompts, hardly more than 7 guesses in branches (9%). With 4 rows, it is about 2.2 ms and 14%, right at the limit. Both are read from the list of costs in E103.
+- **By these calculated times, it would be close.** With the confirmed shape, a token above 8 costs about 3.3 ms in all. Then 15 guesses bring about 10% on the prose prompts, hardly more than 7 guesses in branches (9%). With 4 rows, it is about 2.2 ms and 14%, right at the limit. Both are read from the list of costs in E103. **With the best measured shape, the pass alone costs 4.3 ms for each token above 8, so on the cool laptop 15 guesses do not pay yet** (E120).
 - **First expected, but the next point speaks against it: on the warm laptop, the planned long runs hide none of this.** Reading the prompts gives the RAM enough rest there, so all of the extra computing counts. Only in one endless text could 17-26 ms per round hide behind the slower RAM. That is about what 8 more tokens cost the pass at 2.6 ms each ([calculated on 25 December, 06:12](stops.md#a-second-outlook-one-traffic-limit-for-every-setup), for DFlux with patches 0002 and 0003 and with N10).
 - **Added after 07:20: the first long runs of E047 speak against the point above.** With DFlash, a round took about 325 ms there, instead of 242 in short answers. It moves about 6.8 GB, which makes 20.9 GB/s, exactly the slow level of the RAM. So with a helper, the RAM may be slow all the time, although prompts are read in between. That is not proven yet. If it holds, a pass waits about 260 ms for its bytes, and most of the extra computing hides behind that. E109 tests it.
 - **The longer a round, the more a token above 8 may cost.** The 2.1 ms are for a round of 212 ms. With all three changes, a round of long texts would take about 280 ms at 20.9 GB/s, and the same calculation then allows about 2.8 ms. For 325 ms, it is 3.3 ms. The limit of E109 stays at 2.1 ms, as fixed before the run.
@@ -127,6 +139,23 @@ These passes score only their last token, as `llama-bench` does.
 **An idea for a later build, which needs a decision of its own:** a large group reserves 32 places in shared memory for each running total, but only 4 of them are used, one per thread. With 4 places, it would need 8 times less.
 
 **Warming up:** after every start, the engine needs about 0.67 s to prepare its programs for a new number of tokens. **The very first time takes longer,** because then the driver has to compile them: in the record of E085, 8-16 s for each new shape with 8 tokens. So the first run of E104 takes about 2 minutes more (calculated). `llama-bench` runs one pass of each size before it measures it, so none of this gets into the times.
+
+### What could make a token above 8 cheaper
+
+**Added on 25 December 2026, after 12:45 (UTC-5). These are designs only,** read in the source code and calculated with the formula that was fitted to the tests above. Nothing was compiled or tried, and any build needs a decision of its own.
+
+| Change | 16 tokens, cool laptop | Each token above 8 | Size |
+|---|---|---|---|
+| **Two shapes in one process:** large groups for up to 8 tokens, small ones above. Patch 0013 in `engines\patches\branches\` | 208 ms, and 174 ms for 8 tokens. Both were measured, but in separate programs | 4.3 ms | Written, about 20 lines. The other two need it as well |
+| **Larger steps:** a worker takes 32 weights at a time instead of 16, so it fetches the scales half as often | 190-193 ms (186-201) | 2-3 ms | About 30 lines, nearly all in the GPU program |
+| **Shared inputs:** every worker takes a row of its own, and the 8 workers of a thread hand their inputs to each other | 174-182 ms | 0-1.5 ms | About 75 lines, a new path in the GPU program |
+
+- **In short answers, the pass may cost about 1.4 ms for each token above 8** (see above). Only the shared inputs could get there.
+- **In long texts, these changes help less.** On the hot laptop, the measured bytes of a token alone take about 2 ms. The order in which the rows are read probably counts more there than the work.
+- **Larger steps would also help with 8 tokens:** about 5-6 ms less per pass on the cool laptop, but hardly anything on the hot one, where the RAM sets the pace. They need four more registers per row.
+- **Shared inputs are the larger risk.** Handing them around takes about 40% more instructions. Whether this driver offers the function for it (`subgroupBroadcast`) was not checked. And 8 threads have to split each row, so the group needs 4 KB of shared memory again.
+- **Both change the order of the sums or the rounding,** so the check of the results (E038) has to run again.
+- **Not worth it:** two halves of 8 tokens inside one pass. The weights would be read and unpacked twice, which makes about 211 ms. Going through the inputs token by token is what the program already does.
 
 ### What else changes above 8 tokens
 
@@ -140,13 +169,31 @@ These passes score only their last token, as `llama-bench` does.
 | Attention in the other 8 layers | **From 9 tokens on, it reads its memory twice as often, from 17 on three times.** See below | At most 6.3 ms for every 1,000 tokens of text, at 20.9 GB/s. Probably far less. Nothing in an empty text |
 | Inputs kept in case a guess was wrong | They grow evenly, from about 13.5 to 24.5 MB, and every pass copies all of them. The server has to start with 15 guesses as its maximum | About 40 MB of traffic |
 | Small convolutions, only with branches | Each token needs a window of its own, 4 tokens long. That makes 64 columns instead of 19 | About 1.1 ms more than the 1.1 ms that [branching-drafts.md](branching-drafts.md) counts for 8 tokens. So branches with 15 places cost about 6-7 instead of 5 ms per round, and a token above 8 may cost about 0.2 ms less |
-| All of it, in bytes | About 37 MB for each token, and probably about 20 MB of that reach the RAM ([round-anatomy.md](round-anatomy.md), section 9) | 0.9-1.0 ms for each token at 20.9 GB/s |
+| All of it, in bytes | Calculated: about 37 MB for each token, of which probably about 20 MB reach the RAM ([round-anatomy.md](round-anatomy.md), section 9). **Measured since: about 40 MB,** see [below](#why-each-token-moves-about-40-mb) | Calculated: 0.9-1.0 ms for each token at 20.9 GB/s. **With 40 MB: 1.9 ms** |
 
-- **So more tokens are not quite free, even if the RAM alone is the limit.** The last line of the table makes about 7-8 ms for 8 more tokens. E109 predicts 6 ms.
+- **So more tokens are not free, even if the RAM alone is the limit.** As first calculated, the last line of the table makes about 7-8 ms for 8 more tokens. With the measured bytes, it is about 15 ms. The first prediction of E109 was 6 ms.
 - **Attention up to 8 tokens:** 16 query heads share 4 parts of the attention memory. The four heads of a part work together, and two tokens share a group of workers. That makes 4 groups for each part, and each of them reads the whole part.
 - **Attention from 9 tokens on:** that cooperation is switched off. Every head works alone, in blocks of 8 tokens. That makes 8 groups for each part with 9 to 16 tokens, and 12 with 17 to 24. A block is always computed in full, so 9 tokens cost as much as 16. The groups start together, and the cache of 4 MB probably serves most of these reads. That is not verified.
 - **E104 and E109 cannot show this part,** because `llama-bench` starts every pass with an empty text. With `-d 1000`, it would read 1,000 tokens once and restore that state before every pass, outside the timed part. 8 and 16 tokens would take about 25 s together (calculated).
 - **Trees should always have the same number of places,** because the engine records its GPU commands and reuses them only as long as nothing in the pass changes its size.
+
+### Why each token moves about 40 MB
+
+**Added on 25 December 2026, after 12:45 (UTC-5).** Two short trials with the counters of the RAM showed 5.80 GB for a pass of 8 tokens and 6.12 GB for one of 16. That makes 40 MB for each token above 8. Everything else here is read in the source code or calculated.
+
+- **Part of it may not come from the tokens.** The counters also see the screen and Windows, and the pass of 16 tokens took 85 ms longer. So each GB/s of such traffic adds about 11 MB per token. By the source code, a token moves at most about 26 MB in `llama-bench`, or about 31 MB if inputs of the matrices are fetched from the RAM a second time.
+- **The cache can hardly help.** Between the step that writes a result and the step that reads it, a matrix of 10-40 MB usually passes through the 4 MB that all cores of the GPU share.
+- **No setting was found that changes this.** `llama-bench` already plans the places of the results for exactly the tokens of a pass. `llama-server` plans for 512 tokens, but uses the places in the same order. A smaller `-ub` would probably save 0-10% of these bytes, and prompts would be read more slowly.
+- **The largest results are the three with 12,288 values in each feed-forward block,** 48 KiB each. Each of them is written once and read once. That makes 9.4 MB per token in all 32 layers, about a third of the 26 MB.
+
+Two small changes to the engine could save half of these 9.4 MB. Neither has been written or tried:
+
+| Change | Saves per token | 16 tokens, hot laptop | What it takes | What could go wrong |
+|---|---|---|---|---|
+| Multiply the two halves of the block inside the second matrix step | 3.1 MB | At most 2.4 ms | One condition in the engine's code generator (`ggml-vulkan-codegen.cpp`, line 1549) and a build | The two matrix steps no longer overlap. A remark in the source says that this costs more than it saves, so the engine avoids it on purpose. Here, it may cost about 0.5 ms per pass with large groups and up to 2 ms with small ones (estimate). Then nearly nothing is left of the gain with 16 tokens |
+| Hand on one half in 16 instead of 32 bits | 1.6 MB | At most 1.2 ms | About 5 lines in `llama.dll` and a build | The rounding changes slightly, so the results have to be checked again |
+
+**Neither decides about branches:** together, they save at most about 0.2 ms for each token.
 
 ## 1. Why it is slow
 
@@ -181,7 +228,7 @@ Cost of a pass compared with one token. **Longer drafts pay off only if 12 token
 | Medium tile from 9 tokens on | Small patch | 2.6 | 2.7 | 2.8 | 2.9 | None |
 | Chunks of 8 tokens inside the GPU code ([yoga-ai, patch 0004][yoga-0004]) | Medium, needs porting | 2.2 | 2.3 | 3.4 | 4.6 | None for drafting. A safe fallback for short pieces of a prompt |
 | **Limit raised to 16 or 32** | **Small patch** | **1.3** (1.26-1.7) | **1.5** (1.4-2.3) | **1.9** (1.6-3.4) | **2.4** (1.8-4.6) | **Section 3** |
-| **The same with patches 0002 and 0003,** calculated on 25 December | **Built** | **1.12.** E104 predicts 1.16 (1.12-1.25) | **1.19.** E104 predicts 1.26 (1.19-1.46) | 1.4 | 1.6 | [New section](#new-9-to-16-tokens-with-all-three-patches-25-december). Above 16 tokens, the risks grow |
+| **The same with patches 0002 and 0003** | **Built** | 1.12 calculated. **Measured: 1.29 with large groups (E104), 1.17 with the best shape (E120)** | 1.19 calculated. **Measured: 1.58 with large groups (E104), 1.27 with the best shape (E120)** | 1.4, calculated | 1.6, calculated | [New section](#new-9-to-16-tokens-with-all-three-patches-25-december). Above 16 tokens, the risks grow |
 | Narrow tiles for GPUs without matrix units | Large patch, new GPU code | 1.3-2.0 | 1.3-2.0 | 1.6-2.5 | 1.6-2.5 | Rough guess; not better than the line above |
 
 ### Where the estimate for the proposed fix comes from
@@ -210,7 +257,7 @@ Every worker keeps a running total for each token. If these totals no longer fit
 
 ### The patch (sketch)
 
-**The finished file is `engines\patches\0001-vulkan-mmv-max-cols.patch`,** built by `engines\patches\build.cmd` together with two others (`research\round-anatomy.md`). That worked on 24 December at 14:34. Passes of up to 8 tokens have been timed with this DLL since then (E036, E037), but none with more, and the results have not been checked yet (E038).
+**The finished file is `engines\patches\0001-vulkan-mmv-max-cols.patch`,** built by `engines\patches\build.cmd` together with two others (`research\round-anatomy.md`). That worked on 24 December at 14:34. Passes of up to 16 tokens have been timed with this DLL since then (E036, E037, E104, E107, E120, E121). Whether its results are right is checked separately (E038).
 
 ```cpp
 // ggml-vulkan-types.h, line 456: size of the program tables (was 8)
@@ -297,7 +344,7 @@ A branching draft also checks second choices, for example two candidates for the
 
 - **Folder:** `engines\src\` and a new engine folder, both inside the project.
 - **Changes on the system:** none. No installation, no administrator rights, no registry, no PATH.
-- **Decision:** as I read the project rules, this is not a system-wide install. The build was approved on 24 December for patches 0001-0003 and finished at 14:34. Since then, its passes of up to 8 tokens have been timed (E036, E037), but none with more.
+- **Decision:** as I read the project rules, this is not a system-wide install. The build was approved on 24 December for patches 0001-0003 and finished at 14:34.
 
 **Steps, in a shell opened with `vcvars64.bat`:**
 
@@ -343,7 +390,7 @@ python -B engines\patches\passes.py stop
 - **The calculations of both tests have a test of their own:** `python -B engines\patches\test_many_tokens.py`, a few seconds with made-up passes, no engine.
 - **Both also read the watts** of the chip and its graphics unit, and work out the energy of a pass for each shape and number of tokens. In long texts, heat probably slows the RAM down, so a shape that needs less energy may be worth more there than one that is a little faster. In the records of E085, 4 rows needed about 7% less energy than 2 rows with 8 tokens, although they took 0.9% longer. Only two short runs show that ([round-anatomy.md](round-anatomy.md), section 6). The first test takes 8-12 readings of about a second for each case. Differences below about 4% will hardly show in them (estimate).
 - **Predictions and limits** are in the ledger. The most important number is the time for each token above 8. For the energy, no limit was fixed.
-- **Neither has run with an engine so far.** Only their calculations are tested.
+- **The first one has run** (E104 and E107, 25 December, from 12:03 on). The one for the hot laptop has not. It now belongs to `python -B engines\patches\hot_shapes.py`, with small groups for the 16 tokens.
 
 **The older test (E039),** for the raised limit alone, follows here unchanged. `python -B engines\patches\passes.py limit` runs its step 2.
 
@@ -382,7 +429,7 @@ python -B engines\patches\passes.py stop
 
 ## 7. Other benefits
 
-- **Several chats at once (row 9):** 16 chats would write about 65 tok/s in total (41-70) instead of 27. Today's best is about 41 with 8 chats. Calculated from pass times only: separate chats cost extra, which is not included. **With all three patches, the same calculation gives about 80** (25 December).
+- **Several chats at once (row 9):** 16 chats would write about 65 tok/s in total (41-70) instead of 27. Today's best is about 41 with 8 chats. Calculated from pass times only: separate chats cost extra, which is not included. **With all three patches and small groups, the same calculation gives about 75,** from the times of E120 (25 December).
 - **Drafting in two or more chats at once** also needs passes of more than 8 tokens (two chats with 7 guesses each make 16), so it probably runs into the same jump today.
 - **Short pieces of a prompt** (9-32 tokens) would be read in about 0.2-0.4 s instead of 0.6 s.
 
@@ -404,10 +451,11 @@ python -B engines\patches\passes.py stop
 
 ## 10. Not verified
 
-- The fix is built, but no pass of more than 8 tokens has been timed with it. So no cost with it has been measured on this chip.
+- What a pass of 16 tokens costs on the hot laptop (E109). On the cool one, passes of up to 16 tokens have been timed.
 - That the DLL with the patches gives the same results as the official one (E038 will show it). Without its switches, it is as fast as the official one: within 1.1% in E036.
-- That the driver keeps the totals of 16 tokens in the registers, above all with 4 rows, and how it hands out the shared memory. Only the measurement shows that.
-- What attention costs with more than 8 tokens in a longer text, and how much of the additional traffic the caches keep away from the RAM. No planned test shows it.
+- Why 4 rows get so slow from 12 tokens on. The times speak for too few registers, but no figure from the driver confirms it.
+- What attention costs with more than 8 tokens in a longer text. No planned test shows it.
+- How much of the measured 40 MB for each token belongs to the token itself, and how much to the screen and Windows.
 - That each token above 8 needs as much energy as those before it, and how fast the RAM follows the heat of the chip.
 - That the Windows driver runs this program with 8 workers per thread, as assumed. The tests speak for it: with 16 set by hand, the times changed (E036).
 - `-ub 8` together with DFlash, and how well a confidence limit works.
@@ -418,7 +466,7 @@ python -B engines\patches\passes.py stop
 - **Upstream:** [#34078][i-34078], [#25356][i-25356], [#34152][i-34152], [PR #27652][pr-27652], [PR #10991][pr-10991] (origin of the limit), [PR #34507][pr-34507] (narrow tiles, AMD only: 36-41% faster at 9-16 tokens with our model), [PR #35529][pr-35529], [AGENTS.md][agents]. On the rows per group: [PR #27909][pr-27909], [PR #29679][pr-29679], [PR #32470][pr-32470], [PR #35836][pr-35836]
 - **Others:** [vulkancliff][cliff], [yoga-ai][yoga], [LunarG on `copy_only`][sdk-guide]
 - **On this type of GPU:** Intel on [threads, registers and shared memory][intel], on [how shared memory limits the groups][intel-slm] and on [the mode with more registers][intel-grf] (written for its data center chips), [Mesa's code for shared memory][mesa-slm], Chips and Cheese on [Meteor Lake][cc-mtl] and [Battlemage][cc-bmg]
-- **Measured data:** `results\first-session\074725_t1-gpu.json` (pass times), `results\drafting-ideas\dflash-7.rounds.json.gz` (logged rounds), `results\feasibility.md`, `experiments\LEDGER.md` (E020, E021, E025, E036, E037, E084, E085, E103), `results\patches\2026-12-25-0305-confirm\` (also the driver's limit for shared memory)
+- **Measured data:** `results\first-session\074725_t1-gpu.json` (pass times), `results\drafting-ideas\dflash-7.rounds.json.gz` (logged rounds), `results\feasibility.md`, `experiments\LEDGER.md` (E020, E021, E025, E036, E037, E084, E085, E103, E104, E107, E120, E121), `results\patches\2026-12-25-0305-confirm\` (also the driver's limit for shared memory)
 
 [types-456]: https://github.com/ggml-org/llama.cpp/blob/b13683/ggml/src/ggml-vulkan/ggml-vulkan-types.h#L456
 [cpp-1888]: https://github.com/ggml-org/llama.cpp/blob/b13683/ggml/src/ggml-vulkan/ggml-vulkan.cpp#L1888

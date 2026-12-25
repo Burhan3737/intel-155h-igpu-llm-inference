@@ -1,5 +1,36 @@
 # Branching drafts: what they would take for our model, and whether to build them
 
+## Plan for up to 15 places with DFlux (N25)
+
+**Written on 25 December 2026, 09:58 (UTC-5), before any line of the patch.** From the source of b13683 and the open pull requests. Nothing was built or timed, and every figure is calculated unless marked. The words are explained in the older part below.
+
+**State, added the same day after 12:45: on hold.** Three of the patches below are written, `0009`, `0010` and `0012` in `engines\patches\branches\`, and the rules for choosing and following the branches in `rules.py`. A fourth one was added there, `0013`: it lets one process use one shape of the GPU program for up to 8 tokens and another above. **Nothing was compiled.** The branches wait because of the price of a token above 8:
+
+- **Time:** measured in single passes on the cool laptop, it was 10.6 ms with the shape of the GPU program that is best for 8 tokens (E104), and 4.3 ms with the best one for 16 (E120). That is still too much for 15 places in short answers (calculated). For long texts, E109 decides, with limits fixed before the run.
+- **Bytes:** 8 more tokens moved about 320 MB more (6.12 instead of 5.80 GB per pass, two short trials with the counters of the RAM), not the 120-210 MB calculated below. On the hot laptop, that alone takes about 2 ms per token.
+
+**Nothing in the source rules it out. But 8 more tokens in a pass are not free in bytes:** they move about 120-210 MB more per round, with or without branches. The low figure assumes that half of the intermediate results stay in the GPU's cache, the high one that nothing does ([round-anatomy.md](round-anatomy.md), section 9: up to 34 MB per token). **A limit of 50 MB cannot be met by any design.** At the 20.3 GB/s of the hot laptop, that is 6-10 ms per round, or 0.7-1.3 ms for each token above 8, of the 2.1 ms that E103 allows. The branches themselves add less than 1 MB. In `results\heat\budget.md`, 2.67x becomes about 2.6x, and 3.01x about 2.9x.
+
+| Part | Where | What changes |
+|---|---|---|
+| Choosing the places | `common` | DFlux offers 16 candidates for each of its 7 places, scored after each candidate of the place before. The 7, 11 or 15 most likely paths are taken, as in `more_branches.py`. No extra pass |
+| Order of the guesses | `common` | Depth first, the likeliest continuation first. Then most guesses follow their parent directly, and little has to be repeated |
+| Attention (8 layers) | `llama.dll` | Every guess names its parent. The mask shows it only its ancestors, and its position is its depth. From #35096, extended to positions in four parts |
+| Short mix (24 layers) | both DLLs | A new GPU program reads the three ancestors of each token through a list. It also drops two copies, which saves up to 60 MB per round. That is counted above |
+| Running state (24 layers) | both DLLs | The GPU program gets a list of steps. After the last known token, it keeps a second copy of the 8 numbers of each worker. At a new branch, it goes back to them and repeats the ancestors. With 15 places, a round goes back 3.9 times and repeats 9.7 updates (counted on the recording of E049), about 0.7 ms |
+| Undoing | `llama.dll` | The memory notes which guesses were accepted, and the next pass replays exactly these. Rejected cells of the attention memory are removed |
+| Accepting, DFlux's memory | `common`, server | Follows the 9B's tokens through the tree. DFlux gets only the states of the accepted path |
+
+- **Switch:** `LLAMA_BRANCHES=1`, and the existing option `--spec-draft-n-max` sets the places (7, 11 or 15). Without the switch, 15 is cut to 7 as today.
+- **With the other patches:** 0001 is needed (`GGML_VK_MMV_MAX_COLS=16`). Without it, a pass of 16 takes about 3.5 times as long as a pass of 1 (E020). 0002 stays as it is; E107 chooses the shape. 0003 gets a variant with the list. 0004 to 0008 need no change, because only accepted guesses get scores. The new patch for `llama.dll` must apply with and without them.
+- **Safety:** an engine without the matching GPU program would ignore the list and write wrong text. So `llama.dll` asks the backend first and refuses.
+- **Smallest version that can be timed:** `ggml-vulkan.dll` and `llama.dll`, which the project can already build, plus a Python driver like `record_rounds.py`, which chooses the places and accepts. It times whole rounds and whole answers, with a chain of 7 as the control in the same program. The server comes second: then `llama-common.dll`, the server and its library have to be built together, because their data structures must match.
+- **Order:** the test, `0009` (GPU), `0010` (`llama.dll`), `0011` (common and server), `0012` (processor version, only for the test).
+
+**What could still spoil it:** whether the GPU's compiler keeps the second copy in registers (if not, about 1.6 ms for each way back, so about 6 ms per round); how much of the traffic the cache absorbs (E109 shows it); and the usable tokens themselves (E117).
+
+## The design for 7 places, 24 December 2026
+
 **Final version, 24 December 2026, 09:23. Result of the count in section 5 added at 12:05.** A design on paper: read from the source of llama.cpp b13683, open pull requests and papers. Nothing was built. The token counts come from the logged rounds of tests E011 and E015. **All costs are calculated or estimated, none is timed.**
 
 ## Answer first

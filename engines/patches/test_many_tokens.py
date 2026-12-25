@@ -59,7 +59,7 @@ def summary(blocks, problem=None, log=CONFIRMED):
     """What many_tokens.py would write about these blocks, by headings."""
     parts = {}
     out = "\n".join(json.dumps({"n_prompt": n, "samples_ns": [round(1e6 * x) for x in ms]}) for n, ms in blocks)
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as folder:
         s = types.SimpleNamespace(folder=Path(folder), save=lambda title, lines: parts.update({title: "\n".join(lines)}),
                                   during=lambda key, a, b: {"gpu_mhz": 1950, "tzs1_c": 60}[key])
         mt.report_blocks(s, Meters(blocks), problem, out, log)
@@ -88,7 +88,7 @@ def cool(each=4.0, saves=6.0, slower=1.0, rounds=mt.ROUNDS):
 
 def cool_report(found, failed=None):
     parts = {}
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as folder:
         s = types.SimpleNamespace(folder=Path(folder), save=lambda title, lines: parts.update({title: "\n".join(lines)}))
         mt.report(s, found, failed, 173.5, {})
         if parts:

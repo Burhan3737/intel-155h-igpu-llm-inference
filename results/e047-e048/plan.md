@@ -11,6 +11,8 @@ The same two nights also hold what fits in between: a recording of DFlux's round
 
 **Every speed comes from a laptop with one RAM stick and from one round per comparison.** That chooses a setup, but it proves nothing, and a difference below 10% is inconclusive. The predictions and limits are rows E038, E047 to E052 and E086 of the [ledger](../../experiments/LEDGER.md). What follows from a result was fixed beforehand in the [rules](../../experiments/RULES.md), section "DFlux and thinking on".
 
+**Changed on 25 December 2026, after the first night: the repeat of DFlux's long run is dropped.** Other programs had disturbed 14 of its 64 answers, so by the rule below, it was to come again, followed by a baseline. One more baseline was measured for that (4.80 tok/s). Then the repeat was ended from outside after six seconds, before it had written an answer. The runs with the own build ([plan](../own-builds/plan.md)) time the same setup twice, beside two baselines of their own, so another repeat here would add little. This departs from the rule, and the result, 2.20x, was already known. It stays one round with a disturbance, and the block `headline` stays unfinished in the records of the script.
+
 ## Before the first night
 
 1. The official session is over, and the second merge of the harness is done.

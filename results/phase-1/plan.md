@@ -19,7 +19,7 @@ Phase 1 tests the well-known settings of llama.cpp on this laptop. The plain bas
    ```
 
    Three switches only work with real helpers, so blocks T2-gpu, T2-cpu and 6 are their first test: `--spec-synth-len`, `-devd` and `GGML_VK_DISABLE_MMVQ`.
-6. `python -B bench\bench.py check` finds no problem.
+6. `python -B bench\bench.py check` finds no problem except the optional `main-q4-0`. Because of that file it returns 1, so do not chain the start to it with `&&`.
 7. The lid is open, the original charger is connected, and nobody uses the laptop.
 
 ## Start, stop, go on
@@ -41,6 +41,7 @@ python -B bench\watched_run.py results\phase-1\others-1.csv python -B results\ph
 | repeat a block | `python -B results\phase-1\session.py --again 25`, then start again. The old records stay |
 
 - **The script stops by itself** if the lid is closed, the charger is disconnected, the processor is held at a very low clock, or a baseline fails twice in a row.
+- **No timed run touches the time from 03:30 to 04:20,** because Windows may scan for viruses then. The script waits, and the block goes on afterwards.
 - **A setting that fails is a result,** and its block goes on. An engine that leaves less than 2 GiB of RAM free is ended, and so is one that takes more than twice the expected time plus 20 minutes. Both count as failed.
 - **After every block,** the script writes `results.md`. It also shows how many answers were disturbed by other programs. If that is more than a fifth of a run's answers, repeat the block.
 - **Publishing,** only while nothing runs: `python -I tools\public_copy.py`, stage its copies together with this folder, `python -I tools\check_public.py`, then commit and push.

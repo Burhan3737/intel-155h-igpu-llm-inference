@@ -1,13 +1,14 @@
-r"""Tests of session.py, report.py and the lists beside them, with the stand-in engine of the harness. They start no real engine and write only
-to a temporary folder of the harness.
+r"""Tests of session.py, report.py and the lists beside them and in results\e047-e048, with the stand-in engine of the harness. They start no real
+engine and write only to a temporary folder of the harness.
 
     python -B results\phase-1\test_session.py [name of a class or test]
 
-Lists and Small take a second, Work about 5 minutes. Rehearsal goes through every real block and the commands of plan.md with the stand-in
-engine, about 20 minutes. Never beside a timed run.
+Lists, NightList and Small take a second, Work about 5 minutes, Night and NightRehearsal about 4. Rehearsal goes through every real block and the
+commands of plan.md with the stand-in engine, about 20 minutes. Never beside a timed run.
 The variable PHASE1_HARNESS names another folder than bench, for example bench-next.
 """
 import contextlib
+import csv
 import datetime as dt
 import io
 import json
@@ -26,10 +27,12 @@ import bench  # noqa: E402
 import clock_probe  # noqa: E402
 import compare  # noqa: E402
 import test_bench  # noqa: E402, for its laboratory
+import watched_run  # noqa: E402
 import winsys  # noqa: E402
 
 HERE, ROOT = session.HERE, session.ROOT
 BLOCKS = session.load_blocks()
+NIGHT = ROOT / "results/e047-e048"
 PLAN = (HERE / "plan.md").read_text(encoding="utf-8")
 LEDGER = (ROOT / "experiments/LEDGER.md").read_text(encoding="utf-8")
 ROWS = {*range(1, 10), 13, 16, 17, *range(19, 30)}  # Phase 1
@@ -371,6 +374,288 @@ class Work(Calls):
         self.assertIn("The report failed: ValueError('broken')", (self.here / "results.md").read_text(encoding="utf-8"))
 
 
+SCRIPT = """import pathlib, sys
+print("called with", *sys.argv[1:])
+if pathlib.Path("engines/IN-USE.txt").exists():
+    sys.exit("the engine lock is not free")
+if sys.argv[1] == "wait":
+    import time
+    time.sleep(60)
+sys.exit("something went wrong" if sys.argv[1] == "fail" else 0)
+"""
+
+TWO = """
+[[block]]
+id = "timed"
+title = "Three timed runs"
+ledger = ["E900"]
+set = "short"
+repeat_disturbed = true
+runs = [
+    { run = "server-default", min = 1 },
+    { run = "server-fa-off", min = 1 },
+]
+
+[[block]]
+id = "other"
+title = "Another timed block"
+ledger = ["E901"]
+set = "short"
+runs = [
+    { run = "server-gpu", min = 1 },
+]
+
+[[block]]
+id = "count"
+title = "Only counts"
+ledger = ["E902"]
+set = "short"
+untimed = true
+baselines = 0
+runs = [
+    { run = "server-ctx32k", min = 1 },
+]
+"""
+
+
+class NightCalls(Calls):
+    """With a clock that a test can set, and a small program in place of the others."""
+    blocks = TWO
+
+    def setUp(self):
+        super().setUp()
+        (self.dir / "other.py").write_text(SCRIPT, encoding="utf-8")
+        self.ahead = dt.timedelta(0)
+        for p in (mock.patch.object(session, "ROOT", self.dir), mock.patch.object(session, "LAST_LINE_S", 0),
+                  mock.patch.object(session, "now", lambda: dt.datetime.now() + self.ahead)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def write(self, text):
+        (self.here / "blocks.toml").write_text(text, encoding="utf-8")
+
+    def set_clock(self, time):
+        """From now on, the script believes that this is the time."""
+        self.ahead = dt.datetime.fromisoformat(f"2026-12-25 {time}") - dt.datetime.now()
+
+
+class Night(NightCalls):
+    """What the list for E047 and E048 needs in addition: other programs, conditions, the closed hours and disturbed runs."""
+
+    def test_nothing_timed_runs_at_the_closed_hours(self):
+        self.set_clock("03:20")
+        self.during("server-default", lambda _: self.set_clock("03:29"))
+        self.during("server-ctx32k", lambda _: self.set_clock("04:19:57"))
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+        self.assertEqual(self.ran("timed"), [(0, "server-default", "ok"), (1, "server-fa-off", "ok"), (2, "server-default", "ok")],
+                         "no extra baseline after a pause that was planned")
+        text = self.out.getvalue()
+        for earlier, later in (("block timed goes on after 04:20", "block count: Only counts"), ("block count is finished", "Waiting"),
+                               ("Waiting", "step 2 of 3, server-fa-off: ok"), ("block timed is finished", "block other: Another")):
+            self.assertLess(text.index(earlier), text.index(later), text)
+
+    def test_nothing_begins_that_would_touch_the_closed_hours(self):
+        self.set_clock("03:26")
+        self.assertEqual(self.go("timed", "--until", "04:10"), 1)
+        self.assertIn("block timed: would end at about 04:24, after 04:10", self.out.getvalue())
+        self.during("server-ctx32k", lambda _: (self.here / "STOP").touch())
+        self.assertEqual(self.go(), 1)
+        self.assertEqual([bool(self.state(b)) for b in ("timed", "other", "count")], [False, False, True], self.out.getvalue())
+
+    def test_a_disturbed_run_comes_again_with_a_baseline(self):
+        def busy(rec, _):
+            """As if another program had been busy during the first run of server-fa-off."""
+            first = min(p.stem for p in self.records() if "server-fa-off" in p.name)
+            return "**5 of 5**" if rec["run_id"] == first else "0 of 5"
+        with mock.patch.object(report, "disturbed", busy):
+            self.assertEqual(self.go("timed"), 0, self.out.getvalue())
+            runs = self.state("timed")["runs"]
+            self.assertEqual([(r["step"], r["name"], r["disturbed"]) for r in runs], [
+                (0, "server-default", ""), (1, "server-fa-off", "5 of 5"), (2, "server-default", ""), (1, "server-fa-off", ""), (-1, "server-default", "")])
+            self.assertIn("other programs disturbed server-fa-off (5 of 5)", self.out.getvalue())
+            self.assertIn("| **5 of 5** |", (self.here / "results.md").read_text(encoding="utf-8"))
+            # If there is no time for that, everything else goes on, and the repetition is left for later.
+            (self.here / "state.json").unlink()
+            for p in self.records():
+                p.unlink()
+            with mock.patch.object(session, "end_of", lambda block, numbers, at: at + dt.timedelta(hours=9 * (session.EXTRA in numbers))):
+                self.assertEqual(self.go("--until", f"{dt.datetime.now() + dt.timedelta(hours=1):%H:%M}"), 1, self.out.getvalue())
+            self.assertIn("nothing else can begin. block timed: would end at about", self.out.getvalue())
+            self.assertTrue(self.state("other")["done"] and self.state("count")["done"] and not self.state("timed")["done"])
+            self.assertEqual(self.go("timed"), 0, self.out.getvalue())
+            self.assertEqual([r[0] for r in self.ran("timed")], [0, 1, 2, -1, 1, -1], "somebody may have used the laptop meanwhile")
+
+    def test_programs(self):
+        self.write(TWO.split("[[block]]\nid = \"other\"")[0] + """
+[[block]]
+id = "after"
+title = "Gets the names of the runs"
+ledger = ["E903"]
+after = ["timed"]
+programs = [
+    { run = "-I -B other.py count", of = "timed", runs = ["server-default", "server-fa-off"], min = 1 },
+    { run = "-I -B other.py fail", min = 1 },
+    { run = "-I -B other.py third", min = 1 },
+]
+
+[[block]]
+id = "never"
+title = "Its condition is not met"
+ledger = ["E904"]
+worked = ["after"]
+programs = [{ run = "-I -B other.py fourth", min = 1 }]
+""")
+        self.assertEqual(self.go(), 1)
+        self.assertIn("STOPPED: nothing else can begin. block never: block after did not work", self.out.getvalue())
+        self.assertEqual(self.ran("after"), [(0, "other.py count", "ok"), (1, "other.py fail", "failed"), (2, "other.py third", "skipped")])
+        output = (self.here / "output-after.txt").read_text(encoding="utf-8")
+        ids = [r["run_id"] for r in self.state("timed")["runs"]]
+        self.assertIn(f"called with count {' '.join(ids)}\n", output)
+        self.assertIn("exit code 1: something went wrong", self.out.getvalue())
+        self.assertIn("| `other.py fail` | failed: exit code 1: something went wrong |", (self.here / "results.md").read_text(encoding="utf-8"))
+
+    def test_a_program_ends_at_once_if_somebody_asks(self):
+        self.write('[[block]]\nid = "p"\ntitle = "One program"\nledger = ["E903"]\nprograms = [{ run = "-I -B other.py wait", min = 1 }]\n')
+        timer = threading.Timer(3, lambda: (self.here / "STOP").write_text("now", encoding="utf-8"))
+        timer.start()
+        began = dt.datetime.now()
+        self.assertEqual(self.go(), 1)
+        self.assertLess(dt.datetime.now() - began, dt.timedelta(seconds=20))
+        self.assertEqual(self.ran("p"), [(0, "other.py wait", "repeat")])
+        self.assertIn("ENDED: the file STOP says now", (self.here / "output-p.txt").read_text(encoding="utf-8"))
+        (self.here / "STOP").unlink()
+        self.write((self.here / "blocks.toml").read_text(encoding="utf-8").replace("other.py wait", "other.py quick"))
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+
+    def test_the_list_may_be_in_another_folder(self):
+        other = self.dir / "somewhere"
+        other.mkdir()
+        for name in session.PLAN:
+            (other / name).write_text((self.here / name).read_text(encoding="utf-8").replace("Only counts", "In another folder"), encoding="utf-8")
+        self.assertEqual(self.go("--folder", "somewhere", "count"), 0, self.out.getvalue())
+        self.assertIn("In another folder", (other / "results.md").read_text(encoding="utf-8"))
+        self.assertTrue(list((self.dir / "results/raw/plans").glob("*_somewhere-plan.md")))
+        self.assertFalse((self.here / "state.json").exists())
+        self.assertEqual(self.go("--folder", "nowhere"), 3)
+
+    def test_unknown_names_in_the_list(self):
+        self.write(TWO.replace('set = "short"\nuntimed', 'after = ["nonsense"]\nset = "short"\nuntimed')
+                   + '[[block]]\nid = "p"\ntitle = "x"\nledger = []\nprograms = [{ run = "-B missing.py", min = 1 }]\n')
+        self.assertEqual(self.go(), 3)
+        self.assertIn("block count: there is no block nonsense; block p: there is no missing.py", self.out.getvalue())
+
+
+class NightRehearsal(NightCalls):
+    """The real list for E047 and E048, from the first block to the last. The programs only print what they were called with."""
+    blocks = (NIGHT / "blocks.toml").read_text(encoding="utf-8")
+
+    def setUp(self):
+        super().setUp()
+        for run in (self.cfg["defaults"], *self.cfg["runs"].values()):
+            run.update(headline_warmup_minutes=0.02, headline_minutes=0.1)
+        self.cfg["variations"]["thinking"]["headline_minutes"] = 0.1
+        for script in ("research/read_back.py", "research/record_rounds.py", "engines/patches/passes.py"):
+            (self.dir / script).parent.mkdir(parents=True, exist_ok=True)
+            (self.dir / script).write_text(SCRIPT, encoding="utf-8")
+        (self.dir / "results/patches/x").mkdir(parents=True)
+        (self.dir / "results/patches/x/choice.json").write_text("{}", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(bench.record_reference(self.cfg, bench.find_run(self.cfg, "server-cpu"), "earlier"))
+        for name, tps in (("server-default", "300"), ("server-igpu-dflash", "500"), ("server-igpu-dflux", "900")):
+            self.cfg["runs"][name]["env"]["LLAMA_FAKE_TPS"] = tps
+
+    def finished_in_order(self):
+        """All blocks with results, by the time at which they ended."""
+        return re.findall(r"block ([\w-]+)(?: is finished|: ok$)", self.out.getvalue(), re.M)
+
+    def test_both_nights(self):
+        self.set_clock("23:00")  # only the seconds that all of this really takes go by, so with an earlier start there would be time for the rest
+        with mock.patch.object(session, "thinking_problem", return_value=None):
+            self.assertEqual(self.go("--until", "08:00"), 1)
+        self.assertIn("STOPPED: nothing else can begin. block thinking: would end at about", self.out.getvalue())
+        self.assertEqual(list(dict.fromkeys(self.finished_in_order())), ["questions", "trial", "short", "recording", "headline", "read-back", "count", "e038"],
+                         self.out.getvalue())
+        self.assertEqual([r[1:] for r in self.ran("headline")], [(n, "ok") for n in (
+            "server-default", "server-igpu-dflash", "server-igpu-dflux", "server-cpu", "server-default")])
+        ids = [r["run_id"] for r in self.state("headline")["runs"] if r["name"] != "server-cpu"]
+        self.assertIn(f"called with count {' '.join(ids)}\n", (self.here / "output-read-back.txt").read_text(encoding="utf-8"))
+        # The second night
+        self.set_clock("21:05")
+        self.assertEqual(self.go("thinking", "thinking-read-back"), 1)
+        self.assertIn("block thinking: server-default may need 10 minutes for 20 answers of this length", self.out.getvalue())
+        with mock.patch.object(session, "thinking_problem", return_value=None):
+            self.assertEqual(self.go("thinking", "thinking-read-back"), 0, self.out.getvalue())
+        self.assertEqual([r[1] for r in self.ran("thinking")], ["server-default+thinking", "server-igpu-dflash+thinking", "server-default+thinking"])
+        text = (self.here / "results.md").read_text(encoding="utf-8")
+        for expected in ("# E047 and E048: DFlux, and thinking on\n", "## Block short: ", "| `server-igpu-dflux` | `server-default` | writing, tok/s |",
+                         "| see RULES.md |", "| `research/read_back.py trial` | ok |", "| `server-igpu-dflash+thinking` | `server-default+thinking` |"):
+            self.assertIn(expected, text)
+        self.assertNotIn("The report failed", text)
+        c = compare.compare(bench.raw_folder(False), "server-default+thinking", "server-igpu-dflash+thinking", self.state("thinking")["session"], True)
+        self.assertEqual((c["kind"], c["rounds"]), ("headline", 1))
+
+    def test_if_dflux_fails_the_ten_questions(self):
+        self.cfg["runs"]["server-igpu-dflux"]["env"]["LLAMA_FAKE"] = "wrong-answer"
+        (self.dir / "results/patches/x/choice.json").unlink()
+        self.assertEqual(self.go("questions", "short", "recording", "headline", "e038"), 1)
+        self.assertIn("block short: server-igpu-dflux has not passed the ten questions; block recording: server-igpu-dflux was not faster than", self.out.getvalue())
+        self.assertIn("block e038: there is no results/patches/*/choice.json yet", self.out.getvalue())
+        self.assertEqual([r[1:] for r in self.ran("headline")], [("server-default", "ok"), ("server-igpu-dflash", "ok"), ("server-igpu-dflux", "skipped"),
+                                                                 ("server-cpu", "ok"), ("server-default", "ok")])
+
+    def test_if_dflux_is_only_faster_in_the_headline(self):
+        self.cfg["runs"]["server-igpu-dflux"]["env"]["LLAMA_FAKE_TPS"] = "400"
+        self.during("server-igpu-dflash", lambda _: self.cfg["runs"]["server-igpu-dflux"]["env"].update(LLAMA_FAKE_TPS="900"))
+        self.assertEqual(self.go("questions", "short", "recording", "headline"), 0, self.out.getvalue())
+        self.assertEqual(list(dict.fromkeys(self.finished_in_order())), ["questions", "short", "headline", "recording"])
+
+
+class Logs(test_bench.Folder):
+    def test_the_log_of_other_programs(self):
+        with open(self.dir / "others-1.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, watched_run.COLUMNS)
+            w.writeheader()
+            w.writerow({"time_utc": "2026-12-25T08:00:05+00:00", "cpu_other_pct": 7.5, "cpu_defender_pct": 6.25})
+        self.assertEqual(report.background(self.dir), [(dt.datetime(2026, 12, 25, 8, 0, 5, tzinfo=dt.timezone.utc), 7.5, 6.25)])
+
+
+class NightList(unittest.TestCase):
+    """results\\e047-e048: the list, its plan and the rules belong together."""
+
+    def setUp(self):
+        with mock.patch.object(session, "HERE", NIGHT):
+            self.listed, self.plan = session.load_list(), (NIGHT / "plan.md").read_text(encoding="utf-8")
+        self.every, self.cfg = {b["id"]: b for b in self.listed["block"]}, test_bench.CONFIG
+
+    def test_every_block_can_run_and_is_in_the_plan(self):
+        with mock.patch.object(session, "HERE", NIGHT):
+            self.assertEqual(session.problems(self.cfg, self.listed["block"]), [])
+        self.assertTrue(session.overview(self.listed["block"]) in self.plan, session.overview(self.listed["block"]))
+        for b in self.listed["block"]:
+            for row in b["ledger"]:
+                self.assertIn(f"| {row} |", LEDGER)
+
+    def test_the_commands_of_the_ledger_are_in_the_list(self):
+        def names(block):
+            return [s["run"] for s in session.steps(self.every[block])]
+        self.assertEqual(names("short"), ["server-default", "server-igpu-dflux", "server-igpu-dflash"])
+        self.assertEqual(names("headline"), ["server-default", "server-igpu-dflash", "server-igpu-dflux", "server-cpu", "server-default"])
+        self.assertEqual(names("thinking"), ["server-default+thinking", "server-igpu-dflash+thinking", "server-default+thinking"])
+        self.assertEqual(session.prepared(self.cfg, self.every["count"], session.steps(self.every["count"])[0])["cooldown_limit_s"], 0)
+
+    def test_the_times_fit_the_settings(self):
+        before = {k: session.minutes(b) for k, b in self.every.items()}
+        session.with_real_times(self.cfg, self.listed["block"])
+        self.assertEqual({k: session.minutes(b) for k, b in self.every.items()}, before)
+        begin = dt.datetime(2026, 12, 25, 21, 10)
+        ends = session.end_of(self.every["thinking"], range(3), begin)
+        self.assertEqual((ends.day, ends.hour), (26, 7), "two runs before the closed hours, one after")
+        for time in re.findall(r"by (\d\d:\d\d)", self.plan):
+            at = dt.datetime.fromisoformat(f"2026-12-25 {time}")
+            took = session.end_of(self.every["thinking"], range(3), at) - at
+            self.assertLess(took, dt.timedelta(hours=10.5), "the plan promises a start without a long wait")
+
+
 class Rehearsal(Calls):
     """Every real block, from its first run to its tables. Only the engine and the model files are not the real ones."""
     blocks = (HERE / "blocks.toml").read_text(encoding="utf-8")
@@ -437,6 +722,48 @@ class Small(unittest.TestCase):
         self.assertEqual(session.end_time("23:45", now), dt.datetime(2026, 12, 25, 23, 45))
         self.assertEqual(session.end_time("07:30", now), dt.datetime(2026, 12, 26, 7, 30))
 
+    def test_the_closed_hours(self):
+        def at(day, hour, minute=0):
+            return dt.datetime(2026, 12, day, hour, minute)
+        for begin, minutes, expected in ((at(25, 2), 85, at(25, 2)), (at(25, 2), 86, at(25, 4, 20)), (at(25, 3, 40), 1, at(25, 4, 20)),
+                                         (at(25, 4, 20), 500, at(25, 4, 20)), (at(25, 22), 325, at(25, 22)), (at(25, 22), 326, at(26, 4, 20))):
+            self.assertEqual(session.opening(begin, minutes), expected, (begin, minutes))
+        block = {"id": "x", "runs": [{"run": "a", "min": 60}, {"run": "b", "min": 60}]}  # 1.5 minutes for the check of the clock come first
+        self.assertEqual(session.end_of(block, [0, 1, 2], at(25, 0)), at(25, 3, 1) + dt.timedelta(seconds=30))
+        self.assertEqual(session.end_of(block, [0, 1, 2], at(25, 1)), at(25, 5, 20))
+        self.assertEqual(session.end_of({**block, "untimed": True}, [0, 1], at(25, 3)), at(25, 5))
+
+    def test_what_is_missing(self):
+        block = {"id": "x", "runs": [{"run": "a", "min": 1}, {"run": "b", "min": 1}, {"run": "c", "min": 1}]}
+
+        def left(*runs, resumed=False):
+            state = {"blocks": {"x": {"runs": [{"step": n, "status": s, "disturbed": d} for n, s, d in runs]}}}
+            return (session.resumed if resumed else session.missing)(block, state)
+        fine = [(n, "ok", "") for n in range(4)]
+        self.assertEqual((left(), left(*fine)), ([0, 1, 2, 3], []))
+        self.assertEqual(left(*fine[:2]), [2, 3])
+        self.assertEqual(left(*fine[:2], resumed=True), [-1, 2, 3])
+        self.assertEqual(left(*fine[:3], resumed=True), [3], "the baseline is next in any case")
+        disturbed = [fine[0], (1, "ok", "9 of 20"), (2, "ok", "8 of 20"), fine[3]]
+        self.assertEqual(left(*disturbed), [1, 2, -1])
+        self.assertEqual(left(*disturbed, (1, "ok", "")), [2, -1])
+        self.assertEqual(left(*disturbed, (1, "repeat", ""), (1, "failed", ""), (2, "ok", "7 of 20")), [-1], "only once, whatever comes of it")
+        self.assertEqual(left(*disturbed, (1, "ok", ""), (2, "ok", ""), (-1, "ok", "")), [])
+        self.assertEqual(left((0, "ok", "9 of 20"), *fine[1:]), [0], "this is a baseline itself")
+
+    def test_when_thinking_on_may_be_timed(self):
+        def rec(*tokens):
+            return {"config": {"max_tokens": 4096}, "repetitions": [{"phase": "warmup", "gen_tokens": 9999, "stop_reason": "limit"}, *(
+                {"phase": "measured", "gen_tokens": n, "stop_reason": "limit" if n == 4096 else "eos"} for n in tokens)]}
+        run = {"max_tokens": 4096, "headline_minutes": 160}
+        self.assertIsNone(session.thinking_problem(rec(*[2000] * 20), run))  # 40,000 tokens at 4.6 tok/s are 145 minutes
+        self.assertIn("may need 170 minutes for 20 answers", session.thinking_problem(rec(*[2300] * 20), run))
+        self.assertIsNone(session.thinking_problem(rec(*[2300] * 20), {**run, "headline_minutes": 170}))
+        self.assertIsNone(session.thinking_problem(rec(*[4096] * 2, *[1900] * 18), run), "two of 20 may reach the limit")
+        self.assertIn("3 of the 20 answers of the count reached the limit of 4096 tokens", session.thinking_problem(rec(*[4096] * 3, *[1500] * 17), run))
+        raised = session.thinking_problem(rec(*[4096] * 3, *[1500] * 17), {**run, "max_tokens": 8192})  # they may now take twice as long
+        self.assertIn("may need 190 minutes", raised)
+
     def test_who_goes_on(self):
         def c(kind="standard", passed=True, **ratios):
             return {"kind": kind, "quality": {"passed": passed}, "metrics": {m: {"ratio": r, "noise": 0.01} for m, r in ratios.items()}}
@@ -458,9 +785,11 @@ class Small(unittest.TestCase):
     def test_disturbed_answers(self):
         start = dt.datetime(2026, 12, 25, 8, tzinfo=dt.timezone.utc)
         answers = [{"phase": "measured", "started_utc": (start + dt.timedelta(seconds=60 * i)).isoformat(), "t_start_s": 0, "t_end_s": 30} for i in range(3)]
-        log = [(start + dt.timedelta(seconds=s), 20.0 if 60 <= s < 95 else 1.0) for s in range(0, 170, 5)]
+        log = [(start + dt.timedelta(seconds=s), 20.0 if 60 <= s < 95 else 1.0, 0.3) for s in range(0, 170, 5)]
         self.assertEqual(report.disturbed({"repetitions": answers}, log), "**1 of 3**")
         self.assertEqual(report.disturbed({"repetitions": answers[1:2] + answers[2:] * 4}, log), "1 of 5")
+        scan = [(at, others, 12.0 if others > 5 else 0.3) for at, others, _ in log]
+        self.assertEqual(report.disturbed({"repetitions": answers[1:2] + answers[2:] * 4}, scan), "**1 of 5, virus scan**", "a scan always counts")
         self.assertEqual(report.disturbed({"repetitions": answers}, []), "?")
 
     def test_same_text(self):

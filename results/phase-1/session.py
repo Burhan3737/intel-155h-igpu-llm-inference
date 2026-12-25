@@ -1,31 +1,40 @@
-r"""Works through the open tests of Phase 1, block after block. What is tested, and why: results\phase-1\plan.md.
+r"""Works through the open tests of Phase 1, block after block. What is tested, and why: results\phase-1\plan.md. It also does the list in
+another folder, such as that for E047 and E048: results\e047-e048\plan.md.
 
     python -B results\phase-1\session.py                 every block of blocks.toml that is not finished yet, in that order
     python -B results\phase-1\session.py 13a 13b         only these blocks
+    python -B results\phase-1\session.py --folder DIR    the list in this folder. DIR comes before everything else, then as here
     python -B results\phase-1\session.py --until 07:30   the same, but begins no block that would end later
     python -B results\phase-1\session.py --list          what is done and what is open. Starts nothing
     python -B results\phase-1\session.py --again 25      forgets the result of this block, so that it can be repeated; its records stay
 
 Every test is an ordinary run of the harness in bench\. This script adds:
-- it holds the engine lock from the first run to the last
+- it holds the engine lock from the first run to the last. Only programs that take the lock themselves get it meanwhile
 - it remembers in state.json what is done, so the same command continues after a stop or a restart
 - every block starts with a check under load that the processor runs at full speed, and is a session of its own
 - a block that was interrupted goes on with an extra baseline. If the harness has changed meanwhile, the block starts afresh
 - it ends an engine that leaves less than 2 GiB of RAM free or takes far longer than expected. That run counts as failed
 - a failed run does not end a block. After two in a row, the baseline has to show that the laptop is not at fault, before anything else is timed
+- no timed run touches the time from 03:30 to 04:20, when Windows may scan for viruses. Blocks that time nothing are done then, if there
+  are any that can begin. Otherwise it waits
+- a block can wait for others: for their end, for a passed check, or for a faster setup. Meanwhile, the next one on the list begins
+- in blocks that ask for it, a run that other programs disturbed is repeated once at the end, followed by a baseline
 - after every block, it writes the tables to results.md (report.py)
 
-To stop it, create a file named STOP in this folder: it ends after the current run, or at once if the file contains the word now.
-Delete the file before you go on. Exit codes: 0 everything asked for is done, 1 stopped, 3 not started.
+To stop it, create a file named STOP in the folder of the list: it ends after the current run, or at once if the file contains the word
+now. Delete the file before you go on. Exit codes: 0 everything asked for is done, 1 stopped or something is left, 3 not started.
 """
 import argparse
 import collections
+import contextlib
 import ctypes
 import datetime as dt
 import json
+import math
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -38,6 +47,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / os.environ.get("PHASE1_HARNESS", "bench")))  # the variable is for the tests in test_session.py
 import bench  # noqa: E402
 import clock_probe  # noqa: E402
+import compare  # noqa: E402
 import winsys  # noqa: E402
 
 import report  # noqa: E402, the other script in this folder
@@ -48,6 +58,11 @@ RESERVE_MIB = 2048  # of RAM that every engine has to leave free
 PROBE_MIN = 1.5
 EXTRA = -1  # stands for a run of the baseline that is not on the list
 NO_COOLING_S = 15  # the ten questions measure no speed, so they need not wait for a cool laptop
+CLOSED = dt.time(3, 30), dt.time(4, 20)  # Windows starts a virus scan at this hour if nobody uses the laptop
+MARGIN_MIN = 5  # a timed run has to be over this long before
+LAST_LINE_S = 6  # until watched_run.py has written what other programs did during the last answer
+SLOWEST_TPS = 4.6  # the least that server-default writes in continuous writing, by the prediction of E047
+UNFINISHED = 2  # so many answers of the count for E048 may reach the token limit, by experiments\RULES.md
 SPOILED = re.compile(r"AC power|\blid\b|throttled|another engine is running")  # errors of the harness that do not come from the setup
 
 
@@ -55,12 +70,21 @@ class Stop(Exception):
     """Ends the call. The next one continues where this one stopped."""
 
 
+def now():
+    return dt.datetime.now()
+
+
 def say(text):
-    print(f"{dt.datetime.now():%H:%M:%S} {text}", flush=True)
+    print(f"{now():%H:%M:%S} {text}", flush=True)
+
+
+def load_list():
+    """blocks.toml: the blocks, and for another list than Phase 1 also its title, an introduction for its report and the text for the lock."""
+    return tomllib.loads((HERE / "blocks.toml").read_text(encoding="utf-8"))
 
 
 def load_blocks():
-    return tomllib.loads((HERE / "blocks.toml").read_text(encoding="utf-8"))["block"]
+    return load_list()["block"]
 
 
 def load_state():
@@ -77,29 +101,82 @@ def save(state):
 # ---------------------------------------------------------------- the list
 
 def steps(block):
-    """Everything a block does, in order: its runs, its baselines once more, then the ten questions."""
-    runs = block["runs"] * block.get("rounds", 1) + block["runs"][:block.get("baselines", 1)]
-    return [dict(r, kind=block.get("kind")) for r in runs] + [dict(q, kind="quality") for q in block.get("quality", [])]
+    """Everything a block does, in order: its runs, its baselines once more, then the ten questions, or programs."""
+    runs = block.get("runs", [])
+    runs = runs * block.get("rounds", 1) + runs[:block.get("baselines", 1)]
+    return [dict(r, kind=block.get("kind")) for r in runs] + [dict(q, kind="quality") for q in block.get("quality", [])] + [
+        dict(p, kind="program") for p in block.get("programs", [])]
+
+
+def command(step):
+    """A program and what it shall do, without the options for Python itself."""
+    return " ".join(x for x in step["run"].split() if not x.startswith("-"))
 
 
 def timed(block):
-    """How many of the steps are timed runs. They come first."""
-    return len(steps(block)) - len(block.get("quality", []))
+    """How many of the steps are ordinary runs. They come first."""
+    return len(steps(block)) - len(block.get("quality", [])) - len(block.get("programs", []))
+
+
+def clocked(block, number):
+    """Does this step measure a speed, so that the laptop has to be cool and quiet?"""
+    return number < timed(block) and not block.get("untimed")
 
 
 def missing(block, state):
-    """The numbers of the steps that still have to be done. If the block was interrupted between two timed runs, an extra baseline comes
-    first, because nobody knows what the laptop did meanwhile."""
+    """The numbers of the steps that still have to be done. Once all runs are there, the disturbed ones come again, each only once. If the
+    last run is then none of the baseline, another baseline follows."""
     todo = steps(block)
-    done = {r["step"] for r in state["blocks"].get(block["id"], {}).get("runs", []) if r["status"] != "repeat"}
-    left = [i for i in range(len(todo)) if i not in done]
-    interrupted = done & set(range(timed(block))) and left and left[0] < timed(block) and todo[left[0]]["run"] != todo[0]["run"]
-    return [EXTRA, *left] if interrupted else left
+    runs = [r for r in state["blocks"].get(block["id"], {}).get("runs", []) if r["status"] != "repeat"]
+    tried = collections.Counter(r["step"] for r in runs)
+    left, ordinary = [i for i in range(len(todo)) if i not in tried], [r for r in runs if r["step"] < timed(block)]
+    if ordinary and not any(i < timed(block) for i in left):
+        again = [r["step"] for r in ordinary if r.get("disturbed") and r["step"] != EXTRA and tried[r["step"]] == 1]
+        last = again[-1] if again else ordinary[-1]["step"]
+        if (again or tried[last] > 1) and todo[max(last, 0)]["run"] != todo[0]["run"]:
+            again.append(EXTRA)
+        left = again + left
+    return left
+
+
+def resumed(block, state):
+    """The same for a block that begins now. If it was interrupted between two timed runs, an extra baseline comes first, because nobody
+    knows what the laptop did meanwhile."""
+    left = missing(block, state)
+    begun = any(r["status"] != "repeat" and clocked(block, r["step"]) for r in state["blocks"].get(block["id"], {}).get("runs", []))
+    todo = steps(block)
+    return [EXTRA, *left] if begun and left and clocked(block, left[0]) and todo[max(left[0], 0)]["run"] != todo[0]["run"] else left
 
 
 def minutes(block, numbers=None):
     todo = steps(block)
-    return sum(todo[max(i, 0)]["min"] for i in (range(len(todo)) if numbers is None else numbers)) + PROBE_MIN
+    numbers = range(len(todo)) if numbers is None else numbers
+    return sum(todo[max(i, 0)]["min"] for i in numbers) + PROBE_MIN * any(clocked(block, i) for i in numbers)
+
+
+def opening(at, length):
+    """When a timed run of so many minutes may begin: at once, or after the closed hours if it would touch them."""
+    for day in (at.date(), at.date() + dt.timedelta(days=1)):
+        begin, end = (dt.datetime.combine(day, t) for t in CLOSED)
+        if at < end and at + dt.timedelta(minutes=length + MARGIN_MIN) > begin:
+            return end
+    return at
+
+
+def end_of(block, numbers, at):
+    """When these steps would be done if they began at this time."""
+    todo = steps(block)
+    for i, number in enumerate(numbers):
+        length = todo[max(number, 0)]["min"] + PROBE_MIN * (not i and clocked(block, number))
+        at = (opening(at, length) if clocked(block, number) else at) + dt.timedelta(minutes=length)
+    return at
+
+
+def with_real_times(cfg, blocks):
+    """A headline run lasts at least as long as its settings say, plus the answer that is being written at the end, and the cooling before
+    it. So nobody has to change two files if the time is raised."""
+    for r, run in ((r, bench.find_run(cfg, r["run"])) for b in blocks if b.get("kind") == "headline" for r in b["runs"]):
+        r["min"] = max(r["min"], round(run["headline_warmup_minutes"] + run["headline_minutes"] + run["max_tokens"] / SLOWEST_TPS / 60 + 4.5, 1))
 
 
 def prepared(cfg, block, step):
@@ -126,13 +203,16 @@ def overview(blocks, state=None):
     for b in blocks:
         todo = steps(b)
         asked = sum(1 + ("reference" in s) for s in todo if s["kind"] == "quality")
-        names = ", ".join(named(b, i, r) for i, r in enumerate(b["runs"])) + (f"; all of it {b['rounds']} times" if "rounds" in b else "")
-        cells = [b["id"], b["title"], ", ".join(b["ledger"]), b.get("set", ""), f"{timed(b)}: {names}", str(asked or ""), f"{minutes(b):.0f}"]
+        names = ", ".join(named(b, i, r) for i, r in enumerate(b.get("runs", []))) + (f"; all of it {b['rounds']} times" if "rounds" in b else "")
+        count = sum(clocked(b, i) for i in range(len(todo)))
+        cells = [b["id"], b["title"], ", ".join(b["ledger"]), b.get("set", ""),
+                 f"{count}: {names}" if count else ", ".join([*([names] if names else []), *(f"`{command(p)}`" for p in b.get("programs", []))]),
+                 str(asked or ""), f"{minutes(b):.0f}"]
         if state:
             here, left = state["blocks"].get(b["id"]), [i for i in missing(b, state) if i != EXTRA]
             cells.append("" if not here else f"yes, {here['done']}" if not left else f"{len(todo) - len(left)} of {len(todo)} steps")
         lines.append(f"| {' | '.join(cells)} |")
-        total.update(blocks=1, timed=timed(b), asked=asked, minutes=minutes(b))
+        total.update(blocks=1, timed=count, asked=asked, minutes=minutes(b))
     lines.append(f"| **All** | {total['blocks']} blocks | | | **{total['timed']}** | **{total['asked']}** | "
                  f"**{total['minutes']:.0f}, about {total['minutes'] / 60:.0f} hours** |" + (" |" if state else ""))
     return "\n".join(lines)
@@ -140,18 +220,97 @@ def overview(blocks, state=None):
 
 def problems(cfg, blocks):
     """Why these blocks cannot run as they are written."""
-    out = []
+    out, known = [], {b["id"] for b in load_blocks()}
     for b in blocks:
-        unknown = sorted({s["run"] for s in steps(b) if not bench.find_run(cfg, s["run"])})
+        named = {*b.get("after", []), *b.get("worked", []), *b.get("faster", {}).get("in", []), *([b["count"]] if "count" in b else []),
+                 *(p["of"] for p in b.get("programs", []) if "of" in p)}
+        scripts = [command(p).split()[0] for p in b.get("programs", [])]
+        out += [f"block {b['id']}: there is no {x}" for x in [*(f"block {n}" for n in sorted(named - known)), *(s for s in scripts if not (ROOT / s).is_file())]]
+        unknown = sorted({s["run"] for s in steps(b) if s["kind"] != "program" and not bench.find_run(cfg, s["run"])})
         if unknown:
             out.append(f"block {b['id']}: not in config.toml: {', '.join(unknown)}. See results\\phase-1\\new-entries.toml")
             continue
-        for s in steps(b):
+        for s in (s for s in steps(b) if s["kind"] != "program"):
             run = prepared(cfg, b, s)
             why = bench.quality_problem(run, "reference" in s) if s["kind"] == "quality" else bench.headline_problem(run) if s["kind"] else None
             if why:
                 out.append(f"block {b['id']}, {s['run']}: {why}")
     return out
+
+
+# ---------------------------------------------------------------- what a block waits for
+
+def read(run_id):
+    return json.loads((bench.raw_folder(False) / f"{run_id}.json").read_text(encoding="utf-8"))
+
+
+def finished_runs(state, block_id, names=None):
+    """The IDs of all ordinary runs of this block that worked, in the order in which they ran."""
+    return [r["run_id"] for r in state["blocks"].get(block_id, {}).get("runs", [])
+            if r["status"] == "ok" and r["run_id"] and r["kind"] != "quality" and (not names or r["name"] in names)]
+
+
+def passed(state, name):
+    """Has this setup passed the ten questions in this list?"""
+    asked = [r["run_id"] for here in state["blocks"].values() for r in here["runs"] if r["name"] == name and r["kind"] == "quality" and r["run_id"]
+             and r["status"] == "ok"]
+    return bool(asked) and read(asked[-1])["quality"]["passed"] is True
+
+
+def was_faster(block, state, run, than):
+    """Was the median speedup of one setup above that of the other in this block?"""
+    def speedup(name):
+        c = compare.compare(bench.raw_folder(False), block["runs"][0]["run"], name, state["blocks"][block["id"]]["session"], block.get("kind") == "headline",
+                            alone=True)
+        return c["metrics"]["gen_tps"]["ratio"]
+    try:
+        return speedup(run) > speedup(than)
+    except (compare.CompareError, KeyError):  # one of them did not work
+        return False
+
+
+def thinking_problem(rec, run):
+    """Why the headline with thinking on cannot begin with these settings, or None. rec: the count before it. The rules: experiments\\RULES.md,
+    "DFlux and thinking on"."""
+    answers = [r for r in rec["repetitions"] if r["phase"] == "measured"]
+    cut = [r for r in answers if r["stop_reason"] == "limit"]
+    if len(cut) > UNFINISHED and run["max_tokens"] <= rec["config"]["max_tokens"]:
+        return (f"{len(cut)} of the {len(answers)} answers of the count reached the limit of {rec['config']['max_tokens']} tokens. Raise it for both sides, "
+                "in the line thinking of config.toml: max_tokens = 8192, context = 12288, request_limit_s = 7200")
+    tokens = sum(run["max_tokens"] if r in cut else r["gen_tokens"] for r in answers)
+    needed = 10 * math.ceil(tokens / SLOWEST_TPS / 600)
+    if run["headline_minutes"] < needed:
+        return (f"server-default may need {needed} minutes for {len(answers)} answers of this length. Both sides get the same time, so write "
+                f"headline_minutes = {needed} in the line thinking of config.toml")
+    return None
+
+
+def waits_for(cfg, block, blocks, state):
+    """Why this block cannot begin yet, or None. The conditions are in blocks.toml."""
+    every = {b["id"]: b for b in blocks}
+
+    def over(name):  # disturbed runs may still have to be repeated
+        return state["blocks"].get(name) and {*range(len(steps(every[name])))} <= {r["step"] for r in state["blocks"][name]["runs"] if r["status"] != "repeat"}
+    for name in [*block.get("after", []), *block.get("worked", [])]:
+        if not over(name):
+            return f"block {name} comes first"
+        if name in block.get("worked", []) and any(r["status"] in ("failed", "skipped") for r in state["blocks"][name]["runs"]):
+            return f"block {name} did not work"
+    if "passed" in block and not passed(state, block["passed"]):
+        return f"{block['passed']} has not passed the ten questions"
+    if "faster" in block:
+        run, than, where = (block["faster"][key] for key in ("run", "than", "in"))
+        if not any(over(name) and was_faster(every[name], state, run, than) for name in where):
+            return f"{run} was not faster than {than} yet"
+    if "file" in block and not any(ROOT.glob(block["file"])):
+        return f"there is no {block['file']} yet"
+    for p in block.get("programs", []):
+        if "of" in p and not {p["runs"][0]} < {read(x)["config"]["name"] for x in finished_runs(state, p["of"], p["runs"])}:
+            return f"block {p['of']} has nothing to read back"
+    if "count" in block:
+        counted = finished_runs(state, block["count"])
+        return thinking_problem(read(counted[-1]), bench.find_run(cfg, block["runs"][0]["run"])) if counted else f"block {block['count']} comes first"
+    return None
 
 
 # ---------------------------------------------------------------- keeping an eye on the engine
@@ -228,10 +387,12 @@ def check_clock():
 
 # ---------------------------------------------------------------- the work
 
-def perform(cfg, block, here, step, guard):
+def perform(cfg, block, state, step, guard):
     """Does one step. Returns (status, why, run ID). status: ok, failed, skipped, spoiled by the state of the laptop, or ended from outside."""
-    run, raw = prepared(cfg, block, step), bench.raw_folder(False)
+    run, raw, here = prepared(cfg, block, step), bench.raw_folder(False), state["blocks"][block["id"]]
     guard.limit_min = 2 * step["min"] + 20
+    if step.get("passed") and not passed(state, step["run"]):
+        return "skipped", "it has not passed the ten questions", None
     if step["kind"] != "quality":
         rec = bench.execute(cfg, run, here["session"], step["kind"])
     else:
@@ -259,33 +420,105 @@ def perform(cfg, block, here, step, guard):
     return "spoiled" if laptop else "ended" if rec.get("stopped") else "failed", rec["error"], rec["run_id"]
 
 
-def work(cfg, block, state, guard):
-    """Does everything that is still missing in this block.
+def program(step, more, output):
+    """Runs a program that takes the engine lock itself. Returns (status, why). What it writes goes to the screen and to this file."""
+    proc = winsys.Proc([sys.executable, "-u", *step["run"].split(), *more], subprocess.PIPE, subprocess.STDOUT, dict(os.environ), str(ROOT))
+    clean, lines, began, why = bench.Sanitizer(), [f"{now():%Y-%m-%d %H:%M} python {step['run']} {' '.join(more)}".rstrip()], time.monotonic(), None
+
+    def listen():
+        for line in proc.popen.stdout:
+            lines.append(clean(line.decode("utf-8", "replace").rstrip()))
+            print(f"  {lines[-1]}", flush=True)
+    listener = threading.Thread(target=listen, daemon=True)
+    listener.start()
+    try:
+        while proc.popen.poll() is None and not why:
+            took = (time.monotonic() - began) / 60
+            why = ("the file STOP says now" if wanted_stop() == "now" else
+                   f"ended by session.py after {took:.0f} minutes, far more than expected" if took > 2 * step["min"] + 20 else None)
+            time.sleep(0.5)
+    finally:
+        proc.stop()
+        listener.join(10)
+        proc.popen.stdout.close()
+        with open(output, "a", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join([*lines, *([f"ENDED: {why}"] if why else []), "", ""]))
+    code, said = proc.popen.returncode, next((x for x in reversed(lines[1:]) if x.strip()), "it said nothing")
+    if why:
+        return "repeat" if wanted_stop() == "now" else "failed", why
+    return ("failed", f"exit code {code}: {said}") if code else ("ok", None)
+
+
+def run_programs(block, state, held, task):
+    """Does all that is missing in a block of programs. held: what holds the engine lock. If one fails, the others have nothing to work with."""
+    here = state["blocks"].setdefault(block["id"], {"session": None, "runs": [], "done": None})
+    for number in missing(block, state):
+        check_laptop()
+        step = steps(block)[number]
+        say(f"block {block['id']}: {command(step)}, about {step['min']:g} minutes")
+        if any(r["status"] in ("failed", "skipped") for r in here["runs"]):
+            status, why = "skipped", "the program before it failed"
+        else:
+            held.close()
+            try:
+                status, why = program(step, finished_runs(state, step["of"], step["runs"]) if "of" in step else [], HERE / f"output-{block['id']}.txt")
+            finally:
+                held.enter_context(bench.engine_lock(task))
+        here["runs"].append({"step": number, "name": command(step), "kind": "program", "status": status, "why": why, "run_id": None})
+        save(state)
+        say(f"block {block['id']}: {status}" + (f", {why}" if why else ""))
+        if status == "repeat":
+            raise Stop(why)
+    here["done"] = f"{now():%Y-%m-%d %H:%M}"
+    save(state)
+
+
+def look_for_disturbances(here):
+    """Notes for every run whether other programs disturbed it too much. The rule, fixed before any result: results\\official-session.md."""
+    time.sleep(LAST_LINE_S)
+    log = report.background(HERE)
+    for r in here["runs"]:
+        if r["status"] == "ok" and r["run_id"] and r["kind"] != "quality" and "disturbed" not in r:
+            text = report.disturbed(read(r["run_id"]), log)
+            r["disturbed"] = text.strip("*") if text.startswith("**") else ""
+
+
+def afresh(cfg, block, state):
+    """If the harness has changed since the first runs of an unfinished block, nothing can be added to them. Then the block begins again."""
+    here = state["blocks"].get(block["id"])
+    if not here or not any(r["run_id"] for r in here["runs"]) or not any(i < timed(block) for i in missing(block, state)):
+        return False
+    changed = bench.join_problem(cfg, [prepared(cfg, block, s) for s in steps(block)[:timed(block)]], here["session"], bench.raw_folder(False), False)
+    if changed:
+        say(f"block {block['id']} starts afresh: {changed}")
+        state["earlier"].append(dict(state["blocks"].pop(block["id"]), id=block["id"], ended=changed))
+    return bool(changed)
+
+
+def work(cfg, block, state, guard, numbers):
+    """Does these steps of a block. Returns False if the block is finished, or True if it has to go on later: after the closed hours, or
+    because disturbed runs come again.
 
     A run that the laptop spoiled, or that somebody ended, is repeated once, and so is a baseline that failed. If the laptop spoils a run
     twice, or the baseline fails twice, the call ends. Any other failure is a result, and the block goes on."""
-    todo, here, clean = steps(block), state["blocks"].get(block["id"]), bench.Sanitizer()
-    if here and any(r["run_id"] for r in here["runs"]) and any(i < timed(block) for i in missing(block, state)):
-        changed = bench.join_problem(cfg, [prepared(cfg, block, s) for s in todo[:timed(block)]], here["session"], bench.raw_folder(False), False)
-        if changed:
-            say(f"block {block['id']} starts afresh: {changed}")
-            state["earlier"].append(dict(here, id=block["id"], ended=changed))
-            here = None
-    if not here:
-        here = state["blocks"][block["id"]] = {"session": f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}", "runs": [], "done": None}
-    queue = collections.deque(missing(block, state))
+    todo, clean, queue = steps(block), bench.Sanitizer(), collections.deque(numbers)
+    here = state["blocks"].setdefault(block["id"], {"session": f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}", "runs": [], "done": None})
     say(f"block {block['id']}: {block['title']}. {len(queue)} steps, about {minutes(block, queue):.0f} minutes")
-    check_clock()
+    if clocked(block, queue[0]):
+        check_clock()
     failures = tries = 0
     while queue:
         check_laptop()
-        number = queue[0]
+        number, at = queue[0], now()
         step = todo[max(number, 0)]
+        if clocked(block, number) and opening(at, step["min"]) > at:
+            say(f"block {block['id']} goes on after {CLOSED[1]:%H:%M}")
+            return True
         label = (f"block {block['id']}, " + ("extra baseline" if number == EXTRA else f"step {number + 1} of {len(todo)}")
                  + f", {step['run']}" + (" (ten questions)" if step["kind"] == "quality" else ""))
         say(label)
-        status, why, run_id = clean(perform(cfg, block, here, step, guard))
-        baseline = number < timed(block) and step["run"] == todo[0]["run"]
+        status, why, run_id = clean(perform(cfg, block, state, step, guard))
+        baseline = clocked(block, number) and step["run"] == todo[0]["run"]
         if status == "spoiled" or status == "ended" and (baseline or not tries) or status == "failed" and baseline:
             status, tries = "repeat", tries + 1
         elif status == "ended":
@@ -297,18 +530,67 @@ def work(cfg, block, state, guard):
             check_laptop()
             if tries == 2:
                 raise Stop(f"{step['run']} did not work twice, so something is wrong with the laptop: {why}")
-            check_clock()
+            if clocked(block, number):
+                check_clock()
             continue
         queue.popleft()
         tries, failures = 0, failures + 1 if status == "failed" else 0
         if failures == 2:
             failures = 0
-            if queue and queue[0] < timed(block) and todo[queue[0]]["run"] != todo[0]["run"]:
+            if queue and clocked(block, queue[0]) and todo[queue[0]]["run"] != todo[0]["run"]:
                 say("two failures in a row, so the baseline has to show that the laptop is not at fault")
                 queue.appendleft(EXTRA)
-    here["done"] = f"{dt.datetime.now():%Y-%m-%d %H:%M}"
+    if block.get("repeat_disturbed"):
+        look_for_disturbances(here)
+        save(state)
+        if missing(block, state):
+            say(f"block {block['id']}: other programs disturbed " + ", ".join(f"{r['name']} ({r['disturbed']})" for r in here["runs"] if r.get("disturbed")))
+            return True
+    here["done"] = f"{now():%Y-%m-%d %H:%M}"
     save(state)
     say(f"block {block['id']} is finished")
+    return False
+
+
+def go_through(cfg, blocks, wanted, state, guard, held, task, until):
+    """Always does the first block on the list that can begin, until nothing is left."""
+    orderly = None  # the block that this call has just left. It goes on first, and without an extra baseline
+    while True:
+        later, closed = [], None
+        todo = sorted((b for b in wanted if missing(b, state)), key=lambda b: b["id"] != orderly)
+        if not todo:
+            return
+        for block in todo:
+            numbers, at = (missing if block["id"] == orderly else resumed)(block, state), now()
+            speed, ends = clocked(block, numbers[0]), end_of(block, numbers, at)
+            why = waits_for(cfg, block, blocks, state)
+            if not why and until and ends > until:
+                why = f"would end at about {ends:%H:%M}, after {until:%H:%M}"
+            opens = opening(at, PROBE_MIN + steps(block)[max(numbers[0], 0)]["min"])
+            if not why and speed and (closed or opens > at):
+                closed, why = closed or opens, "it is timed, so it waits for the end of the closed hours"
+            if not why:
+                break
+            later.append(f"block {block['id']}: {why}")
+        else:
+            if not closed:
+                raise Stop("nothing else can begin. " + "; ".join(later))
+            say(f"no timed run may touch the time from {CLOSED[0]:%H:%M} to {CLOSED[1]:%H:%M}, because Windows may scan for viruses then. Waiting")
+            while now() < closed:
+                check_laptop()
+                time.sleep(1)
+            continue
+        if afresh(cfg, block, state):
+            orderly = None
+            continue
+        try:
+            if "programs" in block:
+                run_programs(block, state, held, task)
+            else:
+                orderly = None if speed else orderly
+                orderly = block["id"] if work(cfg, block, state, guard, numbers) else orderly
+        finally:
+            write_report(blocks, state)
 
 
 def end_time(text, now):
@@ -320,7 +602,7 @@ def end_time(text, now):
 def write_report(blocks, state):
     """Between two blocks, so that nobody has to do it while an engine is timed."""
     try:
-        text = report.tables(blocks, state, HERE)
+        text = report.tables(blocks, state, HERE, load_list())
     except Exception as e:  # tables can be made again later, a session cannot
         text = f"The report failed: {e!r}\n"
         say(f"the report failed: {e!r}")
@@ -331,12 +613,18 @@ def main(argv):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("blocks", nargs="*", help="only these, for example 13a")
+    ap.add_argument("--folder", metavar="DIR", help="the folder with the list, seen from the project folder. Usually this script's own")
     ap.add_argument("--until", metavar="HH:MM", help="begin no block that would end after this time")
     what = ap.add_mutually_exclusive_group()
     what.add_argument("--list", action="store_true", help="show the list and start nothing")
     what.add_argument("--again", action="store_true", help="forget the results of the named blocks and start nothing")
     a = ap.parse_args(argv)
-    blocks, state = load_blocks(), load_state()
+    global HERE
+    HERE = ROOT / a.folder if a.folder else HERE
+    if not (HERE / "blocks.toml").is_file():
+        say(f"not started: there is no blocks.toml in {a.folder}")
+        return 3
+    blocks, state, task = load_blocks(), load_state(), load_list().get("task", TASK)
     unknown = [name for name in a.blocks if name not in [b["id"] for b in blocks]]
     if unknown or a.again and not a.blocks:
         say(f"not started: unknown blocks {', '.join(unknown)}" if unknown else "not started: --again needs the name of a block")
@@ -360,25 +648,20 @@ def main(argv):
     if wrong:
         say("not started: " + "; ".join(wrong))
         return 3
-    until = a.until and end_time(a.until, dt.datetime.now())
+    with_real_times(cfg, wanted)
+    until = a.until and end_time(a.until, now())
     ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)  # no sleep while this process runs; changes no setting
     bench.WORK.mkdir(exist_ok=True)
     guard = None
     try:
-        with bench.engine_lock(TASK):
+        with contextlib.ExitStack() as held:
+            held.enter_context(bench.engine_lock(task))
             guard = Guard()
             kept = bench.raw_folder(False) / "plans"
             kept.mkdir(parents=True, exist_ok=True)
             for name in PLAN:
-                shutil.copyfile(HERE / name, kept / f"{dt.datetime.now():%Y%m%d-%H%M%S}_phase-1-{name}")
-            for block in wanted:
-                ends = dt.datetime.now() + dt.timedelta(minutes=minutes(block, missing(block, state)))
-                if until and ends > until:
-                    raise Stop(f"block {block['id']} would end at about {ends:%H:%M}, after {until:%H:%M}")
-                try:
-                    work(cfg, block, state, guard)
-                finally:
-                    write_report(blocks, state)
+                shutil.copyfile(HERE / name, kept / f"{now():%Y%m%d-%H%M%S}_{HERE.name}-{name}")
+            go_through(cfg, blocks, wanted, state, guard, held, task, until)
     except (Stop, bench.RunError) as e:
         say(f"STOPPED: {e}")
         return 1

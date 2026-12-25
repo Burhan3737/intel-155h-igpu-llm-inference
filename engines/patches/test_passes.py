@@ -1,6 +1,6 @@
 r"""Tests of passes.py. They need no build, no model and no GPU: this file also stands in for the engine, with made-up times.
 
-    python -B engines\patches\test_passes.py              everything, one test after another, under a minute
+    python -B engines\patches\test_passes.py              everything, one test after another, under two minutes
     python -B engines\patches\test_passes.py Tiny Check   only these groups
 
 Windows only, like passes.py itself. Do not run them while a benchmark is running.
@@ -24,7 +24,8 @@ def engine(plan, run, program, *args):
         "1", "8"                        how many percent longer a pass of so many tokens takes
         "tiny"                          milliseconds per pass for the steps with the tiny matrices
         "layers"                        in how many layers the first tiny matrix runs without the second one: 7 in the real log
-        "states", "matrices", "merged"  the numbers of the steps that fail in this part of the check
+        "guess"                         how many percent longer the matrices of the helpers take
+        "states", "sizes", "matrices", "merged"  the numbers of the steps that fail in this part of the check
         "proof"                         how the log lines that confirm the switches end. None: they are missing
         "sleep", "exit"                 seconds to wait at the start, and the exit code of a crash
     "drift" stands beside the keys: every run is slower than the one before by this share."""
@@ -39,20 +40,33 @@ def engine(plan, run, program, *args):
     if "exit" in entry:
         print("device lost", file=sys.stderr)
         return entry["exit"]
+    warm = 1 + plan.get("drift", 0) * int(run)
+    if "perf" in args:
+        for line in Path(flags["--test-file"]).read_text(encoding="utf-8").splitlines():
+            single_step(line.split(), warm * (1 + entry.get("guess", 0) / 100))
+        return 0
     if "llama-bench" not in program:
-        part = {"GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION": "states", "MUL_MAT": "matrices"}.get(flags["-o"], "merged")
+        part = {"GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION": "states", "MUL_MAT": "matrices", None: "sizes"}.get(flags.get("-o"), "merged")
         failing = entry.get(part, [])
         for i in range(10):
             print(f"  MUL_MAT(type_a=q4_K,n={i}): \033[1;3{'1mFAIL' if i in failing else '2mOK'}\033[0m")
         print(f"  {10 - len(failing)}/10 tests passed")
         return 1 if failing else 0
-    warm = 1 + plan.get("drift", 0) * int(run)
     for size in flags["-p"].split(","):
         ms = {"1": 168, "8": 193}[size] * warm * (1 + entry.get(size, 0) / 100)
         print(json.dumps({"n_prompt": int(size), "n_gen": 0, "samples_ns": [int(ms * 1e6)] * int(flags["-r"])}))
     if os.environ.get("GGML_VK_PERF_LOGGER") == os.environ.get("GGML_VK_PERF_LOGGER_CONCURRENT") == "1":
         gpu_log(int(flags["-r"]), 1000 * warm * entry.get("tiny", 2.7), entry.get("layers", 7))
     return 0
+
+
+def single_step(case, factor):
+    """What the engine's own timing prints for one line of a test file, at 27 GB/s for 4-bit weights. It reads the line as the engine does."""
+    step, kind, rows, tokens, *_, parameters, inputs, weights, columns, height = case[:11]
+    assert (step, kind, parameters, inputs, weights, height) == ("28", "0", "0", "2", "2", rows) and len(case) == 27, case
+    us = int(rows) * int(columns) * 18 / 32 / 27e9 * 1e6 * factor
+    print(f"  MUL_MAT(name={case[-1]},type=f32,ne=[{rows},{tokens},1,1],op_params=[0,0,0,0],sources=q4_0[{columns},{rows},1,1],"
+          f"f32[{columns},{tokens},1,1]):        1214 runs - {us:8.2f} us/run -    27744 kB/run - \033[1;34m  27.00 GB/s\033[0m")
 
 
 def gpu_log(passes_, us, layers):
@@ -78,8 +92,10 @@ import io
 import itertools
 import secrets
 import shutil
+import struct
 import threading
 import unittest
+from collections import Counter
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -90,6 +106,37 @@ PYTHON = getattr(sys, "_base_executable", None) or sys.executable  # in a virtua
 
 
 # ---------------------------------------------------------------- helpers
+
+def matrices(path):
+    """(name, number of the format, rows, columns) of every matrix in a GGUF file, from its header."""
+    plain = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}  # bytes per value of these types
+    with open(path, "rb") as f:
+        def read(form):
+            return struct.unpack(f"<{form}", f.read(struct.calcsize(f"<{form}")))
+
+        def skip(kind):
+            if kind == 8:  # a text
+                f.seek(read("Q")[0], 1)
+            elif kind == 9:  # a list
+                inner, n = read("IQ")
+                if inner in plain:
+                    f.seek(plain[inner] * n, 1)
+                else:
+                    for _ in range(n):
+                        skip(inner)
+            else:
+                f.seek(plain[kind], 1)
+
+        _, _, tensors, settings = read("4sIQQ")
+        for _ in range(settings):
+            skip(8)
+            skip(read("I")[0])
+        for _ in range(tensors):
+            name = f.read(read("Q")[0]).decode()
+            size, (kind, _) = read("Q" * read("I")[0]), read("IQ")
+            if len(size) >= 2 and set(size[2:]) <= {1}:
+                yield name, kind, size[1], size[0]
+
 
 def switches(text):
     return dict(x.split("=") for x in text.split())
@@ -306,6 +353,87 @@ class Break(WithStandIn):
         self.assertEqual(hashlib.sha256("\n".join(parts[x] for x in fixed).encode()).hexdigest()[:16], "9ae457b79b84f916")
 
 
+# ---------------------------------------------------------------- confirm, helper and more
+
+SHAPE = "GGML_VK_MMVQ_LARGE_M=12288 GGML_VK_RM_KQ_INT=2"
+
+
+class Confirm(WithStandIn):
+    """The second test of a shape decides which one the later tests take."""
+
+    def test_passed(self):
+        self.plan = {SHAPE: {"8": -8}}
+        self.command("confirm", *SHAPE.split())
+        self.assertIn("**Passed.**", self.summary("confirm"))
+        self.assertEqual(passes.last("choice.json"), switches(SHAPE))
+
+    def test_not_passed(self):
+        self.chosen("choice.json", SHAPE)
+        self.plan = {SHAPE: {"8": -2.9}}
+        self.command("confirm", *SHAPE.split())
+        self.assertIn("**Not passed.**", self.summary("confirm"))
+        self.assertEqual(passes.last("choice.json"), {})
+
+    def test_no_verdict_changes_nothing(self):
+        self.chosen("choice.json", SHAPE)
+        self.plan = {SHAPE: {"exit": 3}}
+        self.command("confirm", *SHAPE.split())
+        self.assertIn("**No verdict,**", self.summary("confirm"))
+        self.assertEqual(passes.last("choice.json"), switches(SHAPE))
+
+
+class Helper(WithStandIn):
+    def test_a_guess_that_gets_faster_or_hardly_slower(self):
+        self.chosen("choice.json", SHAPE)
+        for percent, change in ((-5, r"-1\.[89] ms with our DFlash and -1\.[67]"), (2, r"\+0\.[78] ms with our DFlash and \+0\.[67]")):
+            with self.subTest(percent):
+                self.plan = {"drift": 0.01, SHAPE: {"guess": percent}}
+                self.command("helper")
+                self.assertRegex(self.summary("helper"), rf"\*\*Harmless\.\*\* A guess takes {change} ms with DFlux")
+                self.assertIn(f"`{passes.text(switches(SHAPE))}`", self.summary("helper"))
+                shutil.rmtree(next(passes.RESULTS.glob("*-helper")))
+
+    def test_a_guess_that_gets_slower(self):
+        four_rows = f"{SHAPE} GGML_VK_RM_STDQ_INT=4"
+        self.plan = {four_rows: {"guess": 5}}
+        self.command("helper", *four_rows.split())
+        text = self.summary("helper")
+        self.assertRegex(text, r"\*\*Not harmless\.\*\* A guess takes \+1\.[78] ms")
+        self.assertIn("| q4_0_4096x12288 | 6, 5 times | 1.05 | +0.05 |", text)
+        self.assertEqual(self.steps(), [f"helper-{i:02d}" for i in range(1, 6)])
+
+    def test_no_verdict_without_the_switches(self):
+        self.plan = {SHAPE: {"proof": None}}
+        self.assertIn("does not confirm", self.ended("helper", *SHAPE.split()))
+        self.assertIn("**No verdict,**", self.summary("helper"))
+
+    def test_it_needs_a_shape(self):
+        for test in ("helper", "more"):
+            self.assertIn("no shape was chosen", self.ended(test))
+        self.assertEqual(self.started, [])
+
+
+class More(WithStandIn):
+    def with_(self, extra):
+        return passes.text(switches(f"{SHAPE} {extra}"))
+
+    def test_a_further_shape_is_faster(self):
+        self.chosen("choice.json", SHAPE)
+        four, sixteen = self.with_("GGML_VK_RM_KQ_INT=4"), self.with_("GGML_VK_MMVQ_SUBGROUP=16")
+        self.plan = {"drift": 0.003, SHAPE: {"8": -8}, four: {"8": -10}, sixteen: {"8": -9}}
+        self.command("more")
+        text = self.summary("more")
+        self.assertRegex(text, r"\*\*4 rows is the fastest of them, -2\.\d%\.\*\* Next: `passes\.py confirm ")
+        self.assertIn(f"confirm {four}`", text)
+        self.assertEqual((len(self.steps()), text.count("| the shape chosen last |")), (11, 5))
+        self.assertEqual(passes.last("choice.json"), switches(SHAPE), "only its second test may replace the shape")
+
+    def test_none_is_faster(self):
+        self.plan = {SHAPE: {"8": -8}, self.with_("GGML_VK_RM_KQ_INT=4"): {"8": -9}}
+        self.command("more", *SHAPE.split())
+        self.assertIn("**4 rows is the fastest of them, -1.1%.** That is not enough", self.summary("more"))
+
+
 # ---------------------------------------------------------------- tiny
 
 class Tiny(WithStandIn):
@@ -399,14 +527,47 @@ class Check(WithStandIn):
         for part in (f"`{switched_on}`", "| merged | with | 10/10 passed |", "| merged-large | with | 9/10 passed |", "**Not passed:**",
                      "Fail only with the switches (merged-large), 1 in total"):
             self.assertIn(part, self.summary("check"))
-        self.assertEqual(len(self.steps()), 8)
+        self.assertEqual(len(self.steps()), 10)
+
+    def test_the_real_sizes(self):
+        """A shape with larger groups for all of the 9B's matrices, but not for its word table."""
+        self.chosen("choice.json", SHAPE)
+        self.plan = {f"GGML_VK_GDN_DIRECT_STATE=1 GGML_VK_MMV_MAX_COLS=32 {SHAPE}": {"sizes": [7]}}
+        self.command("check")
+        for part in ("| sizes | without | 10/10 passed |", "| sizes | with | 9/10 passed |", "Fail only with the switches (sizes), 1 in total"):
+            self.assertIn(part, self.summary("check"))
+        self.assertNotIn("merged-large", self.summary("check"), "merged already runs with larger groups everywhere")
+        cases = [x.split() for x in next(passes.RESULTS.glob("*/sizes.txt")).read_text(encoding="utf-8").splitlines()]
+        rows = [int(x[2]) for x in cases if x[-1].startswith("q6_K")]
+        self.assertEqual({len(x) for x in cases}, {27})
+        self.assertTrue(max(rows) > 12288 >= sorted(rows)[-2], "both programs for this format have to run")
+
+    def test_the_sizes_are_those_of_the_real_files(self):
+        """Reads only the headers of the model files. Left out where they are missing."""
+        def sizes(file):
+            path = passes.ROOT / "models" / "gguf" / file
+            if not path.exists():
+                self.skipTest(f"{file} is not here")
+            return Counter(matrices(path))
+
+        names, last = {2: "q4_0", 8: "q8_0", 12: "q4_K", 13: "q5_K", 14: "q6_K"}, 16384
+        real = {(names[kind], min(rows, last), columns) for name, kind, rows, columns in sizes("Qwen3.5-9B-Q4_K_M.gguf")
+                if kind in names and name != "token_embd.weight"}
+        self.assertEqual(real, set(passes.SIZES))
+        for i, file in enumerate(("qwen3.5-9b-zlab-dflash-Q4_0-raw-d2t98k-Q4_0.gguf", "qwen3.5-9b-dflux-Q4_0-d2t98k.gguf")):
+            real = Counter()
+            for name, kind, rows, columns in sizes(file):
+                if kind == 2:
+                    real["q4_0", min(rows, last), columns] += max(1, rows // last)
+            self.assertEqual(real, {x: n[i] for x, n in passes.HELPERS.items() if n[i]}, file)
 
     def test_no_larger_groups_if_tiny_did_not_pass(self):
         self.chosen("tiny.json")
         self.command("check")
         self.assertIn(f"`{self.USUAL}`", self.summary("check"))
         self.assertIn("**Passed:**", self.summary("check"))
-        self.assertEqual(self.steps(), [f"{part}-{name}" for part in ("matrices", "merged", "states") for name in ("with", "without")])
+        self.assertEqual(self.steps(),
+                         [f"{part}-{name}" for part in ("matrices", "merged", "sizes", "states") for name in ("with", "without")])
 
     def test_the_larger_limit_wins(self):
         self.chosen("choice.json", "GGML_VK_MMVQ_LARGE_M=12288")

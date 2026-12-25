@@ -12,6 +12,9 @@ After a build with build.cmd:
                                                   chosen last. After break, before check
     python -B engines\patches\passes.py check     are the results still right? With what break and    unknown, 100 minutes at most
                                                   tiny chose last. Both also take NAME=VALUE ... instead
+    python -B engines\patches\passes.py helper    does the shape that was chosen last make guessing   under 2 minutes
+                                                  slower? Also takes NAME=VALUE ... instead
+    python -B engines\patches\passes.py more      three further shapes against the one chosen last    3 minutes
 
     python -B engines\patches\passes.py shapes    patch 0002: which shape reads fastest?              3 minutes
     python -B engines\patches\passes.py state     patch 0003: the state goes straight into the cache  2 minutes
@@ -25,8 +28,8 @@ To end a running test within seconds, from anywhere:
 No test asks anything. Each one holds the engine lock and saves everything in results\patches\<time>-<test>\. If it ends early, its
 finished parts stay there. The RAM tests first wait until the laptop is as cool as for a benchmark, 10 minutes at most, break
 only 1 minute. The patches are compared with a control that takes turns with the variants: the same DLL without the switches (in
-tiny, only without its own switch). The harness in bench\ confirms what looks good here. Predictions and limits:
-research\round-anatomy.md, section 6.
+tiny, only without its own switch, in more, with the shape chosen last). The harness in bench\ confirms what looks good here.
+Predictions and limits: research\round-anatomy.md, section 6.
 """
 import _thread
 import contextlib
@@ -68,9 +71,22 @@ LIMIT_S = 180        # per process
 FORMATS = ["-p", "type_a=(q4_K|q5_K|q6_K|q8_0|q4_0)"]
 MERGED = ["-o", "MUL_MAT_ADD,MUL_MAT_EPILOGUE,MUL_MAT_BRANCHES", *FORMATS]
 CHECKED = {"states": (15, ["-o", "GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION"]),
+           "sizes": (10, None),  # the real sizes, see below
            "matrices": (15, ["-o", "MUL_MAT", *FORMATS]),
            "merged": (10, MERGED),
-           "merged-large": (10, MERGED)}  # again with larger groups, if they are on. These cases have 64 to 2048 rows, so the limit goes up
+           "merged-large": (10, MERGED)}  # again with larger groups for up to MERGED_ROWS rows, if they are on, but for fewer rows
+MERGED_ROWS = 2048  # the cases for merged steps have 64 to 2048
+
+# The matrices in their real sizes, (format, rows, columns), always with 8 tokens. 16384 rows stand in for the word tables with 248320 and
+# 98304: above the limit for larger groups, every number of rows runs the same program. The helpers' sizes come with how often each occurs
+# in one guess of our DFlash and of DFlux. A short word table is six times 16384 rows.
+SIZES = [("q8_0", 32, 4096), ("q4_K", 1024, 4096), ("q6_K", 1024, 4096), ("q4_K", 4096, 4096), ("q5_K", 4096, 4096), ("q4_K", 4096, 12288),
+         ("q6_K", 4096, 12288), ("q4_K", 8192, 4096), ("q5_K", 8192, 4096), ("q4_K", 12288, 4096), ("q6_K", 16384, 4096)]
+HELPERS = {("q4_0", 1024, 4096): (12, 20), ("q4_0", 4096, 4096): (12, 10), ("q4_0", 4096, 12288): (6, 5), ("q4_0", 12288, 4096): (12, 10),
+           ("q4_0", 4096, 32768): (1, 0), ("q4_0", 4096, 20480): (0, 1), ("q4_0", 16384, 4096): (6, 6)}
+HELPER_NAMES = "our DFlash", "DFlux"
+FORMAT_NUMBERS, MUL_MAT = {"q4_0": 2, "q8_0": 8, "q4_K": 12, "q5_K": 13, "q6_K": 14}, 28  # in ggml.h of b13683
+HARMLESS_MS = 1.0  # a guess may take this much longer
 STATE = {"GGML_VK_GDN_DIRECT_STATE": "1"}
 CHECK_WITH = {**STATE, "GGML_VK_MMV_MAX_COLS": "32"}  # plus a shape
 ANY_SHAPE = {"GGML_VK_RM_KQ_INT": "2"}  # if none was chosen
@@ -92,6 +108,10 @@ SHAPES = [
 TINY = {"GGML_VK_MMVQ_LARGE_M": "32"}
 TINY_STEP, TINY_COUNT = "q8_0 m=32 ", 48  # in the GPU log, per pass
 TINY_SAVES_MS = 0.8
+# Thought of after the first results of E036, so they are a test of their own. Each one changes the shape chosen last.
+MORE = [("4 rows", {"GGML_VK_RM_KQ_INT": "4"}), ("16 per thread", {"GGML_VK_MMVQ_SUBGROUP": "16"}),
+        ("4 rows, 16 per thread", {"GGML_VK_RM_KQ_INT": "4", "GGML_VK_MMVQ_SUBGROUP": "16"})]
+MORE_SAVES_PCT = 1.5
 GPU_LOG = {"GGML_VK_PERF_LOGGER": "1", "GGML_VK_PERF_LOGGER_CONCURRENT": "1"}  # as in E031: steps that run at the same time get one time
 
 SAVES_PCT = 2.0      # from here on, a shape gets the second test
@@ -439,17 +459,131 @@ def judge_tiny(s, rows, complete):
             f"Needed: at least {TINY_SAVES_MS} ms less.")
 
 
+def again(s, extra):
+    """The second test of a shape on its own. Its verdict replaces the earlier choice, so that tiny, helper and check take the right one."""
+    confirm(s, extra)
+    verdict = next((x for x in s.parts if x.startswith(("**Passed.**", "**Not passed.**"))), None)
+    if verdict:
+        (s.folder / "choice.json").write_text(json.dumps(extra if verdict.startswith("**Passed") else {}), encoding="utf-8")
+
+
+def turns(s, name, runs, cmd, times, folder="."):
+    """For the tests that came later: runs (label, switches, is it a control) one after the other. The first failure ends the test, but the
+    finished runs are in the list by then."""
+    for i, (label, extra, control) in enumerate(runs):
+        step = f"{name}-{i + 1:02d}"
+        print(f"{dt.datetime.now():%H:%M:%S} {step} {label}", flush=True)
+        out, log = s.finish(*s.start(step, cmd, extra, folder))
+        if silent(extra, log):
+            raise Ended(f"the log does not confirm {', '.join(silent(extra, log))}")
+        ready()  # as in compare()
+        yield {"label": label, "extra": extra, "control": control, "ms": times(out), "tzs1": s.tzs1(step)}
+
+
+def size_name(kind, rows, columns):
+    return f"{kind}_{rows}x{columns}"
+
+
+def size_file(s, sizes):
+    """Writes these sizes as cases for llama.cpp's own check. Each line has the number of the step, the format and size of its result, its
+    parameters (none), then format, size and four zeros for both inputs, which stands for "stored without gaps", and a name."""
+    lines = [f"{MUL_MAT} 0 {rows} 8 1 1 0 2 {FORMAT_NUMBERS[kind]} {columns} {rows} 1 1 0 0 0 0 0 {columns} 8 1 1 0 0 0 0 "
+             f"{size_name(kind, rows, columns)}\n" for kind, rows, columns in sizes]
+    file = s.folder / "sizes.txt"
+    file.write_text("".join(lines), encoding="utf-8", newline="\n")
+    return str(file)
+
+
+def guess_ms(out):
+    """How long each size took, and what that makes for a guess of each helper."""
+    found = {name: float(us) / 1000 for name, us in re.findall(r"MUL_MAT\(name=([^,]+),.* \d+ runs - +([\d.]+) us/run", out)}
+    if set(found) != {size_name(*x) for x in HELPERS}:
+        raise Ended(f"times are missing, only {len(found)} of {len(HELPERS)} sizes were found")
+    return {**found, **{helper: sum(n[i] * found[size_name(*x)] for x, n in HELPERS.items()) for i, helper in enumerate(HELPER_NAMES)}}
+
+
+def helper(s, extra):
+    """The matrix steps of both helpers, one size after the other. The switches of patch 0002 go by the number of rows, so they change these
+    matrices as well. llama-bench cannot load a helper without the 9B, and the harness shows only whole guesses."""
+    rows, runs = [], [("control", {}, True), ("with the switches", extra, False)] * 2 + [("control", {}, True)]
+    cmd = [CHECK, "perf", "-b", "Vulkan0", "--test-file", size_file(s, HELPERS)]
+    try:
+        for row in turns(s, "helper", runs, cmd, guess_ms, PATCHED):
+            rows.append(row)
+    finally:
+        s.save("The helpers' matrices with 8 tokens, each size on its own",
+               [*helper_table(rows), "", f"Switches: `{text(extra)}`.", "", judge_helper(rows, len(rows) == len(runs))])
+
+
+def change_ms(rows, key):
+    """What the variants take more than the controls beside them, on average."""
+    return statistics.mean(against(rows, i, key)[0] for i, r in enumerate(rows) if not r["control"])
+
+
+def helper_table(rows):
+    if len(rows) < 2:
+        return ["No pair is complete."]
+    lines = ["| Matrix, rows x columns | In a guess of our DFlash, DFlux | Control, ms | Change, ms |", "|---" * 4 + "|"]
+    for key in rows[0]["ms"]:
+        often = next((f"{n[0]}, {n[1]} times" for x, n in HELPERS.items() if size_name(*x) == key), "**all of them together, calculated**")
+        lines.append(f"| {key} | {often} | {middle([r['ms'][key] for r in rows if r['control']]):.2f} | {change_ms(rows, key):+.2f} |")
+    return [*lines, "", f"TZS1: {', '.join(str(r['tzs1']) for r in rows)} °C."]
+
+
+def judge_helper(rows, complete):
+    if not complete:
+        return "**No verdict,** because runs are missing."
+    changes = [change_ms(rows, name) for name in HELPER_NAMES]
+    return (f"**{'Harmless' if max(changes) <= HARMLESS_MS else 'Not harmless'}.** A guess takes "
+            f"{' and '.join(f'{ms:+.1f} ms with {name}' for ms, name in zip(changes, HELPER_NAMES))}. Allowed: at most {HARMLESS_MS:g} ms more.")
+
+
+def more(s, shape):
+    """Further shapes, with the one chosen last as their control."""
+    rows, best = [], ("the shape chosen last", shape, True)
+    a, b, c = [(label, {**shape, **extra}, False) for label, extra in MORE]
+    runs = [best, a, b, best, c, best, a, b, best, c, best]
+    try:
+        for row in turns(s, "more", runs, bench_cmd("8", 20), lambda out: {8: middle(samples(out).get(8))}):
+            rows.append(row)
+    finally:
+        lines = ["| Run | 8 tokens, ms | Against the shape chosen last | TZS1 |", "|---" * 4 + "|"]
+        for i, r in enumerate(rows):
+            change = None if r["control"] else against(rows, i, 8)
+            lines.append(f"| {r['label']} | {r['ms'][8]:.1f} | {f'{change[1]:+.1f}%' if change else ''} | {r['tzs1']} |")
+        s.save("Patch 0002: further shapes", [*lines, "", f"Chosen last: `{text(shape)}`.", "", judge_more(rows, len(rows) == len(runs))])
+
+
+def judge_more(rows, complete):
+    """The fastest further shape gets the second test, if it is shorter in both pairs, and by enough on average."""
+    if not complete:
+        return "**No verdict,** because runs are missing."
+    found = {}
+    for i, r in enumerate(rows):
+        if not r["control"]:
+            found.setdefault(r["label"], []).append((against(rows, i, 8)[1], r["extra"]))
+    label, pairs = min(found.items(), key=lambda x: statistics.mean(p for p, _ in x[1]))
+    percent = statistics.mean(p for p, _ in pairs)
+    good = percent <= -MORE_SAVES_PCT and all(p < 0 for p, _ in pairs)
+    return f"**{label} is the fastest of them, {percent:+.1f}%.** " + (
+        f"Next: `passes.py confirm {text(pairs[0][1])}`." if good else
+        f"That is not enough, so the shape chosen last stays. Needed: at least {MORE_SAVES_PCT}% less, and shorter in both pairs.")
+
+
 def check(extra):
     """llama.cpp's own check: single steps on the GPU must give the same results as on the processor. First without the switches, then
     with them. The delta-net steps come first, because patch 0003 changes the most there."""
-    parts = {k: v for k, v in CHECKED.items() if k != "merged-large" or "GGML_VK_MMVQ_LARGE_M" in extra}
+    larger = 0 < int(extra.get("GGML_VK_MMVQ_LARGE_M", 0)) < MERGED_ROWS
+    parts = {k: v for k, v in CHECKED.items() if k != "merged-large" or larger}
     with session("check") as s:
         lines, found, logs, both = ["| Steps | Switches | Result | Minutes |", "|---|---|---|---|"], {}, "", (("without", {}), ("with", extra))
         try:
             for steps, (minutes, args) in parts.items():
+                if steps == "sizes":
+                    args = ["--test-file", size_file(s, [*SIZES, *HELPERS])]
                 for name, switches in both:
                     if steps == "merged-large" and switches:
-                        switches = {**switches, "GGML_VK_MMVQ_LARGE_M": "2048"}
+                        switches = {**switches, "GGML_VK_MMVQ_LARGE_M": str(MERGED_ROWS)}
                     ready()
                     step, clock = f"{steps}-{name}", time.monotonic()
                     print(f"{dt.datetime.now():%H:%M:%S} {step}", flush=True)
@@ -610,11 +744,17 @@ def main():
             print(f"not needed: this shape has larger groups already, {text(shape)}")
         else:
             tiny(shape)
+    elif test in ("helper", "more"):
+        shape = switches or last("choice.json")
+        if not shape:
+            raise Ended("no shape was chosen so far")
+        with session(test) as s:
+            {"helper": helper, "more": more}[test](s, shape)
     elif test == "check":
         check(switches or {**CHECK_WITH, **last("tiny.json"), **(last("choice.json") or ANY_SHAPE)})
     elif test in ("shapes", "state", "limit") or test == "confirm" and switches:
         with session(test) as s:
-            {"shapes": shapes, "state": state, "limit": limit, "confirm": lambda s: confirm(s, switches)}[test](s)
+            {"shapes": shapes, "state": state, "limit": limit, "confirm": lambda s: again(s, switches)}[test](s)
     elif test == "stop":
         print(stop())
     else:

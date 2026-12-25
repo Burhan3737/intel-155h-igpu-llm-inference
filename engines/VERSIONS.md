@@ -7,7 +7,7 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | Vulkan | `llama.cpp-b13683-vulkan/` | Reference for every test | Yes |
 | SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | **Unfinished:** still warming up after 7 minutes on the clamped CPU (`results\feasibility.md`) |
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
-| Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | **Not tested yet.** The DLL loads and finds the graphics chip |
+| Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for the first timing (E036). **Its results are not checked yet** (E038) |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
 **Vulkan**
@@ -55,7 +55,7 @@ Compared file by file on 2026-12-24, without running anything. The SYCL and Open
 
 ## Our own Vulkan DLL
 
-Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\patches\build.cmd`, at the first try. **Not tested yet:** its speed and its results are unknown.
+Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\patches\build.cmd`, at the first try. **First timed at 21:22 (E036):** without its switches, it is as fast as the official build, within 1.1% (one run each, 1 and 8 tokens). **Whether it gives the same results is not checked yet** (E038).
 
 | File in `engines\` | Bytes | SHA-256 |
 |---|---|---|

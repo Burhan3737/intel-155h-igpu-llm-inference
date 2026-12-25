@@ -13,15 +13,15 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 - **Phase 1 (mainstream, 23 tests):** rows 1-9, 13, 16, 17 and 19-29. Exact flags, defaults and measurements: `research\phase-1-checklist.md`. **Phase 2 (deeper):** rows 10, 11, 15 and 18, other engines, unusual combinations, and ideas T3-T11, N1-N19 and H1-H7 in `experiments\IDEAS.md`. **Later:** row 14 if row 13 is fast; row 12 is optional.
 - **3x is the target, not the end.** Rounds of new ideas run beside the measurements ([RULES.md](RULES.md#new-ideas)), and they go on when 3x is reached and verified. We stop only when three rounds of new angles in a row add no confirmed gain, or when the project is ended deliberately ([RULES.md](RULES.md#when-to-stop)). Early results may already be published, labelled as such; what they may not claim: [RULES.md](RULES.md#before-presenting-any-result).
 
-**What comes next** (our own choice; durations are estimates). Steps 2 and 4 also fit into breaks before step 1, while the laptop is otherwise in use: E036, E037 and E053 into the first one, E046 and then E038 into a longer one.
+**What comes next** (our own choice; durations are estimates). Some short tests fit into a break before step 1, while the laptop is otherwise in use, in this order: a check of the new harness with the tiny model (`bench-next\engine_checks.py`, about 18 minutes), E046, then E036, E037 and E053. E038 is part of the first night in step 3.
 
 | Step | What | Time |
 |---|---|---|
 | 1 | The rest of round 3 of the official session | About 1 h 50 min |
 | 2 | **New idea:** the smaller word table (N10), its changed form on new texts (E046) | About 12 min, 25 at most |
-| 3 | The second merge of the harness, then DFlux (N11): quick quality check, first timed run, a recording of its rounds (E049-E052), first headline round with a baseline rerun (E047, plan in `bench-next\STATUS.md`) | 4-5 h, and 20-30 min for the recording |
+| 3 | The second merge of the harness, then **the first night** ([plan](../results/e047-e048/plan.md)): DFlux (N11) with quick quality check, first timed run, a recording of its rounds (E049-E052) and the first headline round (E047). Also the count for E048 and the check E038 of step 4 | About 7 h 40 min |
 | 4 | **Our own engine changes:** P7 and P10 (E036, E037), directly after them N17 (E053), then the check that no result changes (E038) | About 10 min, 1 min, then up to 100 min |
-| 5 | Thinking on (C8, E048) | About 8 h, overnight |
+| 5 | Thinking on (C8, E048), **a night of its own** ([plan](../results/e047-e048/plan.md)): both sides are measured for the same time, at least 160 minutes | About 9 h 15 min, and 65 min for reading the texts back |
 | 6 | Row 13: MiniCPM5, a mixture-of-experts model (blocks 13a and 13b) | About 2 h 45 min |
 | 7 | **The best of the new ideas** from the rounds that run beside all these steps | Depends on the idea |
 | 8 | Final check of the winner on the held-out prompts, with both quality checks | About 4 h (calculated) |

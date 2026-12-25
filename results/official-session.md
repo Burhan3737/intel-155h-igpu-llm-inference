@@ -1,12 +1,22 @@
 # Official session: five setups, 20 prompts
 
-**Status, 24 December 2026, 14:13: paused, because the laptop was needed.** Runs 1-8 and 10 are complete. Still open: runs 11, 12, 13, 15 and 16, about 1 h 50 min. They will join the same session, `20261224T142107Z`. All results so far are provisional. The predictions below were written before the start; a copy from 09:21 is in `results\raw\plans\`.
+**Status: complete.** Rounds 1 and 2 ran on 24 December 2026, 09:47-14:02, round 3 and the closing baseline run on 25 December, 01:03-03:02 (UTC-5). 14 valid runs in one session, `20261224T142107Z`. None was discarded. The plan and the predictions below were written before the start; a copy from 09:21 is in `results\raw\plans\`.
 
 Laptop: Core Ultra 7 155H with **one 32 GB RAM stick**. Model: Qwen3.5-9B, `Q4_K_M`, the same file for every setup. llama.cpp build b13683.
 
 ## In short
 
 - **Question:** how much faster than default llama.cpp are three kinds of drafting, and how does the processor alone compare?
+- **DFlash writes 2.39x as fast as the default, MTP 2.24x,** at the median of 20 prompts, with the same model file. Both gains are confirmed over three rounds and on every prompt. They hold for short answers with pauses of 5 s.
+- **The gain depends on the text.** With DFlash, it goes from 1.8x on creative prompts to 4.6x on reasoning.
+- **DFlash against MTP: not decided.** DFlash was about 5% ahead at the median, but runs with the same helper were up to 13% apart.
+- **The processor alone writes about as fast as the default** (1.05x, within the noise).
+- **llama.cpp's OpenVINO build with DFlash gets 1.25x,** from one round only.
+- **In round 3, everything that runs on the graphics chip was about 10% slower.** The likely reason was found only after the runs, see below. The speedups hardly changed.
+- **Still open:** the quality of the answers, which only passed a quick check so far, and the speed in continuous writing, by which 3x is judged.
+
+## The plan in short
+
 - **First the quality check:** 10 questions per drafting setup. A setup that breaks answers is left out of the speed runs.
 - **Then one complete round of all five setups.** Rounds 2 and 3 follow after a break, but only with the setups that qualify. The rule for that was fixed before any result.
 - **One round is provisional.** Only three rounds can confirm a gain.
@@ -58,7 +68,7 @@ This rule was fixed before any result. `session.py` applies it after run 5.
 
 - **How this was calculated:** 20 answers of up to 256 tokens at the predicted speeds, 5 s pauses, warm-up, loading, and 2 to 3.5 minutes of cooling per run. This morning, cooling took 1 to 3 minutes, even from 60 °C. Not known yet: OpenVINO's start-up time at full processor speed, and the length of the 15 drawn answers.
 - **Break after run 5,** added at 09:24, before any timed run. The laptop is needed for other short tests and counts, because their results decide what comes next. It was planned for about 40 minutes and got longer, because the counts for new helpers were added (E042-E044 in the ledger). A `STOP` file, created during run 5, ended the first part and freed the engine lock. Run 6 opens the second part, in the same session. Every run starts by the same rule, on a cool and quiet laptop, so the break should not matter.
-- **Pause after run 10,** at 14:12, because the laptop was needed. Run 11 was stopped by hand before its first measured answer. It is in the logs as failed (`20261224T190248Z_server-default_9f6e`) and will be repeated.
+- **Pause after run 10,** at 14:12, because the laptop was needed. Run 11 was stopped by hand before its first measured answer. It is in the logs as failed (`20261224T190248Z_server-default_9f6e`). It was repeated in the night, when runs 11, 12, 13, 15 and 16 ran in one go, on 25 December from 01:03 to 03:02.
 - **Why run 6 is a baseline:** it shows how much the laptop changed during round 1 and the break, and it opens round 2.
 - **If the laptop is needed for something else:** a file named `STOP` in `results\official-session\` ends the session after the active run. To continue later in the same session, delete the file and start the first command below again.
 - **The processor comes last in each round,** because it heats the laptop the most.
@@ -67,7 +77,7 @@ This rule was fixed before any result. `session.py` applies it after run 5.
 ## Commands
 
 ```powershell
-# quality check, then all runs that are still missing. To continue after a break: delete the file STOP, then the same with a new log name (next: others-3.csv)
+# quality check, then all runs that are still missing. To continue after a break: delete the file STOP, then the same with a new log name (others-2.csv and so on)
 python -B bench\watched_run.py results\official-session\others-1.csv python -B results\official-session\session.py 16
 
 # only if a run has to be repeated: its name and a baseline, after the last run and in the same session
@@ -87,7 +97,7 @@ python -B results\official-session\report.py
 - **Quality:** a setup with a wrong answer is left out and reported. The baseline then answers the same questions, to show whether drafting is the cause.
 - **OpenVINO** only starts with at least 19,605 MiB of free RAM: its measured peak of 17,557 plus 2,048 to spare.
 - **Disturbed answers:** other programs used more than 5% of the processor while the answer was written. **Disturbed runs:** more than 4 of the 20 answers were disturbed, or a virus scan ran. They stay in the data, are marked, and are repeated at the end of the session, followed by a baseline.
-- **No run is stopped by hand.** The only exception so far is run 11, see the notes. If `session.py` stops an engine because RAM runs out, the run counts as failed, and `state.json` holds the reason.
+- **No run is stopped by hand.** The only exception was the first try at run 11, see the notes. If `session.py` stops an engine because RAM runs out, the run counts as failed, and `state.json` holds the reason.
 - **`bench\` must stay unchanged until run 16.** Otherwise the harness refuses to add runs, and all three rounds have to run again.
 
 ## Predictions
@@ -145,23 +155,89 @@ python -B results\official-session\report.py
 
 ## Results
 
-### Round 1, provisional (24 December, 09:47 to 11:31)
+**One RAM stick, short answers with pauses of 5 s.** All tables: `results\official-session\all-runs.md`; round 1 alone: `round-1.md` in the same folder.
 
-**One round, one RAM stick, short answers with pauses of 5 s.** All five runs were valid, and all three helpers passed the quality check. That check is weak: only 6 of its 10 questions count, because the model gets the other four wrong even without a helper. All tables: `results\official-session\round-1.md`.
-
-| Median of all 20 prompts | Baseline | DFlash | MTP | OpenVINO | Processor |
+| Median of all 20 prompts | Baseline | DFlash | MTP | Processor | OpenVINO (round 1 only) |
 |---|---|---|---|---|---|
-| Writing speed, tok/s | 5.64 | 13.52 | 12.72 | 7.07 | 6.04 |
-| **Speedup over the baseline** | | **2.39x** | **2.24x** | **1.25x** | **1.04x** |
-| Predicted | | 2.2 (1.9-2.7) | 2.0 (1.7-2.3) | 1.5 (0.9-2.3) | 0.82 (0.6-1.0) |
-| Speedup over the faster reference of each prompt | | 2.30x | 2.19x | 1.22x | |
-| Accepted guesses | | 33% | 58% | 32% | |
-| Time per round, ms (without a helper: per token) | 177 | 237 | 210 | 452 | 166 |
+| **Speedup over the baseline, all rounds** | | **2.39x** | **2.24x** | **1.05x** | **1.25x** |
+| In rounds 1, 2 and 3 | | 2.39, 2.41, 2.31 | 2.24, 2.25, 2.16 | 1.04, 1.02, 1.04 | 1.25 |
+| Predicted | | 2.2 (1.9-2.7) | 2.0 (1.7-2.3) | 0.82 (0.6-1.0) | 1.5 (0.9-2.3) |
+| Verdict by the [rules](../experiments/RULES.md#noise) | | Helped, confirmed on all 20 prompts | Helped, confirmed on all 20 prompts | No effect: within the noise. A gain of 13% or more would have shown | One round, indicative only |
+| Speedup over the faster reference of each prompt | | 2.30x | 2.19x | | 1.22x |
+| Writing speed over all rounds, tok/s | 5.41 | 13.52 | 12.72 | 5.89 | 7.07 |
+| In rounds 1, 2 and 3 | 5.64, 5.60, 5.09; at the end 5.30 | 13.52, 13.55, 11.94 | 12.72, 12.91, 11.42 | 6.04, 5.88, 5.36 | 7.07 |
+| Reading prompts of about 1,000 tokens, tok/s | 132 | 130 | 124 | 64 | 86 |
+| Accepted guesses | | 33% | 58% | | 32% |
+| Usable tokens per round | | 3.27 | 2.73 | | 3.21 |
+| Time per round, ms (without a helper: per token), rounds 1, 2 and 3 | 177, 179, 197; at the end 189 | 237, 237, 268 | 210, 210, 237 | 166, 170, 187 | 452 |
 
-**Rounds 2 and 3 go on with** the baseline, DFlash, MTP and the processor. These are runs 6-8, 10-13, 15 and 16, about 3 h 10 min (calculated from the times of round 1). **OpenVINO stops after one round, provisional:** its median is 48% below the best helper, and it is not the fastest for any prompt type.
+**How the speedups are calculated:** for every prompt, the median over the rounds is divided by the baseline's speed on the same prompt. The median of these 20 figures counts. From 1.5x on, the rules compare with the fastest of the four baseline runs, so a slow round cannot make a gain look larger. Against the baseline's usual speed, DFlash would get 2.47x and MTP 2.31x.
 
-- **The prediction for the processor was wrong.** It writes slightly faster than the baseline, not slower. It still reads prompts of about 1,000 tokens at half the speed, 65 against 130 tok/s.
-- **OpenVINO guesses as well as the normal build, but each round takes almost twice as long.** The lower acceptance in the first single test was chance. It also needs 18 GB of RAM instead of 9.
-- **Part of the gain comes from the pauses.** The baseline falls from 6.0 to 5.1 tok/s within an answer of about 45 seconds. Measured against its fast start, DFlash would reach 2.25x and MTP 2.11x.
-- **DFlash is at 3x or more on 7 of the 20 prompts:** all four reasoning prompts and three of the four code prompts. MTP is ahead on factual, summary and creative prompts.
-- **Three answers of the MTP run were disturbed** by other programs. Their rounds took at most 2% longer, and the limit is four answers, so the run is not repeated.
+**OpenVINO: use 1.25x,** not the 1.29x in the automatic table over all rounds. There, its one run from the fast first round is compared with a baseline that includes the slower round 3.
+
+### By type of prompt
+
+| Prompts | Baseline, tok/s | DFlash, tok/s | MTP, tok/s | Processor |
+|---|---|---|---|---|
+| Code (4) | 5.39 | 21.07 (**3.70x**) | 14.94 (**2.67x**) | 1.05x |
+| Factual (4) | 5.38 | 11.92 (**2.08x**) | 12.34 (**2.17x**) | 1.05x |
+| Summary (4) | 5.62 | 11.49 (**2.00x**) | 11.83 (**2.02x**) | 1.05x |
+| Creative (4) | 5.45 | 9.93 (**1.80x**) | 10.78 (**1.91x**) | 1.06x |
+| Reasoning (4) | 5.40 | 25.55 (**4.59x**) | 16.82 (**2.99x**) | 1.02x |
+| The 5 own prompts | 5.62 | 11.99 (2.06x) | 12.53 (2.15x) | 1.08x |
+| The 15 drawn prompts | 5.39 | 14.01 (2.54x) | 12.79 (2.29x) | 1.04x |
+
+- **Single prompts:** DFlash 1.41-4.65x, MTP 1.75-3.06x, processor 0.96-1.11x.
+- **DFlash is at 3x or more on 7 of the 20 prompts:** all four reasoning prompts and three of the four code prompts. The fourth code prompt gets 2.56x.
+
+### DFlash against MTP: not decided
+
+Only three rounds could answer this. The rule was fixed before the session: "A confirmed gain needs three alternating rounds (`--rounds 3`), ranges that do not overlap the baseline's, and a gap larger than identical baseline runs show in that session." Here, one helper takes the place of the baseline.
+
+- **DFlash was ahead in every round,** by 5.5%, 4.4% and 4.6% at the median, and on 12, 12 and 11 of the 20 prompts.
+- **But the ranges overlap.** The slowest and the fastest run of each helper are 12.8% apart, because round 3 was slower. This test could only have confirmed a gap of 13% or more.
+- **`compare` calls it "No effect"** with DFlash as the base (MTP 0.949x, within the noise), and "Inconclusive" with MTP as the base (DFlash 1.055x). There, only two rounds count, because DFlash always ran before MTP.
+- **The prompts decide.** On 19 of 20, the same helper won all three rounds. MTP is confirmed as slower on eight (all four reasoning prompts, three code prompts and one creative prompt) and as faster on one, our own creative prompt. By type, DFlash writes 1.52x as fast as MTP on reasoning and 1.39x on code, the same on summaries, and 3-6% slower on factual and creative prompts. On our own five prompts, MTP is 4% ahead, on the 15 drawn ones DFlash 9%.
+
+### Round 3 was slower
+
+- **The baseline:** against run 1, run 6 was 0.5% slower at the median of the prompts, run 11 8.9% (5.4-12.1% on single prompts) and run 16, at the end, 5.7%. By `compare`, the four runs are 9.6% apart. Above 20%, the session would count as unstable.
+- **Both helpers** were 10-12% slower than in rounds 1 and 2.
+- **No run was discarded.** The rule for this is older than the session: report the drift beside every result.
+- **The likely reason was found only after these runs** ([stops.md](../research/stops.md#round-3-of-the-official-session-slower-from-the-first-second-measured)). When a run starts, Windows hands out the memory for the model. If the free memory is broken up, the model probably ends up in many small pieces, and the graphics chip needs longer to find them (about 80% likely, not proven). In round 3, checking 4 tokens took 8% longer with the baseline and 15% longer with DFlash, right from the first seconds. In the last baseline run, it took about 4% longer. Reading prompts, which is mostly computing, was as fast as before.
+- **One test after the session fits:** after the RAM had been filled once, the same step took 174.3 instead of 182.4 ms (E099 in the [ledger](../experiments/LEDGER.md)). From the next session on, the RAM is to be filled before every run.
+- **The processor** began round 3 at its usual speed and slowed down from about the sixth answer on. For that, heat is the likely cause.
+
+### Predictions and results
+
+| Predicted | Result | |
+|---|---|---|
+| DFlash 2.2x (1.9-2.7) | 2.39x | Right. Within about 3% on the own prompts, but 24% too low on drawn creative and reasoning prompts, whose accepted guesses nobody had counted before |
+| MTP 2.0x (1.7-2.3) | 2.24x | In the range, but 8-22% too low for all ten groups. A round costs 1.19 normal tokens, not 1.43 |
+| OpenVINO 1.5x (0.9-2.3) | 1.25x | In the range, but too high for nine of the ten groups |
+| **Processor 0.82x (0.6-1.0)** | 1.05x | **Wrong** |
+| **Processor writes 4.4 tok/s (3.5-5.5)** | 5.89 | **Wrong.** The figure came from the night before, when it slowed down much more |
+| **Processor reads long prompts at 42 tok/s** | 64 | **Wrong** |
+| Baseline writes 5.3 tok/s (4.5-6.0) | 5.41 | Right |
+| It starts at 6.1 and gets slower | 5.9 in the first answer, 5.5 in the last five (run 1) | Right |
+| It reads long prompts at 130 tok/s | 132 | Right |
+
+| Statement | How sure | What happened |
+|---|---|---|
+| No setup reaches 3x at the median of all 20 prompts | 90% | Right |
+| All three drafting setups pass the quality check | 80% | Right |
+| DFlash is the fastest of the five at that median | 65% | Right at the median, but not confirmed against MTP |
+| The baseline changes by less than 5% from run 1 to run 6 | 75% | Right (0.5%). Nobody had expected the 9% in round 3 |
+| OpenVINO with DFlash is slower than the normal build with DFlash | 70% | Right |
+| MTP is faster than DFlash on creative prompts | 75% | Right at the median (1.91x against 1.80x), and on three of the four |
+| DFlash and MTP both go on to rounds 2 and 3 | 80% | Right |
+| The processor goes on | 45% | It did, so the prediction leaned the wrong way |
+| OpenVINO goes on | 25% | It did not, as expected |
+
+### Notes on the results
+
+- **OpenVINO stopped after one round:** its median was 48% below the best helper, and it was not the fastest for any prompt type. It guesses as well as the normal build, but each round takes almost twice as long. It also needs 18 GB of RAM instead of 9. The lower acceptance in the first single test was chance.
+- **Part of the gain comes from the pauses.** The baseline falls from 6.0 to 5.1 tok/s within an answer of about 45 seconds. Measured against its fast start, DFlash would reach 2.25x and MTP 2.11x (round 1).
+- **The quality check is weak:** only 6 of its 10 questions count, because the model gets the other four wrong even without a helper.
+- **Other programs disturbed four answers:** three in run 3 (MTP, round 1) and one in run 10 (processor, round 2). The limit is four per run, so no run was repeated for that.
+- **The only failed run** is the first try at run 11, which was stopped before its first measured answer, see the notes above.

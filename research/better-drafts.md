@@ -7,7 +7,7 @@
 ## Answer first
 
 - **DFlux gets 17% more usable tokens per round on ordinary text:** 3.17 instead of 2.71 on 12 prompts. It is a helper made for exactly our 9B by a group at Shanghai Jiao Tong University (30 November 2026). It runs in llama.cpp b13683 once its tables are renamed; nothing has to be compiled.
-- **That would raise the median of the 20 prompts from 2.15x to 2.41x** (calculated for the cool laptop, with the short word table). The official session measured more for our DFlash, 2.39x (round 1, provisional), partly because the engine without a helper slows down within its answers there. On that scale, DFlux would reach about 2.75x, and about 2.6x in continuous writing (predictions for the timed run: E047).
+- **That would raise the median of the 20 prompts from 2.15x to 2.41x** (calculated for the cool laptop, with the short word table). The official session measured more for our DFlash, 2.39x (over three rounds), partly because the engine without a helper slows down within its answers there. On that scale, DFlux would reach about 2.75x, and about 2.6x in continuous writing (predictions for the timed run: E047).
 - **Better guesses alone still do not bring 3x at the median.** That takes 4.46 usable tokens per round, and DFlux gets 3.59 there. But it leaves more time per round: 3x would be reached at 196 ms, with our DFlash only at 174. Today, a round takes about 244 ms.
 - **The planned engine changes P7, P10 and N10 work with DFlux too,** as far as the source code shows. Together they would shorten a round to about 226 ms, which makes 2.60x (calculated). **Newer, from the evening of 24 December:** all three are built, and after the first tests (E036, E046) the outlook is 2.77x ([plan](../experiments/PLAN.md)).
 - **With thinking on, our present DFlash already gets 47% more on ordinary text** (E044), about 2.9x at the median of our five prompts (calculated). DFlux adds only 5% to that (E045), so our DFlash stays the helper for that comparison. For all 20 prompts with whole answers, I predict 2.9x in continuous writing (2.5-3.3, E048).
@@ -72,7 +72,7 @@ P9 makes no difference, because no pass has more than 8 tokens.
 
 | | Cool laptop, as in the rest of this file | Short answers with pauses, as in the official session | Continuous writing, our target |
 |---|---|---|---|
-| Our DFlash today | 2.15x | **2.39x, measured** (round 1, provisional) | about 2.3x |
+| Our DFlash today | 2.15x | **2.39x, measured** (three rounds) | about 2.3x |
 | DFlux today | 2.41x | about 2.75x | about 2.6x |
 | DFlux with P7, P10 and N10 | 2.60x | about 3.0x | about 2.8x |
 

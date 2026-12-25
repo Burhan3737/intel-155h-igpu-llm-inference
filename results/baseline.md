@@ -1,38 +1,37 @@
 # Baseline: default llama.cpp on this laptop
 
-**DRAFT, 24 December 2026, 08:36. Not final.** One of two configurations has a clean run. The other one was spoiled by a closed lid ([details](#the-power-limit-with-a-closed-lid)) and has to be measured again ([next steps](#what-remains)).
+**Final, 25 December 2026.** These are the two references of the [official session](official-session.md). Every speedup in it is a comparison with them. This page replaces the draft of 24 December, which rested on a single run in the night ([older runs](#runs-that-do-not-count-here)).
 
-## Result so far
+**In short:** default llama.cpp writes 5.4 tokens per second (tok/s) with Qwen3.5-9B on this laptop with **one RAM stick**. The processor alone writes about as fast, but reads long prompts at half the speed. A token is a word or a piece of a word.
 
-Model: Qwen3.5-9B, compressed to 4-5 bits per number (`Q4_K_M`). Speed is in tokens per second (tok/s); a token is a piece of a word.
+## Result
 
-**The official "before" is `server-default`: llama.cpp as downloaded, without tuning. It wrote 4.95 tok/s** (median of 25 answers, range 4.23-5.67): about 5.7 on the cool laptop, about 4.3 once it was warm.
+Model file: `Qwen3.5-9B-Q4_K_M.gguf`. 20 prompts, each asked once per run. Answers of up to 256 tokens, with a pause of 5 seconds before each.
 
-| Prompt | Minutes into the run | Prompt tokens | Reading the prompt, tok/s | Writing the answer, tok/s | Wait for the first token, s |
-|---|---|---|---|---|---|
-| Code | 1-5 | 110 | 92.3 (80.3-94.2) | 5.66 (5.49-5.67) | 1.19 (1.17-1.37) |
-| Factual | 6-10 | 87 | 73.1 (66.4-76.8) | 5.38 (5.12-5.65) | 1.19 (1.14-1.31) |
-| Summary | 11-16 | 940 | 132.5 (129.8-132.9) | 4.95 (4.76-5.12) | 7.10 (7.08-7.25) |
-| Creative | 17-22 | 71 | 63.4 (47.7-63.6) | 4.39 (4.38-4.46) | 1.12 (1.12-1.49) |
-| Reasoning | 24-29 | 121 | 95.3 (88.6-103.1) | 4.29 (4.23-4.31) | 1.27 (1.17-1.37) |
-
-- Each cell: median (lowest-highest) of 5 answers, after one discarded warm-up. Answers stop at 256 tokens; the summaries ended by themselves at 192-245.
-- **Do not conclude that creative prompts are slower than code.** The prompts always ran in this order while the laptop warmed up.
-- **Memory:** free RAM fell by 6,246 MiB while the server ran. The process used at most 6,200 MiB, loading included. This is one value per run, because one process serves all prompts.
-
-| Configuration | Role | State |
+| Median of the 20 prompts, over all runs | Default (`server-default`), the official "before" | Processor only (`server-cpu`), the second reference |
 |---|---|---|
-| `server-default` | Official "before" (decided before any result was known) | One clean run |
-| `server-cpu` | Second reference, processor only | **No valid run yet** |
-| `bench-default`, `bench-cpu` | Cross-check with llama.cpp's own test tool | Not run yet |
+| **Writing, tok/s** | **5.41** | **5.89** |
+| Single runs, in the order of time | 5.64, 5.60, 5.09, 5.30 | 6.04, 5.88, 5.36 |
+| Slowest and fastest single answer | 4.97 and 6.07 | 4.63 and 6.16 |
+| Reading prompts of about 1,000 tokens, tok/s | 132 | 64 |
+| Reading short prompts (37-136 tokens), tok/s | 73 | 59 |
+| Wait for the first token: long prompts, short prompts | 7.5 s, 1.1 s | 15.7 s, 1.2 s |
+| RAM of the program | 6,342 MiB | 8,172 MiB |
+| Loading the model | 6 s | 4 s |
 
-**Share of the memory limit (derived, not measured).** To write one token, the chip reads nearly the whole model, about 5.1 GB. The laptop's memory can deliver at most 41.6 GB/s in theory.
+**Which one is faster at writing? Not decided.** Prompt by prompt, the processor was 5% faster at the median. That is within the noise: this test could only have confirmed a difference of 13% or more.
 
-| Period | Writing speed | x 5.1 GB per token | Share of 41.6 GB/s |
-|---|---|---|---|
-| Code prompts, minutes 1-5 | 5.66 | 28.9 GB/s | 69% |
-| All 25 answers | 4.95 | 25.2 GB/s | 61% |
-| Last 10 answers, from minute 17 | 4.34 | 22.2 GB/s | 53% |
+**The type of prompt hardly matters here,** because without a helper, every token takes about the same time:
+
+| Type, four prompts each | Default: writing, tok/s (single answers) | Processor: writing, tok/s (single answers) | Default: reading, tok/s | Processor: reading, tok/s |
+|---|---|---|---|---|
+| Code | 5.39 (5.01-5.91) | 5.76 (4.68-6.15) | 66 | 55 |
+| Factual | 5.38 (5.03-5.88) | 5.67 (4.63-6.15) | 77 | 60 |
+| Summary | 5.62 (5.25-6.03) | 5.93 (5.31-6.05) | 132 | 63 |
+| Creative | 5.45 (4.97-6.07) | 5.99 (4.67-6.16) | 66 | 59 |
+| Reasoning | 5.40 (5.01-5.71) | 5.51 (4.67-6.11) | 82 | 64 |
+
+**Share of the memory limit (calculated, not measured).** To write one token, the chip reads nearly the whole model, about 5.1 GB. At 5.41 tok/s, that makes 27.6 GB per second: 66% of the 41.6 that the RAM stick can deliver in theory, and about 80% of the 34 that it delivered in a test (E034 in the [ledger](../experiments/LEDGER.md), provisional).
 
 ## What "default" means here
 
@@ -45,7 +44,7 @@ Model: Qwen3.5-9B, compressed to 4-5 bits per number (`Q4_K_M`). Speed is in tok
 | `-c 4096` | Room for 4,096 tokens. Otherwise llama.cpp aims for the model's 262,144 and shrinks that to fit the memory |
 | `-np 1` | One chat at a time |
 | `--no-cache-prompt --cache-ram 0` | Nothing is reused from earlier prompts, which would make reading look instant |
-| `--seed 42`, plus temperature 0, repeat penalty 1.0 and at most 256 tokens in each request | The same answers every time |
+| `--seed 42`, plus temperature 0, repeat penalty 1.0 and at most 256 tokens in each request | The same answers every time. In all four runs, the default wrote the same 20 texts |
 | **Thinking off**, set in the text of every prompt | Unless told otherwise, llama.cpp's server lets this model think before it answers. Here all tokens belong to the answer |
 | `--host 127.0.0.1 --port 18080 --offline --no-ui -lv 4` | Local only, no downloads, no web page, detailed log |
 
@@ -53,31 +52,24 @@ Model: Qwen3.5-9B, compressed to 4-5 bits per number (`Q4_K_M`). Speed is in tok
 
 ## What makes these numbers uncertain
 
-1. **Speed falls as the laptop warms up.** The link with the temperature sensors is strong, but time and heat rise together, so heat is not proven to be the cause.
-2. **Speed also falls within an answer, but only on the warm laptop.** In the first 6 minutes it stayed flat at 5.6-5.7. Late in the run, the first 100 tokens (about 19 s) averaged 5.1-5.4 and the rest about 3.9. A typical answer lost about a quarter.
-3. **A pause of 5 seconds brings back the fast start.** The scripts pause that long before every measured answer, so the medians depend on pauses, answer length and prompt order. Equal pauses are fair between settings of similar speed. They favour a much faster one, because it finishes its whole answer within the fast start. The headline comparison will therefore write without pauses (`experiments\RULES.md`).
-4. **One clean run is not enough.** The excluded first run differed by up to 18% per prompt type, **and it was the faster one: 5.26 against 4.95 tok/s.** Leaving it out makes any later gain look bigger. The disturbance does not explain its speed: its 18 answers with at most 5% load from other programs had a median of 5.21.
-5. **The default was faster in a later test:** 6.10-6.11 tok/s in two runs with the factual prompt on the cool laptop, against 5.12-5.65 in the clean run ([first session](first-session.md)). This time the lid was certainly open and no other work was running; which of this matters is unknown. **So expect the figures on this page to rise when the baseline is measured again.**
-6. Windows had not been restarted for 13 days. Lenovo's own power mode is unknown, because it could not be read.
+1. **Runs differ by up to 9%.** Against the first run, prompt by prompt, the second was 0.5% slower at the median, the third 8.9% and the last 5.7%. The likely reason was found only after the runs: Windows seems to have handed out the memory for the model in many small pieces ([details](official-session.md#round-3-was-slower)). So every new session needs its own baseline runs.
+2. **Speed falls within an answer:** from 6.0 tok/s in the first quarter to 5.1 in the last (first run, default). What slows the warm laptop down is still being examined ([stops.md](../research/stops.md)).
+3. **A pause of 5 seconds brings back the fast start.** So these speeds depend on the pauses and on the length of the answers. Equal pauses are fair between settings of similar speed. They favour a much faster one, because it finishes its answer within the fast start. The headline comparison will therefore write without pauses ([RULES.md](../experiments/RULES.md)).
+4. **Not checked with llama.cpp's own test tool yet** (`bench-default` and `bench-cpu` in the harness).
+5. Lenovo's own power mode is unknown, because it could not be read.
 
-## Runs that do not count
+## Runs that do not count here
 
-**`20261224T081512Z_server-cpu_0c72` is marked `ok` in `summary.csv`, but it is not valid.** The lid was closed for most of it, and that held the processor at about 0.4 GHz. Never quote its 1.1-1.9 tok/s as this laptop's processor speed.
+| Run | Harness says | Writing, tok/s | Why it does not count |
+|---|---|---|---|
+| `20261224T063845Z_server-default_63ed` | `ok` | 5.26 | Possibly disturbed by other programs, mostly Windows Defender |
+| `20261224T070756Z_server-cpu_f670` | `failed` | | Disturbed at the start, then the charger was unplugged and the harness stopped it |
+| `20261224T074014Z_server-default_370b` | `ok` | 4.95 | **A clean run, but with the old test scripts:** five prompts, five times each, always in the same order. It was the baseline in the draft of this page. Never compare it with the runs above |
+| `20261224T081512Z_server-cpu_0c72` | **`ok`** | 1.1-1.9 | **Lid closed for most of the run,** which held the processor at about 0.4 GHz. Never quote it as this laptop's processor speed |
+| `20261224T124938Z_server-default_5eeb` and `20261224T130206Z_server-default_4c6d` | `ok` | 6.11 and 6.10 | [First session](first-session.md): only the factual prompt, on the cool laptop |
+| `20261224T190248Z_server-default_9f6e` | `failed` | | First try at the default's run in round 3. Stopped before its first measured answer, because the laptop was needed, and repeated in the night |
 
-| Run | Harness says | Why it does not count |
-|---|---|---|
-| `20261224T063845Z_server-default_63ed` | `ok` | Possibly disturbed by other programs, mostly Windows Defender. **It was faster than the clean run** |
-| `20261224T070756Z_server-cpu_f670` | `failed` | Disturbed at the start, then the charger was unplugged and the harness stopped it |
-| `20261224T081512Z_server-cpu_0c72` | **`ok`** | **Lid closed for most of the run.** Its medians mix two very different machine states |
-
-Writing speed in the two `server-default` runs, tok/s:
-
-| Run | Code | Factual | Summary | Creative | Reasoning | All |
-|---|---|---|---|---|---|---|
-| First (does not count) | 5.52 | 4.94 | 5.13 | 5.36 | 5.26 | 5.26 |
-| Clean (official) | 5.66 | 5.38 | 4.95 | 4.39 | 4.29 | 4.95 |
-
-For orientation only, not a result: before the lid was closed, `server-cpu` wrote 6.1-6.2 tok/s on the cool laptop, so it was faster than the default (about 5.7). Once hot, it fell to 3.0-4.4.
+So on one day, the same default wrote between 4.95 and 6.11 tok/s, depending on the prompts, the pauses, the heat and the scripts. That is why only runs of the same session are compared.
 
 ## The power limit with a closed lid
 
@@ -97,59 +89,52 @@ For orientation only, not a result: before the lid was closed, `server-cpu` wrot
 - The GPU was held back too: 100-650 MHz instead of 2,250 while the processor was busy. Intel's graphics library named electrical power as the reason, never heat ([log](raw/20261224_processor-fault_gpu-limits.csv), one hour). **So GPU runs with a closed lid are not valid either.**
 - It was not heat: three checks after 2-10 minutes without a benchmark, at 57 °C or less, still showed it ([readings](raw/20261224_processor-fault_probes.txt)).
 
-The file names say "fault", because the cause was not known when they were written.
+The file names say "fault", because the cause was not known when they were written. Since then, the scripts check the lid during every run, and `python bench\clock_probe.py` checks the clock under load before every session.
 
-## What remains
-
-1. **Keep the lid open during every run,** also overnight.
-2. **Check under load before every session:** run `python bench\clock_probe.py`. It takes under a minute. `not clamped` means go on; `CLAMPED` means stop.
-3. **Merge the new test scripts first.** They are prepared in `bench-next\`. They take the prompt types in turns, so **never compare their results with the clean run above.**
-4. **Next session: three alternating rounds** of `server-default`, `server-cpu` and `server-igpu-dflash` (on the GPU, with the small helper model DFlash guessing ahead). Each run asks 20 prompts once. The three `server-default` runs replace the single clean run as the baseline and show how much identical runs differ.
-5. **Start every run from the same state:** lid open, charger connected, processor under 5% busy, sensor TZS0 at most 52 °C and TZS1 at most 45 °C. In the first session that took 1-3 minutes after each run; in the night, with the lid closed, 10-12 minutes. The new scripts wait for the temperatures by themselves and are built to reject runs with a throttled processor.
-6. **Repeat a run** if other programs averaged more than 5% of the processor during a measured answer (`cpu_other_pct` in the log that `watched_run.py` writes). This rule was fixed before any result was known.
-7. **Still open after that:** the cross-check with llama.cpp's own test tool (`bench-default`, `bench-cpu`).
-8. Replace the tables here, keep the old runs listed with their reasons, and remove the draft notice.
-
-## Conditions of the clean run
+## Conditions of the runs above
 
 | | |
 |---|---|
-| Time | 24 December 2026, 02:40-03:09 local time |
-| Laptop | Lenovo ThinkBook 16 G7 IML, Core Ultra 7 155H, 32 GB DDR5-5200 (one module) |
-| Power | Charger connected, battery 97%, battery saver off, Windows plan and power mode "Balanced" |
+| Time (UTC-5) | Default: 24 December 2026, 09:47 and 12:44; 25 December, 01:03 and 02:32. Processor: 24 December, 11:05 and 13:36; 25 December, 02:04. Each run took 23-30 minutes |
+| Laptop | Lenovo ThinkBook 16 G7 IML, Core Ultra 7 155H, 32 GB DDR5-5200 (one module, second slot empty) |
+| Power | Charger connected, Windows plan and power mode "Balanced", lid open |
 | Software | Windows 11 Pro 10.0.26300, GPU driver 32.0.101.8508, llama.cpp build 13683 (Vulkan), Python 3.12.10 |
 | Model file | `Qwen3.5-9B-Q4_K_M.gguf`, SHA-256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` |
-| Temperature (sensors TZS0 / TZS1) | About 54 / 44 °C before the harness checked the model file, 63 / 45 °C at the first request, 78 / 62 °C at the end |
-| Free RAM before loading | 24,347 MiB |
-| Other programs | About 1% of the processor on average, at most 4.5% during any measured answer; no Defender scan |
-| Processor clock | Normal throughout |
-| Lid | Not logged. Open, judging by the normal clock |
+| Start of every run | Sensor TZS0 at 47-49 °C, TZS1 at 44.9 °C, processor under 5% busy |
+| While writing | TZS1 at 55-56 °C and the chip at 18-19 W (default); 69-71 °C and 28 W (processor) |
+| Free RAM before loading | 24,000-24,200 MiB on 24 December, 18,100-19,200 MiB on 25 December |
+| Other programs | They used more than 5% of the processor during 1 of the 140 answers (processor, second run) |
 
 ## Exact commands
 
-All from the project folder. The clean run was started with the old scripts:
+From the project folder. The session, with all five setups:
 
 ```powershell
-python bench\bench.py run server-default --rounds 1
+python -B bench\watched_run.py results\official-session\others-1.csv python -B results\official-session\session.py 16
 ```
 
-These scripts are now kept in `bench-old\`. They look for their settings in a folder called `bench`, so they do not run from there.
-
-For the next session, after the merge. The option for the 20 prompts is still being built; `bench\README.md` will name it. `watched_run.py` logs what other programs use, and each log needs a new file name.
+Only the two references, three times in turns, with one more run of the default at the end:
 
 ```powershell
-python bench\clock_probe.py
-python bench\watched_run.py results\raw\session-1.background.csv python bench\bench.py run server-default server-cpu server-igpu-dflash --rounds 3
+python -B bench\clock_probe.py
+python -B bench\bench.py run server-default server-cpu --rounds 3 --rerun-first
 ```
 
-The harness started this engine for the clean run:
+The harness started this engine for `server-default`:
 
 ```text
 engines\llama.cpp-b13683-vulkan\llama-server.exe -m models/gguf/Qwen3.5-9B-Q4_K_M.gguf -c 4096 -np 1 --host 127.0.0.1 --port 18080 --seed 42 --no-cache-prompt --cache-ram 0 --offline --no-ui -lv 4
 ```
 
-## Raw files
+## Files
 
-- Clean run: [all measurements](raw/20261224T074014Z_server-default_370b.json), [engine log](raw/20261224T074014Z_server-default_370b.engine.log), [answers](raw/20261224T074014Z_server-default_370b.responses.jsonl), [load from other programs](raw/20261224T074014Z_server-default_370b.background.csv)
-- All runs in one table: [summary.csv](summary.csv). Read it together with [EXCLUDED_RUNS.md](raw/EXCLUDED_RUNS.md).
-- Known flaw of the old scripts: for `server-cpu`, `model_buffers_mib` in the JSON file shows only the largest of many memory blocks (1,341 MiB), not their sum (2,790 MiB). No speed or RAM figure is affected.
+| Run | Default | Processor |
+|---|---|---|
+| Round 1 | [`20261224T144724Z_server-default_7ea8`](public/raw/20261224T144724Z_server-default_7ea8.json) | [`20261224T160525Z_server-cpu_1c1d`](public/raw/20261224T160525Z_server-cpu_1c1d.json) |
+| Round 2 | [`20261224T174406Z_server-default_f82b`](public/raw/20261224T174406Z_server-default_f82b.json) | [`20261224T183656Z_server-cpu_be40`](public/raw/20261224T183656Z_server-cpu_be40.json) |
+| Round 3 | [`20261225T060327Z_server-default_5bd4`](public/raw/20261225T060327Z_server-default_5bd4.json) | [`20261225T070452Z_server-cpu_fdb1`](public/raw/20261225T070452Z_server-cpu_fdb1.json) |
+| At the end | [`20261225T073243Z_server-default_a075`](public/raw/20261225T073243Z_server-default_a075.json) | |
+
+- The links lead to cleaned copies of the records ([what is left out](../README.md#what-is-in-this-repository)). The engine's logs and the answers have the same names in `raw\`.
+- All setups in tables: [all-runs.md](official-session/all-runs.md). Every prompt of every run: [summary-standard-2.csv](public/summary-standard-2.csv).
+- Runs that must not be quoted: [EXCLUDED_RUNS.md](raw/EXCLUDED_RUNS.md). The older runs are in [summary.csv](summary.csv).

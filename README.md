@@ -53,7 +53,7 @@ Here, the model wrote for 30 minutes without a pause, and everything after the f
 - **I had expected 2.5x to 2.9x, so I was wrong.** The likeliest reason: with a helper, the chip draws more power, the laptop gets hotter, and the RAM slows down more than with the default. More on that in the next section.
 - On code and school maths, DFlux is still 3.8 times as fast, on facts, summaries and stories 2.0 times.
 - In short answers, DFlux got 2.8x and DFlash 2.4x (also one round).
-- Another program disturbed DFlux's long run for 6 minutes, so I will repeat it.
+- Another program disturbed DFlux's long run for 6 minutes. I will not repeat it on its own, because the next long runs time the same setup twice more.
 
 ### What others got
 
@@ -67,7 +67,7 @@ A helper gets around this. It guesses the next few tokens, and the big model che
 
 Three more things hold the speed back:
 
-- **The warm laptop.** From a cool start, the full speed lasts about 3 to 4 minutes. Then the RAM lets through less and less: 34 GB per second at first, and only 20 to 21 after half an hour with a helper. The processor alone is slowed down, too. The clock of the RAM stays the same all the time. Everything I logged points to heat: the hotter the chip, the slower the RAM. The test that can prove it comes next.
+- **The warm laptop.** From a cool start, the full speed lasts about 3 to 4 minutes. Then the RAM lets through less and less: 34 GB per second at first, and only 20 to 21 after half an hour with a helper. The processor alone is slowed down, too. The clock of the RAM stays the same all the time. Everything I logged points to heat: the hotter the chip, the slower the RAM. A test that can prove it is planned.
 - **More than 8 tokens in one step.** With this version of llama.cpp, the graphics chip needs only 1.15 times as long for 8 tokens as for one, but 3.4 times as long for 9. Checking 7 guesses means 8 tokens, so DFlash guesses 7 and not more.
 - **Slow from the first second.** 8 of my first 18 runs on the graphics chip were 4-16% slower from start to end, among them all of round three. I noticed it only afterwards. The likeliest reason, not proven: Windows hands out the memory for the model in many small pieces. I have no proven fix yet, but my scripts now check for it before and after every run.
 
@@ -101,7 +101,8 @@ The last column shows how I know. *Timed* means whole answers, a *short test* on
 | DFlash2, a newer helper | One such file, on my own 5 prompts: no clear gain | Counted |
 | Accepting guesses that are almost right | Only 2-4% more tokens per check on facts, summaries and stories, and it changes the answers | Counted |
 | Several guesses for the same word, 7 in total | 9% faster on such texts with DFlux, 9.9% with DFlash. I had asked for 10%, because it needs a lot of new code | Calculated |
-| Several guesses for the same word, 15 in total | 22% more right guesses, but checking 16 words takes 208 instead of 174 milliseconds, even with the best setting. So short answers would hardly get faster. Long texts are still open | Counted and timed in a short test |
+| Several guesses for the same word, 15 in total | 22% more right guesses, but each check takes too long: 208 instead of 174 milliseconds on the cool laptop, and 300 instead of 245 on the warm one. So short answers would hardly get faster, and long texts even a little slower. It could still pay with a faster graphics program | Counted and timed in short tests |
+| A graphics program that needs 9% less energy, for long texts | On the warm laptop, a check took 2.5% less time. I had asked for 3%, and the two runs I compared it with were 4.5% apart | Short test |
 | A coarser word list in the big model | 4% faster without a helper. I had asked for 5%, but I may still combine it with other changes | Short test |
 | A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. I had allowed none. A changed version passed, see above | Counted |
 | Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower | Short test |
@@ -123,9 +124,9 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 
 The target is 3x without breaks, with the same model file and equally good answers. That is harder than I thought. With DFlux and my three changes to llama.cpp, I now calculate about 2.5x without breaks, and about 3.2x for short answers. For 3x without breaks, the laptop has to read less from the RAM for each token, or stay cooler. I am looking into both.
 
-1. **Test whether heat slows the RAM.** I heat up the chip on purpose and watch the speed.
-2. **Repeat DFlux's long run,** and let the big model check all answers from the long runs.
-3. **Check my changes to llama.cpp.** First I make sure that nothing is calculated wrongly. Then I time whole answers. All speeds in the tables above come from official versions.
+1. **Check my changes to llama.cpp.** First I make sure that nothing is calculated wrongly. Then I time them without breaks. All speeds in the tables above come from official versions.
+2. **Let the big model check all answers from the long runs.** It reads them again and marks every word that it would not have written itself.
+3. **Test whether heat slows the RAM.** I heat up the chip on purpose and watch the speed.
 4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer.
 5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
 6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes one to two days.

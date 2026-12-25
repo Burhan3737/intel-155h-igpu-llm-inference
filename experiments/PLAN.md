@@ -17,7 +17,7 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 
 | Step | What | Time |
 |---|---|---|
-| 1 | **On the warm laptop:** do more tokens in a pass pay in long texts (E109), and does a shape of the GPU program with 9% less energy make them faster (E119)? Right after that, three short tests: E123, E124, and E122 if E109 calls for it | 65 min, then 20-35 min |
+| 1 | **On the warm laptop, first part done on 25 December:** more tokens in a pass do not pay in long texts with the present GPU program (E109), and a shape with 9% less energy does not make them clearly faster (E119). **Right after that, three short tests:** what a cheaper GPU program has to save (E122), whether the order of reading matters to the hot RAM (E124), and one check of the server's settings (E123) | About 35 min |
 | 2 | **New test scripts,** see below. They also fill less of the RAM before each run, because the old amount ended a run on 25 December | About 30 min |
 | 3 | **Without timing:** the check that the own engine changes alter no result (E038), and reading back the texts of the long runs | Up to 2 h 10 min |
 | 4 | **The own engine changes in whole answers** ([plan](../results/own-builds/plan.md)): all of them together twice, and once without N10 (E089, E092). The runs without P7, without P10 and with every change off wait, because one round cannot show the 1-8% expected there. A third round follows only if all changes together pass | About 4 h 25 min, and 35 min for reading the texts back. About 45 min of checks come before it |
@@ -25,13 +25,13 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 | 6 | **More counts without timing:** reading back the texts of the official session (E113), the usable tokens on about 100 more prompts (E112). Then what limits a pass, the RAM or the graphics unit: files with 3 and 6 bits (E111), and the SYCL build (E115). Both belong to Phase 1 | About 2 h 30 min, then 1 h 10 min |
 | 7 | Row 13: MiniCPM5, a mixture-of-experts model, with one question (block 13a). All 20 prompts (13b) follow only if the result is close to the limit for row 14 | About 1 h |
 | 8 | **The rest of Phase 1,** as an unattended batch | About 20 h, and 2 h for checking the memory |
-| 9 | **The best of the new ideas,** earlier if it is ready. Candidates: one small word table for both models (N19). Branches with up to 15 places (N25) if E109 shows that they pay in long texts, perhaps with a changed GPU program, which is being looked at. Each build needs an approval of its own | Depends on the idea |
+| 9 | **The best of the new ideas,** earlier if it is ready. Candidates: a cheaper GPU program for passes of more than 8 tokens, and with it branches with up to 15 places (N25). One small word table for both models (N19). Each build needs an approval of its own | Depends on the idea |
 | 10 | Final check of the winner on the held-out prompts, with both quality checks | About 4 h (calculated) |
 | 11 | E101, at the very end, because it can leave the laptop slow | 2 min |
 
 **Without a place in this order:** thinking on (E048). Its count takes about an hour and needs no quiet laptop. Only if it passes, the long comparison follows, in a night of its own (about 9 h 15 min, and 65 min for reading the texts back). Also E016, E087, the count for N19, a repeat of E034, and six OpenVINO checks (`results\openvino-prep.md`). E095 and E035 are hardly needed any more: they ask whether the RAM itself slows down, and in the long runs, the processor alone was slowed, too (E100).
 
-**Phase 1 gets shorter before its first block** ([plan](../results/phase-1/plan.md)), after an [outside review](../research/study-review.md): 24 blocks and 112 timed runs instead of 27 blocks and 205 runs, about 22 instead of 40 hours. **This and the shorter step 6 take effect with the new test scripts, once the last runs of E047 are done.** Until then, both linked plans still show the longer versions. No technique is dropped: seven more blocks, T2 among them, wait until a result calls for them, each with its reason in the plan. The predictions are E054-E083, E111, E114 and E115. First comes what can change the direction of the study, then what readers need most, then the settings of the graphics unit, and the processor last. Only row 4 is done by hand.
+**Phase 1 gets shorter before its first block** ([plan](../results/phase-1/plan.md)), after an [outside review](../research/study-review.md): 24 blocks and 112 timed runs instead of 27 blocks and 205 runs, about 22 instead of 40 hours. **This and the shorter step 4 take effect with the new test scripts (step 2).** Until then, both linked plans still show the longer versions. No technique is dropped: seven more blocks, T2 among them, wait until a result calls for them, each with its reason in the plan. The predictions are E054-E083, E111, E114 and E115. First comes what can change the direction of the study, then what readers need most, then the settings of the graphics unit, and the processor last. Only row 4 is done by hand.
 
 **Outlook: median of the 20 prompts, thinking off, one RAM stick.** Calculated unless marked. New since the first long runs (E047): [heat budget](../results/heat/budget.md). **Continuous writing decides the target.**
 
@@ -40,14 +40,14 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 | DFlash today | 2.39x, **measured** (three rounds) | 2.12x, **measured** (one round) |
 | DFlux today | 2.79x, **measured** (one round) | 2.20x, **measured** (one round) |
 | DFlux with P7, P10 and N10 | about 3.2x | about 2.5x |
-| DFlux with these three and branches with 15 places (N25) | About the same as without them (E120) | Open until E109. The earlier 2.7-2.9x assumed 2-3.5 ms for each token above 8 |
+| DFlux with these three and branches with 15 places (N25) | About the same as without them (E120) | About 1.5% slower than without them, at the price measured in E109. The earlier 2.7-2.9x assumed 2-3.5 ms for each token above 8. It is about 7 |
 
 - **So by calculation, 3x in long texts takes much more than the three changes,** for example a cooler laptop, one small word table for both models (N19) and a cheaper pass. At today's cost of a round, it takes about 4.8 usable tokens per round. DFlux gets 3.67.
-- **Branches with 15 places were the best candidate until 25 December, 12:15.** They still bring 22% more usable tokens (E117), but a pass of 16 tokens took 259 instead of 174 ms (E104), not 207 as expected. **With another shape, it is 208 ms (E120).** So they are open again for long texts (E109).
+- **Branches with 15 places were the best candidate until 25 December.** They still bring 22% more usable tokens (E117), but the further tokens cost too much. On the cool laptop, a pass of 16 tokens takes 208 instead of 174 ms even with the best shape (E120), and on the warm one 300 instead of 245 ms (E109). **They come back only with a cheaper GPU program:** the bytes alone would allow it.
 - **The earlier outlooks for long texts were too high.** Before the first result, they gave 2.95x and 3.05x for DFlux, and 3.4x and 3.6x with the three changes ([stops.md](../research/stops.md)).
 - **Likely reason, not proven:** with a helper, the chip draws 23 instead of 18 W, and the hotter the laptop, the less its RAM lets through, also for the processor alone. E108 tests it. If it is right, only fewer bytes per usable token (N10, N19, N25) and less heat (E110) help much in long texts.
 - **With thinking on,** 3.00x takes about 4.6 usable tokens per round with DFlash, and 4.2 are predicted. So the count comes first (E048).
-- **The open ideas in their order for long texts:** one small word table for both models (N19), faster sifting (N16), handing over fewer scores (N20). One line for each: [IDEAS.md](IDEAS.md#new-angles).
+- **The open ideas in their order for long texts:** a cheaper GPU program for passes of more than 8 tokens, one small word table for both models (N19), weights that pass by the graphics cache (N27), faster sifting (N16), handing over fewer scores (N20). One line for each: [IDEAS.md](IDEAS.md#new-angles).
 
 **The tests:**
 

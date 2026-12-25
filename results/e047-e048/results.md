@@ -1,0 +1,54 @@
+# E047 and E048: DFlux, and thinking on
+
+Written by `report.py` from the records of the harness, after every block. The plan: [plan.md](plan.md). The predictions and limits: rows E038, E047 to E052 and E086 of the [ledger](../../experiments/LEDGER.md).
+
+**One RAM stick, one round per comparison.** This chooses a setup. It is no result to publish, and a difference under 10% says nothing. "Change" is always better above 1.00x. `compare` in the harness shows every comparison in full.
+
+## Block questions: DFlux answers the ten questions
+
+E047. Session `20261225T092009Z`, finished 2026-12-25 04:22.
+
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `server-igpu-dflux` | ten questions | ok | 2 | 49.9 / 52.9 | 25.4 | 1950 | 11561 | ? | 1 |
+
+Warnings of the harness:
+
+- `server-igpu-dflux` `cfbd`: started warm: TZS0 57.9 C and TZS1 49.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+
+## Block trial: Does reading back find wrong tokens
+
+E047, E048. finished 2026-12-25 04:23.
+
+
+| Program | Result |
+|---|---|
+| `research/read_back.py trial` | ok |
+
+## Block short: Short answers: the first speed of DFlux
+
+E047. Session `20261225T092638Z`, finished 2026-12-25 05:22.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `server-igpu-dflux` | `server-default` | writing, tok/s | 2.79x | code 3.92x, factual 2.63x, summary 2.32x, creative 2.07x, reasoning 4.98x, own prompts 2.25x, public prompts 2.83x | one round, indicative only |  | 55.9 / 56.9 | 3.62, a round costs 1.31 normal tokens | 2 of 20 | passed | see RULES.md |
+|  |  | reading, tok/s | 0.99x | code 0.99x, factual 1.00x, summary 0.99x, creative 0.98x, reasoning 0.99x, own prompts 0.99x, public prompts 0.99x | one round, indicative only, and inconclusive under 10% |  | 55.9 / 56.9 |  |  |  |  |
+| `server-igpu-dflash` | `server-default` | writing, tok/s | 2.43x | code 3.73x, factual 2.14x, summary 2.07x, creative 1.84x, reasoning 4.72x, own prompts 2.03x, public prompts 2.58x | one round, indicative only |  | 55.9 / 56.9 | 3.27, a round costs 1.32 normal tokens | 3 of 20 | passed | see RULES.md |
+|  |  | reading, tok/s | 0.99x | code 1.00x, factual 0.99x, summary 0.99x, creative 0.99x, reasoning 0.99x, own prompts 0.99x, public prompts 0.99x | one round, indicative only, and inconclusive under 10% |  | 55.9 / 56.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `server-default` | timed | ok | 24 | 44.9 / 55.9 | 18.6 | 1950 | 13766 | 0 of 20 | 1 |
+| `server-igpu-dflux` | timed | ok | 15 | 44.9 / 56.9 | 25.0 | 1950 | 11690 | 1 of 20 |  |
+| `server-igpu-dflash` | timed | ok | 16 | 44.9 / 56.9 | 25.2 | 1950 | 11164 | 0 of 20 |  |
+
+How long a pass of 4 tokens took in each run, by the engine's log. With slow memory, every pass takes longer:
+
+- `server-default` `1e6c`: 173.7 ms, normal is 175 (-0.8%)
+- `server-igpu-dflux` `22c1`: 176.5 ms, normal is 178.9 (-1.3%)
+- `server-igpu-dflash` `1394`: 175.8 ms, normal is 176.3 (-0.3%)
+
+Warnings of the harness:
+
+- `server-default` `1e6c`: generation speed fell steadily during the run (all prompts: 1.06 1.01 0.99 0.97 of the median)

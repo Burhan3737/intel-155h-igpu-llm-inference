@@ -88,17 +88,17 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 ## What I do not know yet
 
 - **Are the answers as good as before?** The helpers passed a quick check. Only 6 of its 10 questions count, because the model gets the other 4 wrong even without a helper. Most answers use other words than before, but that also happens on the processor alone. The full test comes at the end.
-- **How fast is it without breaks?** After about 6 minutes without a break, the laptop gets slower. For that case, I expect about 2.3x (calculated).
+- **How fast is it without breaks?** In long texts, the laptop gets slower, and default llama.cpp loses the most. I expect about 2.5x with DFlash and 2.9x with DFlux, a newer helper (calculated). This test is running now.
 - **Do the prompts make DFlash look better?** Maybe. On my own 5 prompts, MTP is slightly ahead (2.15x against 2.06x). On the 15 public ones, DFlash is (2.54x against 2.29x). 12 of those 15 come from test sets that the makers of DFlash use, too.
 - **What about other laptops and models?** Not tested.
 
 ## What comes next
 
-The target is 3x without breaks, with the same model file and equally good answers. If DFlux and all my planned changes work, I calculate about 2.9x, so I keep looking for new ideas.
+The target is 3x without breaks, with the same model file and equally good answers. If DFlux and my three changes to llama.cpp work together as planned, I calculate about 3.4x, or 3.0x to 3.6x. So 3x looks possible, but it is not measured yet.
 
-1. **Time DFlux, a newer helper.** In a count, it got 17% more tokens per check than DFlash on facts, summaries and stories, and 9% more on code and maths. I expect about 2.6x without breaks (calculated).
+1. **Finish the test of DFlux.** In a count, it got 17% more tokens per check than DFlash on facts, summaries and stories, and 9% more on code and maths. In its first timed round, with short answers, it was 2.79x as fast as default llama.cpp, and DFlash 2.43x. One round is not enough to be sure.
 2. **Check my changes to llama.cpp.** First I make sure that nothing is calculated wrongly. Then I time whole answers. All speeds in the tables above come from official versions.
-3. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer. I expect about 2.9x (calculated).
+3. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer. I expect about 3x (calculated).
 4. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
 5. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 4 and 5 is ready and takes about 40 hours.
 6. **Final check** of the best setup, with 20 new prompts and the full quality test.

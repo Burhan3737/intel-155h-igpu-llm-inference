@@ -1,6 +1,6 @@
 # A smaller copy of the word table (idea N10)
 
-**Sixth version, 24 December 2026, last change about 22:30.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046). The patch for it is compiled and works with a small model. **It has not run with the 9B yet, so its speed is calculated, not measured.**
+**Seventh version, 24 December 2026, last change about 23:35.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046). The patch for it is compiled and works with a small model. **It has not run with the 9B yet, so its speed is calculated, not measured.** A second patch, which should make it faster, is written but not compiled.
 
 Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core Ultra 7 155H, one 32 GB RAM stick.
 
@@ -11,6 +11,7 @@ Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core 
 - **Plain writing gains more than predicted** (14 ms), because the prediction rested on shaky times. [Details](#why-19-ms-instead-of-14)
 - **The patched engine exists:** `engines\llama.cpp-b13683-word-table\`. One command builds it in about 5 minutes. With Qwen3.5-0.8B, every step did what it should.
 - **Next:** [the patched engine with the 9B](#next-test-the-patched-engine-with-the-9b), with and without the small copy, on 30,000 tokens. That takes about 15 minutes (calculated), and nothing is timed. Only after that, its speed gets measured.
+- **A second patch is ready to be built** ([idea N16](#a-second-patch-sift-the-candidates-faster-idea-n16)). It should save about 5 ms more per round with DFlux (3-6.5, calculated). **A check of 2 minutes with the present engine shows beforehand whether it can save enough.** It needs a quiet laptop.
 - **The form planned first failed (E033):** 21 misses in 13,599 positions (0.15%), 14 of them serious.
 - **The texts used for fitting matter most.** Without real final states, as in the paper of 2017, 19 times as many tokens were lost. With more kinds of text, only half as many.
 - **It should work with DFlux, too,** our best helper by the counts. That is read in the source code, not run.
@@ -133,7 +134,7 @@ python -I -B research\word_table_engine.py stop
 
 **After that:** answers from the official server with a helper, with and without the switch. Then the speed, against the same `llama.dll` without the switch.
 
-**Idea N16 comes second.** It would sift the candidates faster, by scoring them where they lie instead of copying them first. Its condition is met: every further position costs 2.6 ms, and at least 2.0 were needed. But the first build should be exactly the form that E046 tested, so that a fault can be traced to one change.
+**Idea N16 comes second,** as a [patch of its own](#a-second-patch-sift-the-candidates-faster-idea-n16). The first build is exactly the form that E046 tested, so that a fault can be traced to one change.
 
 ## The patch (for b13683)
 
@@ -154,13 +155,15 @@ python -I -B research\word_table_engine.py stop
 
 ### The build
 
-```
-python -I -B engines\patches\llama\build.py
-python -I -B engines\patches\llama\build.py stop
-```
+| Command | Builds | Into |
+|---|---|---|
+| `python -I -B engines\patches\llama\build.py` | Patch 0004 | `engines\llama.cpp-b13683-0004\` |
+| `python -I -B engines\patches\llama\build.py 0005` | Patches 0004 and 0005 | `engines\llama.cpp-b13683-0004-0005\` |
+| `python -I -B engines\patches\llama\build.py stop` | Ends a running build within seconds | |
 
-- **What it does:** it applies the patch to a copy of the files that it changes, compiles `llama.dll`, and puts it into a copy of the official Vulkan folder. The downloaded source and the official folders stay as they are. Neither the Vulkan SDK nor `build.cmd` is needed.
-- **Time:** 5.2 minutes on 24 December, beside other work, on the 8 efficiency cores at the lowest priority. It ends itself if free RAM falls below 4 GB.
+- **The engine in use, `engines\llama.cpp-b13683-word-table\`, has patch 0004 only.** An earlier version of the script made it on 24 December. It is never written to again, because the tests use it.
+- **What the script does:** it applies the patches to a copy of the files that they change, compiles `llama.dll`, and puts it into a copy of the official Vulkan folder. The downloaded source and the official folders stay as they are. Neither the Vulkan SDK nor `build.cmd` is needed.
+- **Time:** 5.2 minutes on 24 December, beside other work, on the 8 efficiency cores at the lowest priority. It ends itself if free RAM falls below 4 GB. The script keeps the compiled parts, so another build should be shorter.
 - **Hashes, compiler and warnings:** `engines\VERSIONS.md`
 
 | Check after the build, without the 9B | Result |
@@ -182,6 +185,59 @@ python -I -B engines\patches\llama\build.py stop
 5. Programs that fetch the scores of all positions at once (`llama_get_logits`) are not tested. The server does not do that, only `llama-perplexity` and `llama-imatrix` do.
 
 **How to report it:** the model file stays the same, but the last step becomes an approximation with exact re-scoring. Always give the number of differing tokens beside the speed, and never call the answers identical.
+
+## A second patch: sift the candidates faster (idea N16)
+
+**File:** `engines\patches\llama\0005-llama-word-table-in-place.patch`, on top of 0004. **Switch:** `LLAMA_WORD_TABLE_IN_PLACE=1`, together with `LLAMA_WORD_TABLE`. Without it, the engine does the steps of 0004. **Written on 24 December, neither compiled nor measured.**
+
+| What the processor does | With patch 0004 | With patch 0005 |
+|---|---|---|
+| Rotate the state for the further columns | For every position, and each time it reads 8 MB | Once for up to 8 positions |
+| Find the best 8,192, then the best 512 | One thread, which also sorts them | All threads for the long list, nothing is sorted |
+| Score them | Copies their rows next to each other, then multiplies | Multiplies the rows where they lie |
+| Score the best 16 once more | With rows of floats | The same |
+
+- **The scores should be exactly those of patch 0004,** because the products come from the same functions of the library. That is read in the source code. The test below checks it.
+- **The log names both switches with their values,** so that a program can check that they were active.
+- **The graphics unit does the same work as before.** In the first sketch of this idea, it was also to do the second rotation. Once per 8 positions, that takes the processor only about 0.3 ms (calculated), and the model's graph stays as it is.
+
+**Expected gain, calculated:**
+
+| Time for each further position | |
+|---|---|
+| E046 (measured) | 2.56 ms. Half of it was the engine's library, the other half the test script, which picked and sorted the candidates |
+| Patch 0004 in the engine | 2.1-2.4 ms, because compiled code picks them faster |
+| Patches 0004 and 0005 | 0.6-0.9 ms |
+| **Saved per round with DFlux** | **About 5 ms (3-6.5).** The first estimate was 6 (2-7) |
+
+**The check before building it:** at least 4 ms per round need at least 1.2 ms less per position. **Rule, fixed before any measurement:** if a further position takes less than 1.9 ms with patch 0004, patch 0005 is not worth a build. The first command below measures that with the engine that exists.
+
+| `python -I -B research\word_table_in_place.py ...` | What it does | Time | Quiet laptop? |
+|---|---|---|---|
+| `times --engine llama.cpp-b13683-word-table` | Times passes of 8 tokens with the 9B, with the full table and with patch 0004 | About 2 minutes | **Yes** |
+| `tiny --work DIR` | After the build, with Qwen3.5-0.8B: does the switch work, and are all scores the same? | About a minute | No |
+| `full` | With the 9B, both ways at all 14,113 positions of E046 | About 6 minutes (calculated), 12 at most | No, but it keeps the graphics unit busy |
+| `times` | Times all three ways: full table, patch 0004, both patches | About 2 minutes | **Yes** |
+| `stop` | Ends `full` or `times` within seconds | | |
+
+- **Quiet laptop** means: nobody uses it, and other programs take less than 5% of the processor. The script checks that. It times nothing between 3:25 and 4:20, because Windows may scan for viruses then.
+- **All of them hold the engine lock.** `full` and `times` also need an open lid, the charger and 13,500 MiB of free RAM, `tiny` 6,000 MiB.
+
+**Limits, both needed, fixed before the build:** the same best token at every position of E046, and at most 1.0 ms for each further position.
+
+**Predictions, written on 24 December at about 23:35, before anything of this has run:**
+
+- Patch 0004 alone: 2.2 ms for each further position (1.7-2.7). 70% that it reaches the 1.9 ms.
+- Both patches: 0.75 ms (0.5-1.2). 75% that it stays within 1.0 ms.
+- The same best token at all 14,113 positions, and all scores exactly the same: 90% at the first try.
+
+**Another possible saving, in neither patch:** for each position it looks at, the server puts all 248,320 scores into a list, although only 512 count, and it copies the last list once per round (`common\sampling.cpp`, lines 134-166 and 526-537). llama.cpp already has a way to hand over only a few candidates (`llama_get_sampled_logits_ith`). Using it might save 1.5-2 ms per round (calculated, not worked out).
+
+**Tested without an engine:**
+
+- **The new way of picking the candidates,** rewritten in Python: the same tokens as before in 192 random positions of E046. In made-up lists, another token was picked only where two scores are exactly equal.
+- **The test script,** with a pretend engine: it found all 14,113 positions again. It noticed another best token, a missing score, other final states and a busy laptop.
+- **The source step of the build script,** without a compiler: both choices give the expected files, and a patch that does not fit ends the build.
 
 ## Does DFlux change anything?
 
@@ -424,6 +480,7 @@ If it passes, a patched engine must still show it on at least 30,000 tokens, by 
 - **That the patched engine makes the same choices with the 9B.** So far, that is shown only outside the engine (E046), and inside it with the 0.8B.
 - **How often other languages, very long texts and long answers miss.** E033 and E046 hold English and code only, and no text was longer than about 1,500 tokens.
 - **Handing over the final states** (0.3 ms, assumed).
+- **Whether patch 0005 compiles, gives the same scores and saves time.** All of that is only read and calculated.
 - **Whether the helper's takeover on the graphics unit and steps 2 to 4 on the processor slow each other down.** They run at the same time.
 - **Whether the better fit with more kinds of text also holds for the largest ranks.** There, only a handful of tokens count.
 
@@ -431,7 +488,7 @@ If it passes, a patched engine must still show it on at least 30,000 tokens, by 
 
 - **Papers:** [SVD-softmax][svd], [FlashHead][flash], [HiRE][hire], [ARCHead][archead], [SpecVocab][specvocab], [HiDRA][hidra]
 - **Code:** [lowrank-logit-draft][lowrank], [fork of llama.cpp][sage], [tenyak][tenyak], [zinc][zinc]
-- **llama.cpp b13683, read locally:** `src\llama-adapter.cpp` (lines 151-430, LoRA files), `src\llama-graph.cpp` (1627-1707, 1919-1951), `src\models\qwen35.cpp` (241-267), `src\models\dflash.cpp` (344-353, 668-709) and `dflash2.cpp` (116-209), `src\llama-context.cpp` (573-586, 1399-1549, 1745-1761, 2714-2948, 3192-3289), `common\sampling.cpp` (134-166, 698-730), `ggml\src\ggml-cpu\ggml-cpu.c` (2568-2572, threads for fetching rows; 4117-4125, `KMP_BLOCKTIME`) and `ops.cpp` (5416-5581), `ggml\src\ggml-backend.cpp` (94-159), `ggml\src\ggml-vulkan\ggml-vulkan.cpp` (20585-20597, picking the best N)
+- **llama.cpp b13683, read locally:** `src\llama-adapter.cpp` (lines 151-430, LoRA files), `src\llama-graph.cpp` (1627-1707, 1919-1951), `src\models\qwen35.cpp` (241-267), `src\models\dflash.cpp` (344-353, 668-709) and `dflash2.cpp` (116-209), `src\llama-context.cpp` (573-586, 1399-1549, 1745-1761, 2714-2948, 3192-3289), `common\sampling.cpp` (134-166, 526-537, 698-730), `ggml\src\ggml-cpu\ggml-cpu.c` (225-350, which product belongs to which format; 2568-2572, threads for fetching rows; 4117-4125, `KMP_BLOCKTIME`) and `ops.cpp` (5416-5581), `ggml\src\ggml-backend.cpp` (94-159), `ggml\src\ggml-vulkan\ggml-vulkan.cpp` (20585-20597, picking the best N)
 - **Our data:** `results\word-table\` (E033 and E046), `engines\build\b13683-llama\build.json` and its logs (not in the repository), `results\first-session.md`, `results\first-session\perf-logger\`, `results\drafting-ideas.md`, and the headers of the model files
 
 [svd]: https://papers.nips.cc/paper_files/paper/2017/file/4e2a6330465c8ffcaa696a5a16639176-Paper.pdf

@@ -1,0 +1,457 @@
+llama: sift the candidates of patch 0004 without copying any rows
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b), on top of patch 0004. Apply after it with: git apply -p1 <this file>
+
+With 0004, the processor copies the rows of 8,192 and later 512 tokens next to each other before it multiplies them, for every checked
+position. With this patch, it multiplies them where they lie. It also reads the second rotation once for up to 8 positions instead of
+once for each, and it finds the best tokens with all threads and without sorting. The products come from the same functions of the CPU
+backend, so all scores should be exactly those of 0004. The graphics unit does the same work as before.
+
+Switch:  LLAMA_WORD_TABLE_IN_PLACE=1, together with LLAMA_WORD_TABLE=<side file>. Not set or 0: the steps of 0004.
+Proof:   the log says "rows of the word table are multiplied in place (LLAMA_WORD_TABLE_IN_PLACE=1)" once, as a warning.
+Status:  written on 24 December 2026, not compiled yet and not measured. Goal: at most 1.0 ms per further token.
+Credit:  multiplying scattered rows without copying them is known from SpecVocab (arXiv 2602.13836), there for the graphics unit and for
+         the helper's table. The code is our own.
+Limits:  those of 0004. Only for Windows, because it looks up a function of the CPU backend by name (ggml_get_type_traits_cpu). If it
+         does not find it, the start ends with an error. About 10 MB more RAM.
+Build:   python -I -B engines\patches\llama\build.py 0005
+Test:    python -I -B research\word_table_in_place.py
+Details: research\word-table.md
+
+diff --git a/src/llama-word-table.cpp b/src/llama-word-table.cpp
+--- a/src/llama-word-table.cpp
++++ b/src/llama-word-table.cpp
+@@ -5,13 +5,30 @@
+ #include "llama-mmap.h"
+ #include "llama-model.h"
+ 
++#include "ggml-cpu.h"
++
+ #include <algorithm>
++#include <array>
++#include <atomic>
+ #include <cmath>
+ #include <cstdlib>
+ #include <cstring>
++#include <functional>
+ #include <numeric>
+ #include <stdexcept>
+ 
++#if defined(_WIN32)
++    #define WIN32_LEAN_AND_MEAN
++    #ifndef NOMINMAX
++        #define NOMINMAX
++    #endif
++    #include <windows.h>
++#endif
++
++#if defined(_M_X64) || defined(__x86_64__)
++    #include <xmmintrin.h>
++#endif
++
+ // the form that was tested
+ static constexpr int64_t N_COLUMNS = 1024; // columns of each half of the small copy
+ static constexpr int64_t N_MORE    = 8192; // tokens that get the further columns
+@@ -19,6 +36,7 @@ static constexpr int64_t N_EXACT   = 512;  // tokens that get exact logits
+ static constexpr int64_t N_SURE    = 16;   // tokens whose logits are made once more, without rounding the state
+ static constexpr int64_t N_SAMPLE  = 64;   // original rows in the side file, evenly spread over the matrix
+ static constexpr int     N_THREADS = 6;
++static constexpr int64_t N_GROUP   = 8;    // rows of logits that share one read of the second rotation (LLAMA_WORD_TABLE_IN_PLACE)
+ 
+ // the same bytes, seen as rows of another type
+ static ggml_tensor * alias(ggml_context * ctx, ggml_tensor * t, ggml_type type, int64_t ne0) {
+@@ -58,6 +76,39 @@ static void best(const float * x, int64_t size, int64_t n, int32_t * out) {
+     std::sort(out, out + n);
+ }
+ 
++// The CPU backend is a library of its own, which is loaded at run time. It has the function we need, but not in the list that it offers,
++// so the function is looked up by name in the library that the address inside belongs to.
++static void * find_function(void * inside, const char * name) {
++#if defined(_WIN32)
++    HMODULE library = nullptr;
++    if (inside && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                                     (LPCSTR) inside, &library)) {
++        return (void *) GetProcAddress(library, name);
++    }
++#else
++    GGML_UNUSED(inside);
++    GGML_UNUSED(name);
++#endif
++    return nullptr;
++}
++
++// asks the memory for a row before it is needed
++static void fetch(const char * row, size_t size) {
++#if defined(_M_X64) || defined(__x86_64__)
++    for (size_t i = 0; i < size; i += 64) {
++        _mm_prefetch(row + i, _MM_HINT_T0);
++    }
++#else
++    GGML_UNUSED(row);
++    GGML_UNUSED(size);
++#endif
++}
++
++// the only node of gf_task
++static void run_task(ggml_tensor * /*dst*/, int ith, int nth, void * userdata) {
++    (**(const std::function<void(int, int)> **) userdata)(ith, nth);
++}
++
+ std::unique_ptr<llama_word_table> llama_word_table::create(const llama_model & model, const llama_cparams & cparams) {
+     const char * path = getenv("LLAMA_WORD_TABLE");
+     if (!path || !path[0] || strcmp(path, "0") == 0) {
+@@ -105,7 +156,7 @@ llama_word_table::llama_word_table(const llama_model & model, const char * path,
+     };
+ 
+     const ggml_init_params params = {
+-        /*.mem_size   =*/ 32*ggml_tensor_overhead() + 3*ggml_graph_overhead_custom(16, false),
++        /*.mem_size   =*/ 32*ggml_tensor_overhead() + 4*ggml_graph_overhead_custom(16, false),
+         /*.mem_buffer =*/ nullptr,
+         /*.no_alloc   =*/ true,
+     };
+@@ -134,10 +185,10 @@ llama_word_table::llama_word_table(const llama_model & model, const char * path,
+     ctx_cpu.reset(ggml_init(params));
+     ggml_context * ctx = ctx_cpu.get();
+ 
+-    ggml_tensor * rows         = ggml_dup_tensor(ctx, output); // the original rows
+-    ggml_tensor * sample       = ggml_new_tensor_2d(ctx, output->type, n_embd, N_SAMPLE);
+-    ggml_tensor * turn_further = ggml_dup_tensor(ctx, turn_first);
+-    ggml_tensor * copy_further = ggml_dup_tensor(ctx, copy_first);
++    rows                 = ggml_dup_tensor(ctx, output);
++    ggml_tensor * sample = ggml_new_tensor_2d(ctx, output->type, n_embd, N_SAMPLE);
++    turn_further         = ggml_dup_tensor(ctx, turn_first);
++    copy_further         = ggml_dup_tensor(ctx, copy_first);
+ 
+     state   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, n_embd);
+     i_more  = ggml_new_tensor_1d(ctx, GGML_TYPE_I32, N_MORE);
+@@ -163,6 +214,14 @@ llama_word_table::llama_word_table(const llama_model & model, const char * path,
+     s_sure  = ggml_mul_mat(ctx, ggml_get_rows(ctx, rows, i_sure), state); // here the rows become floats
+     ggml_build_forward_expand(gf_sure, s_sure);
+ 
++    const char * direct = getenv("LLAMA_WORD_TABLE_IN_PLACE");
++    in_place = direct && direct[0] && strcmp(direct, "0") != 0;
++    if (in_place) {
++        gf_task = ggml_new_graph_custom(ctx, 16, false);
++        ggml_build_forward_expand(gf_task,
++            ggml_custom_4d(ctx, GGML_TYPE_F32, 1, 1, 1, 1, nullptr, 0, run_task, GGML_N_TASKS_MAX, &task));
++    }
++
+     buf_cpu = allocate(ctx, ggml_backend_cpu_buffer_type());
+     read("turn.further", turn_further);
+     read("copy.further", copy_further);
+@@ -187,6 +246,17 @@ llama_word_table::llama_word_table(const llama_model & model, const char * path,
+     }
+ 
+     LLAMA_LOG_WARN("%s: small copy of the word table in use (LLAMA_WORD_TABLE=%s)\n", __func__, path);
++
++    if (in_place) {
++        traits = (decltype(traits)) find_function((void *) set_n_threads, "ggml_get_type_traits_cpu");
++        check(traits != nullptr, "LLAMA_WORD_TABLE_IN_PLACE does not find the products of the CPU backend");
++
++        turned.resize(n_rows*N_COLUMNS);
++        ready.resize(n_rows/N_GROUP + 1);
++        left.resize(n_vocab);
++        picked.resize(n_vocab);
++        LLAMA_LOG_WARN("%s: rows of the word table are multiplied in place (LLAMA_WORD_TABLE_IN_PLACE=%s)\n", __func__, direct);
++    }
+ }
+ 
+ ggml_tensor * llama_word_table::build_rough(ggml_context * ctx, ggml_tensor * cur) const {
+@@ -195,6 +265,7 @@ ggml_tensor * llama_word_table::build_rough(ggml_context * ctx, ggml_tensor * cu
+ 
+ void llama_word_table::begin() {
+     std::fill(waiting.begin(), waiting.end(), (uint8_t) 0);
++    std::fill(ready.begin(), ready.end(), (uint8_t) 0);
+ }
+ 
+ float * llama_word_table::expect(int64_t first, int64_t n) {
+@@ -207,6 +278,9 @@ void llama_word_table::swap(int64_t a, int64_t b) {
+     float * x = (float *) states->data;
+     std::swap_ranges(x + a*n, x + (a + 1)*n, x + b*n);
+     std::swap(waiting[a], waiting[b]);
++    if (in_place) {
++        ready[a/N_GROUP] = ready[b/N_GROUP] = 0;
++    }
+ }
+ 
+ void llama_word_table::compute(ggml_cgraph * gf) {
+@@ -215,10 +289,144 @@ void llama_word_table::compute(ggml_cgraph * gf) {
+     }
+ }
+ 
++void llama_word_table::parallel(const std::function<void(int ith, int nth)> & fn) {
++    task = &fn;
++    compute(gf_task);
++    task = nullptr;
++}
++
++void llama_word_table::multiply(const ggml_tensor * w, const int32_t * ids, int64_t n, const float * x, int64_t n_x, float * out) {
++    const ggml_type_traits_cpu * type = traits(w->type);
++
++    const int64_t n_cols = w->ne[0];
++    const size_t  size_x = ggml_row_size(type->vec_dot_type, n_cols);
++
++    // for quantized rows, the vectors get rounded too, as in ggml_mul_mat
++    const char * y = (const char *) x;
++    if (type->vec_dot_type != GGML_TYPE_F32) {
++        rounded.resize(n_x*size_x);
++        for (int64_t k = 0; k < n_x; ++k) {
++            traits(type->vec_dot_type)->from_float(x + k*n_cols, rounded.data() + k*size_x, n_cols);
++        }
++        y = (const char *) rounded.data();
++    }
++
++    const size_t  size  = w->nb[1];
++    const int64_t chunk = std::max<int64_t>(16, n/128);              // rows that a thread takes at once
++    const int64_t ahead = ids ? std::max<int64_t>(1, 4096/size) : 0; // so many rows early, the memory is asked for one
++    std::atomic<int64_t> next(0);
++
++    parallel([&](int, int) {
++        const auto row = [&](int64_t i) { return (const char *) w->data + (ids ? ids[i] : i)*size; };
++
++        for (int64_t first; (first = next.fetch_add(chunk)) < n; ) {
++            const int64_t end = std::min(first + chunk, n);
++            for (int64_t i = first; i < std::min(first + ahead, end); ++i) {
++                fetch(row(i), size);
++            }
++            for (int64_t i = first; i < end; ++i) {
++                if (ahead && i + ahead < end) {
++                    fetch(row(i + ahead), size);
++                }
++                for (int64_t k = 0; k < n_x; ++k) {
++                    type->vec_dot((int) n_cols, out + k*n + i, 0, row(i), 0, y + k*size_x, 0, 1);
++                }
++            }
++        }
++    });
++}
++
++void llama_word_table::turn(int64_t row) {
++    const int64_t n_embd = states->ne[0];
++    const int64_t first  = row/N_GROUP*N_GROUP;
++    const int64_t end    = std::min<int64_t>(first + N_GROUP, waiting.size());
++
++    int64_t n = row - first + 1;
++    for (int64_t i = row + 1; i < end; ++i) {
++        if (waiting[i]) {
++            n = i - first + 1;
++        }
++    }
++
++    multiply(turn_further, nullptr, N_COLUMNS, (const float *) states->data + first*n_embd, n, turned.data() + first*N_COLUMNS);
++    ready[row/N_GROUP] = 1;
++}
++
++void llama_word_table::pick(const float * x, int64_t size, int64_t n, int32_t * out) {
++    // a limit taken from every 64th value first sorts out most of the others
++    few.clear();
++    for (int64_t i = 0; i < size; i += 64) {
++        few.push_back(x[i]);
++    }
++
++    int64_t n_left = 0;
++    const int64_t m = (int64_t) few.size() - n/64 - 5*(int64_t) std::sqrt(n/64.0) - 1;
++    if (m > (int64_t) few.size()/2) {
++        std::nth_element(few.begin(), few.begin() + m, few.end());
++        const float limit = few[m];
++
++        std::array<int64_t, N_THREADS> found = {};
++        int parts = 1;
++        const auto scan = [&](int ith, int nth) {
++            const int64_t begin = size*ith/nth;
++            const int64_t end   = size*(ith + 1)/nth;
++
++            const float * from   = x;
++            const float   lowest = limit;
++            int32_t *     to     = left.data()   + begin;
++            float *       to_x   = picked.data() + begin;
++            int64_t       k      = 0;
++            for (int64_t i = begin; i < end; ++i) {
++                to[k]   = (int32_t) i; // if the value is too low, the next one takes its place. This needs no jump
++                to_x[k] = from[i];
++                k += from[i] >= lowest;
++            }
++            found[ith] = k;
++            if (ith == 0) {
++                parts = nth;
++            }
++        };
++        if (size < 65536) {
++            scan(0, 1);
++        } else {
++            parallel(scan);
++        }
++
++        for (int i = 0; i < parts; ++i) {
++            memmove(left.data()   + n_left, left.data()   + size*i/parts, found[i]*sizeof(int32_t));
++            memmove(picked.data() + n_left, picked.data() + size*i/parts, found[i]*sizeof(float));
++            n_left += found[i];
++        }
++    }
++    if (n_left < n) {
++        std::iota(left.begin(), left.begin() + size, 0);
++        std::copy_n(x, size, picked.begin());
++        n_left = size;
++    }
++
++    // the lowest of the n highest values, and how many of these have exactly this value
++    few.assign(picked.begin(), picked.begin() + n_left);
++    std::nth_element(few.begin(), few.begin() + (n - 1), few.end(), std::greater<float>());
++    const float lowest = few[n - 1];
++    int64_t     equal  = std::count(few.begin(), few.begin() + n, lowest);
++
++    int64_t k = 0;
++    for (int64_t i = 0; i < n_left; ++i) {
++        const float value = picked[i];
++        if (value > lowest || (value == lowest && equal-- > 0)) {
++            picked[k] = value;
++            out[k++]  = left[i];
++        }
++    }
++}
++
+ void llama_word_table::finish(int64_t row, float * logits) {
+     if (!waiting[row]) {
+         return;
+     }
++    if (in_place && !ready[row/N_GROUP]) {
++        turn(row);
++    }
+     waiting[row] = 0;
+ 
+     const int64_t n_vocab = copy_first->ne[1];
+@@ -233,17 +441,31 @@ void llama_word_table::finish(int64_t row, float * logits) {
+     auto * x_exact = (float *) s_exact->data;
+     auto * x_sure  = (float *) s_sure->data;
+ 
+-    best(logits, n_vocab, N_MORE, more);
+-    compute(gf_more);
+-    for (int64_t i = 0; i < N_MORE; ++i) {
+-        x_more[i] += logits[more[i]];
+-    }
++    if (in_place) {
++        pick(logits, n_vocab, N_MORE, more);
++        multiply(copy_further, more, N_MORE, turned.data() + row*N_COLUMNS, 1, x_more);
++        for (int64_t i = 0; i < N_MORE; ++i) {
++            x_more[i] += picked[i];
++        }
+ 
+-    best(x_more, N_MORE, N_EXACT, exact);
+-    for (int64_t i = 0; i < N_EXACT; ++i) {
+-        exact[i] = more[exact[i]];
++        pick(x_more, N_MORE, N_EXACT, exact);
++        for (int64_t i = 0; i < N_EXACT; ++i) {
++            exact[i] = more[exact[i]];
++        }
++        multiply(rows, exact, N_EXACT, (const float *) state->data, 1, x_exact);
++    } else {
++        best(logits, n_vocab, N_MORE, more);
++        compute(gf_more);
++        for (int64_t i = 0; i < N_MORE; ++i) {
++            x_more[i] += logits[more[i]];
++        }
++
++        best(x_more, N_MORE, N_EXACT, exact);
++        for (int64_t i = 0; i < N_EXACT; ++i) {
++            exact[i] = more[exact[i]];
++        }
++        compute(gf_exact);
+     }
+-    compute(gf_exact);
+ 
+     // for quantized rows, the CPU backend rounds the state to 8 bits, which would decide near-ties at random.
+     // so the best few are scored once more, with rows of floats
+@@ -253,7 +475,13 @@ void llama_word_table::finish(int64_t row, float * logits) {
+     }
+     compute(gf_sure);
+ 
+-    std::fill(logits, logits + n_vocab, -1000.0f);
++    if (in_place) {
++        parallel([&](int ith, int nth) {
++            std::fill(logits + n_vocab*ith/nth, logits + n_vocab*(ith + 1)/nth, -1000.0f);
++        });
++    } else {
++        std::fill(logits, logits + n_vocab, -1000.0f);
++    }
+     for (int64_t i = 0; i < N_EXACT; ++i) {
+         logits[exact[i]] = x_exact[i];
+     }
+diff --git a/src/llama-word-table.h b/src/llama-word-table.h
+--- a/src/llama-word-table.h
++++ b/src/llama-word-table.h
+@@ -3,9 +3,11 @@
+ #include "ggml-cpp.h"
+ 
+ #include <cstdint>
++#include <functional>
+ #include <memory>
+ #include <vector>
+ 
++struct ggml_type_traits_cpu;
+ struct llama_cparams;
+ struct llama_model;
+ 
+@@ -17,6 +19,11 @@ struct llama_model;
+ //   2. CPU:    the best 8192 tokens get the share of 1024 further columns on top
+ //   3. CPU:    the best 512 of these get their exact logits, from the original rows. All other tokens get -1000
+ // Steps 2 and 3 run when a row of logits is asked for, so rows that nobody reads cost nothing.
++//
++// env: LLAMA_WORD_TABLE_IN_PLACE=1, together with it
++//
++// Steps 2 and 3 with the same products, only faster: the rows of the matrices are multiplied where they lie, instead of being copied
++// next to each other first. The second rotation is read once for up to 8 rows of logits, and the best tokens are found without sorting.
+ struct llama_word_table {
+     // nullptr if the variable is not set or this context does not need the file, throws if the file does not fit the model
+     static std::unique_ptr<llama_word_table> create(const llama_model & model, const llama_cparams & cparams);
+@@ -40,6 +47,20 @@ struct llama_word_table {
+ private:
+     void compute(ggml_cgraph * gf);
+ 
++    // the next four are only used with LLAMA_WORD_TABLE_IN_PLACE
++
++    // runs this on all threads of the CPU backend
++    void parallel(const std::function<void(int ith, int nth)> & fn);
++
++    // out[k*n + i] = row ids[i] of w times vector k of x. Without ids, these are the first n rows
++    void multiply(const ggml_tensor * w, const int32_t * ids, int64_t n, const float * x, int64_t n_x, float * out);
++
++    // the second rotation, for this row of logits and those of the same 8 that still wait
++    void turn(int64_t row);
++
++    // the same as best(). Leaves the n values in picked
++    void pick(const float * x, int64_t size, int64_t n, int32_t * out);
++
+     ggml_context_ptr ctx_dev;
+     ggml_context_ptr ctx_host;
+     ggml_context_ptr ctx_cpu;
+@@ -53,6 +74,10 @@ private:
+     ggml_tensor * turn_first = nullptr; // [n_embd, 1024] the rotation
+     ggml_tensor * copy_first = nullptr; // [1024, n_vocab] the small copy
+ 
++    ggml_tensor * turn_further = nullptr; // [n_embd, 1024] the same for the further columns
++    ggml_tensor * copy_further = nullptr; // [1024, n_vocab]
++    ggml_tensor * rows         = nullptr; // [n_embd, n_vocab] the original rows
++
+     ggml_tensor *        states = nullptr; // [n_embd, n_rows] the final states of all rows
+     std::vector<uint8_t> waiting;          // [n_rows]
+ 
+@@ -68,4 +93,19 @@ private:
+     ggml_cgraph * gf_more  = nullptr;
+     ggml_cgraph * gf_exact = nullptr;
+     ggml_cgraph * gf_sure  = nullptr;
++
++    // LLAMA_WORD_TABLE_IN_PLACE
++    bool in_place = false;
++
++    const ggml_type_traits_cpu * (*traits)(ggml_type type) = nullptr; // the products of the CPU backend
++
++    const std::function<void(int, int)> * task    = nullptr;
++    ggml_cgraph *                         gf_task = nullptr; // one node, which runs the task
++
++    std::vector<float>   turned;  // [1024, n_rows] the states after the second rotation
++    std::vector<uint8_t> ready;   // [n_rows/8] which of them are there
++    std::vector<uint8_t> rounded; // the vectors of a product, rounded for quantized rows
++    std::vector<int32_t> left;    // [n_vocab] the tokens that reach a limit
++    std::vector<float>   picked;  // [n_vocab] their values
++    std::vector<float>   few;     // values to find a limit
+ };

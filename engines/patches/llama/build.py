@@ -1,15 +1,19 @@
-r"""Builds llama.dll of llama.cpp b13683 with patch 0004 (the small copy of the word table), quietly beside other work.
+r"""Builds llama.dll of llama.cpp b13683 with our own patches, quietly beside other work.
 
-    python -I -B engines\patches\llama\build.py          everything, no questions
+    python -I -B engines\patches\llama\build.py          with patch 0004 (N10, the small copy of the word table)
+    python -I -B engines\patches\llama\build.py 0005     with patches 0004 and 0005 (N16, its candidates are sifted without copies)
     python -I -B engines\patches\llama\build.py stop     ends it within seconds, from anywhere
 
 Quiet means: lowest priority, only the 8 efficiency cores, at most 6 compilers at once. It starts only with 6 GB of free RAM and ends by
 itself if less than 4 GB are left. It holds the engine lock, so no benchmark can start beside it, and it refuses to start beside one.
 
 It needs git and the Microsoft C++ Build Tools 2022 with their CMake. It downloads and installs nothing, and writes only here:
-    engines\build\b13683-llama\            a copy of the source with the patch, the compiled parts, logs, build.json
-    engines\llama.cpp-b13683-word-table\   the official Vulkan folder, in which only llama.dll is ours
-Another call compiles only what has changed.
+    engines\build\b13683-llama\             a copy of the source with the patches and the compiled parts, for each choice also a folder
+                                            logs-0004 or logs-0004-0005 and the file build-0004.json or build-0004-0005.json
+    engines\llama.cpp-b13683-0004\          the official Vulkan folder, in which only llama.dll is ours
+    engines\llama.cpp-b13683-0004-0005\     the same with both patches
+Another call compiles only what has changed. The build of 24 December, engines\llama.cpp-b13683-word-table\ with patch 0004, was made by
+an earlier version of this script. It is never written to again, because the tests have used it. Its records are logs\ and build.json.
 """
 import ctypes
 import datetime as dt
@@ -28,13 +32,12 @@ sys.path.insert(0, str(ROOT / "bench"))
 import bench  # noqa: E402
 import winsys  # noqa: E402
 
-PATCH = Path(__file__).with_name("0004-llama-word-table.patch")
+PATCHES = [Path(__file__).with_name(name) for name in ("0004-llama-word-table.patch", "0005-llama-word-table-in-place.patch")]
 SOURCE = ROOT / "engines/src/llama.cpp-b13683/src"
 OFFICIAL = ROOT / "engines/llama.cpp-b13683-vulkan"
 OFFICIAL_DLL = "5c335293754cb6cbbc011e2bab6b978e4d57a446a952356bf7c5ce98e1e6d08a"  # its llama.dll
-OUT = ROOT / "engines/llama.cpp-b13683-word-table"
 WORK = ROOT / "engines/build/b13683-llama"
-COPY, FRESH, BUILT, LOGS, REQUEST = WORK / "src", WORK / "fresh", WORK / "b", WORK / "logs", WORK / "STOP"
+COPY, FRESH, BUILT, REQUEST = WORK / "src", WORK / "fresh", WORK / "b", WORK / "STOP"
 PARTS = ("cmake", "ggml", "include", "licenses", "src", "vendor")  # the folders of the source that llama.dll needs
 VCVARS = r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
 BRIEF = ("/NFL", "/NDL", "/NJH", "/NP", "/R:2", "/W:1")  # robocopy: little output, two more tries for a file that is in use
@@ -57,6 +60,11 @@ def free_mib():
     return winsys.memory()["available_mib"]
 
 
+def changed_by(patch):
+    """The files of the source that a patch changes."""
+    return re.findall(r"^\+\+\+ b/(\S+)", patch.read_text("utf-8"), re.M)
+
+
 def hold_down(job):
     """Windows itself then keeps the priority and the cores of all programs in the job, also of those that ask for more."""
     limits = winsys._ExtLimits()
@@ -66,8 +74,10 @@ def hold_down(job):
 
 
 class Build:
-    def __init__(self):
+    def __init__(self, patches):
         self.env, self.seconds, self.least = None, {}, free_mib()
+        self.patches, self.name = patches, "-".join(patch.name[:4] for patch in patches)
+        self.logs, self.out = WORK / f"logs-{self.name}", ROOT / f"engines/llama.cpp-b13683-{self.name}"
 
     def check(self):
         """Ends the build if somebody asked for it or if the RAM gets short."""
@@ -80,7 +90,7 @@ class Build:
 
     def run(self, step, cmd, env=None, fine=(0,), limit_s=3600):
         """One program and everything it starts, with the output in a log file. Returns the output."""
-        log, start = LOGS / f"{step}.txt", time.monotonic()
+        log, start = self.logs / f"{step}.txt", time.monotonic()
         print(f"{dt.datetime.now():%H:%M:%S}  {step}", flush=True)
         with open(log, "wb") as out:
             proc = winsys.Proc(cmd, out, subprocess.STDOUT, env or self.env, str(WORK))
@@ -117,20 +127,25 @@ class Build:
         return path
 
     def source(self):
-        """A copy of the source with the patch. Files that are right already stay untouched, so that nothing is compiled twice."""
+        """A copy of the source with the patches. Files that are right already stay untouched, so that nothing is compiled twice."""
         print(f"{dt.datetime.now():%H:%M:%S}  source", flush=True)
-        start, patched = time.monotonic(), set(re.findall(r"^\+\+\+ b/(\S+)", PATCH.read_text("utf-8"), re.M))
+        start, patched = time.monotonic(), set()
         shutil.rmtree(FRESH, ignore_errors=True)
-        for name in patched:
-            (FRESH / name).parent.mkdir(parents=True, exist_ok=True)
-            if (SOURCE / name).exists():
-                shutil.copyfile(SOURCE / name, FRESH / name)
         apply = [self.program("git"), "-c", "core.autocrlf=false", "-C", str(FRESH), "apply", "-p1"]
-        self.run("patch-check", [*apply, "--check", str(PATCH)])
-        self.run("patch", [*apply, str(PATCH)])
-        for name in patched:
-            if (SOURCE / name).exists() and (SOURCE / name).read_bytes() == (FRESH / name).read_bytes():
-                raise Ended(f"the patch has not changed {name}")
+        for patch in self.patches:
+            before = {}
+            for name in changed_by(patch):
+                target = FRESH / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if name not in patched and (SOURCE / name).exists():
+                    shutil.copyfile(SOURCE / name, target)
+                before[name] = target.read_bytes() if target.exists() else None
+            self.run(f"check-{patch.name[:4]}", [*apply, "--check", str(patch)])
+            self.run(f"patch-{patch.name[:4]}", [*apply, str(patch)])
+            for name, old in before.items():
+                if not (FRESH / name).exists() or (FRESH / name).read_bytes() == old:
+                    raise Ended(f"{patch.name} has not changed {name}")
+            patched.update(before)
         files = {p.relative_to(SOURCE).as_posix(): p for part in PARTS for p in (SOURCE / part).rglob("*") if p.is_file()}
         files.update({name: SOURCE / name for name in ("CMakeLists.txt", "LICENSE")})
         files.update({name: FRESH / name for name in patched})
@@ -180,19 +195,19 @@ class Build:
 
     def folder(self):
         """The official folder with our llama.dll, and the proof that nothing else differs."""
-        self.run("folder", [self.program("robocopy"), str(OFFICIAL), str(OUT), "/MIR", *BRIEF], fine=range(8))
-        shutil.copy2(BUILT / "bin/llama.dll", OUT / "llama.dll")
-        hashes = [{p.relative_to(d).as_posix(): bench.sha256_file(p) for p in d.rglob("*") if p.is_file()} for d in (OFFICIAL, OUT)]
+        self.run("folder", [self.program("robocopy"), str(OFFICIAL), str(self.out), "/MIR", *BRIEF], fine=range(8))
+        shutil.copy2(BUILT / "bin/llama.dll", self.out / "llama.dll")
+        hashes = [{p.relative_to(d).as_posix(): bench.sha256_file(p) for p in d.rglob("*") if p.is_file()} for d in (OFFICIAL, self.out)]
         differ = {name for name in hashes[0].keys() | hashes[1].keys() if hashes[0].get(name) != hashes[1].get(name)}
         if differ != {"llama.dll"} or hashes[0]["llama.dll"] != OFFICIAL_DLL:
             raise Ended(f"in the engine folder, these files differ from the official ones: {sorted(differ)}")
-        version = self.run("version", [str(OUT / "llama-server.exe"), "--version"], limit_s=60)
+        version = self.run("version", [str(self.out / "llama-server.exe"), "--version"], limit_s=60)
         if "build 13683, commit d5805a310" not in version:
             raise Ended(f"the engine does not start as expected: {version[-500:]}")
         return hashes[1]["llama.dll"], len(hashes[1]) - 1
 
 
-def build():
+def build(patches):
     if REQUEST.exists():
         raise Ended(f"refused: {REQUEST.relative_to(ROOT)} exists. Delete it first")
     if free_mib() < START_MIB:
@@ -209,10 +224,10 @@ def build():
         raise Ended("the low priority or the choice of cores could not be set")
     k32.SetErrorMode(0x8003)  # no error windows that wait for a click
 
-    for folder in (LOGS, WORK / "tmp"):
+    start, b = dt.datetime.now(), Build(patches)
+    for folder in (b.logs, WORK / "tmp"):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
-    start, b = dt.datetime.now(), Build()
     b.environment()
     b.source()
     warnings = b.compile()
@@ -220,14 +235,16 @@ def build():
     sha256, same = b.folder()
     end = dt.datetime.now()
     result = {"start": f"{start:%Y-%m-%d %H:%M:%S}", "end": f"{end:%Y-%m-%d %H:%M:%S}", "minutes": round((end - start).total_seconds() / 60, 1),
-              "seconds": b.seconds, "least_free_ram_mib": b.least, "llama_dll": {"bytes": (OUT / "llama.dll").stat().st_size, "sha256": sha256},
-              "patch_sha256": bench.sha256_file(PATCH), "other_files_equal_to_the_official_ones": same, "links": links, "warnings": warnings}
-    (WORK / "build.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
-    names = [Path(x).name for x in re.findall(r"^\+\+\+ b/(\S+)", PATCH.read_text("utf-8"), re.M)]
-    print(f"\nReady after {result['minutes']} minutes: {OUT.relative_to(ROOT)}\n"
+              "seconds": b.seconds, "least_free_ram_mib": b.least,
+              "llama_dll": {"bytes": (b.out / "llama.dll").stat().st_size, "sha256": sha256},
+              "patches_sha256": {patch.name: bench.sha256_file(patch) for patch in patches},
+              "other_files_equal_to_the_official_ones": same, "links": links, "warnings": warnings}
+    (WORK / f"build-{b.name}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    names = {Path(name).name for patch in patches for name in changed_by(patch)}
+    print(f"\nReady after {result['minutes']} minutes: {b.out.relative_to(ROOT)}\n"
           f"llama.dll  {result['llama_dll']['bytes']:,} bytes  SHA-256 {sha256}\n"
           f"All other {same} files equal the official ones. {links['taken_from_llama_dll']} functions are taken from llama.dll, none is missing\n"
-          f"Least free RAM: {b.least:,.0f} MiB. Warnings: {len(warnings)}, in files of the patch: "
+          f"Least free RAM: {b.least:,.0f} MiB. Warnings: {len(warnings)}, in files of the patches: "
           f"{sum(any(name in w for name in names) for w in warnings)}")
 
 
@@ -263,10 +280,10 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["stop"]:
             print(stop())
-        elif sys.argv[1:]:
+        elif sys.argv[1:] not in ([], ["0004"], ["0005"]):
             raise SystemExit(__doc__)
         else:
             with bench.engine_lock(TASK):
-                build()
+                build(PATCHES if sys.argv[1:] == ["0005"] else PATCHES[:1])
     except (Ended, bench.RunError, KeyboardInterrupt) as e:
         raise SystemExit(f"Ended: {str(e) or 'Ctrl+C'}")

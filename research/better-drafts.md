@@ -2,7 +2,7 @@
 
 **Yes: DFlux. It passed all limits on 24 December 2026, so it gets a timed run.** Our own results are in "Measured here". The section after it shows whether the planned engine changes also work with DFlux. Everything from "How I compare helpers" on is the web research from before the counts: other people's figures, measured on their hardware, and my predictions as they were. Only section 5 is newer, from 25 December: it found no other helper worth a count.
 
-**DFlux has not been timed yet.** Unless marked as measured, every speed for this laptop (Core Ultra 7 155H, one 32 GB RAM stick) is calculated from counts.
+**DFlux has been timed since, on 25 December, in one round (E047):** 2.79x in short answers and 2.20x in continuous writing, against 2.43x and 2.12x with DFlash. The speeds below are from before that. Unless marked as measured, they are calculated from counts, for this laptop (Core Ultra 7 155H, one 32 GB RAM stick). **All figures for continuous writing turned out too high,** because the RAM gets slower there than expected ([budget.md](../results/heat/budget.md)).
 
 ## Answer first
 

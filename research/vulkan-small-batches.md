@@ -14,7 +14,7 @@
 - **Branching drafts: the first answer is outdated.** On 24 December, a tree of 7 guesses beat every larger one, even with the fix. That was calculated with the helper DFlash and before patch 0002. With the newer helper DFlux, 15 guesses in branches bring 21% more usable tokens at the median of the 20 prompts (E103, counted, before any cost). **So now it depends on what a token above 8 costs.** That count is indicative only, because its recording missed one of its controls (E049).
 - **The Vulkan SDK is not needed.** A build needs about 54 MB of source code in the project folder and changes nothing on the system.
 
-**Recommendation:** do not use the fix for longer drafts in a row. For branches with up to 15 guesses, two tests decide: E104 on the cool laptop (about 7 minutes) and E109 on the hot one, as in long texts (about 32 minutes). The fix also stays open for several chats at once (row 9): there, it could raise the best total from about 41 to about 65 tok/s, and to about 80 with all three patches (all calculated).
+**Recommendation:** do not use the fix for longer drafts in a row. For branches with up to 15 guesses, two tests decide: E104 on the cool laptop (about 7 minutes) and E109 on the hot one, as in long texts (about 45 minutes). The fix also stays open for several chats at once (row 9): there, it could raise the best total from about 41 to about 65 tok/s, and to about 80 with all three patches (all calculated).
 
 **Words used here**
 
@@ -95,7 +95,7 @@ These passes score only their last token, as `llama-bench` does.
 
 ### What this means for branches
 
-**By the count E103, everything that a token above 8 costs may take about 2.1 ms with 15 guesses.** Before anything is built on that, the count has to be repeated on a recording that passes its controls. The pass itself is only part of the 2.1 ms:
+**By the count E103, everything that a token above 8 costs may take about 2.1 ms with 15 guesses.** The count was repeated on a recording that passes all its controls, with the same result (E117). The pass itself is only part of the 2.1 ms:
 
 | Cost for each token above 8 | Time | Source |
 |---|---|---|
@@ -105,7 +105,7 @@ These passes score only their last token, as `llama-bench` does.
 
 - **The processor's part is small, because it only counts for tokens that the server looks at.** Those are the usable ones, not all 16. With 15 guesses, there are about 0.8 more of them per round, at 2.6 ms each.
 - **By these calculated times, it would be close.** With the confirmed shape, a token above 8 costs about 3.3 ms in all. Then 15 guesses bring about 10% on the prose prompts, hardly more than 7 guesses in branches (9%). With 4 rows, it is about 2.2 ms and 14%, right at the limit. Both are read from the list of costs in E103.
-- **On the warm laptop, the planned long runs hide none of this.** Reading the prompts gives the RAM enough rest there, so all of the extra computing counts. Only in one endless text could 17-26 ms per round hide behind the slower RAM. That is about what 8 more tokens cost the pass at 2.6 ms each ([calculated on 25 December, 06:12](stops.md#a-second-outlook-one-traffic-limit-for-every-setup), for DFlux with patches 0002 and 0003 and with N10).
+- **First expected, but the next point speaks against it: on the warm laptop, the planned long runs hide none of this.** Reading the prompts gives the RAM enough rest there, so all of the extra computing counts. Only in one endless text could 17-26 ms per round hide behind the slower RAM. That is about what 8 more tokens cost the pass at 2.6 ms each ([calculated on 25 December, 06:12](stops.md#a-second-outlook-one-traffic-limit-for-every-setup), for DFlux with patches 0002 and 0003 and with N10).
 - **Added after 07:20: the first long runs of E047 speak against the point above.** With DFlash, a round took about 325 ms there, instead of 242 in short answers. It moves about 6.8 GB, which makes 20.9 GB/s, exactly the slow level of the RAM. So with a helper, the RAM may be slow all the time, although prompts are read in between. That is not proven yet. If it holds, a pass waits about 260 ms for its bytes, and most of the extra computing hides behind that. E109 tests it.
 - **The longer a round, the more a token above 8 may cost.** The 2.1 ms are for a round of 212 ms. With all three changes, a round of long texts would take about 280 ms at 20.9 GB/s, and the same calculation then allows about 2.8 ms. For 325 ms, it is 3.3 ms. The limit of E109 stays at 2.1 ms, as fixed before the run.
 - **More tokens also need more energy, and their heat may slow the RAM further.** In the records of E036, a pass of 1 token needed about 3.2 J of the chip, and one of 8 tokens about 4.3 J with the confirmed shape. That makes about 0.16 J for each further token (few readings, see [round-anatomy.md](round-anatomy.md), section 6). If it goes on like this, 8 more tokens need about 1.3 J per pass, or 4-5 W in long texts (calculated). Such heat acts only after minutes, so E109 measures in long blocks.
@@ -323,12 +323,15 @@ python -B engines\patches\passes.py stop
 
 - **Both first check the memory** like the harness. They need a quiet laptop, an open lid and the charger. The third command ends them within seconds.
 - **The first one times single passes in four rounds.** Each round has three short programs: the confirmed shape with 8, 12 and 16 tokens, 4 rows with the same sizes, and the confirmed shape with 1, 4, 8, 10 and 14 tokens. From round to round, the order turns around. The passes of 4 tokens only give the harness a normal value (`results\own-builds\plan.md`). About 7 minutes, plus cooling, and about 2 more the first time.
-- **`hot` is one long program of about 32 minutes,** with the confirmed shape and only about a second between its blocks. Every block has 1,000 passes of one size, which takes about 4.4 minutes. After two blocks of warm-up come five that count, with 8, 16, 8, 16 and 8 tokens. Judged are the last 2 minutes, each block of 16 tokens against the mean of the two beside it.
+- **`hot` is one long program of about 45 minutes,** with the confirmed shape and only about a second between its blocks. Every block has 2,400 passes of one size, which takes about 10 minutes. After a block of 8 tokens as a warm-up come three that count, with 8, 16 and 8 tokens. Judged are the last 3 minutes, the block of 16 tokens against the mean of the two beside it.
 - **The start of each block shows the cost without the additional heat.** Seconds 5 to 25 are compared with the end of the block before, whose heat the laptop still has. If start and end differ by more than 0.5 ms for each token above 8, the verdict says so.
-- **The blocks may be too short to show all of that heat.** If the RAM needs 3 minutes to show about two thirds of a change in heat, they show only about half of its effect (calculated). So there is a table minute by minute, too. If the passes with 16 tokens still get longer at the end, three blocks of 1,800 passes are better: they would show about 80% in about the same time, but give only one comparison.
+- **Long blocks, because the RAM follows the heat slowly.** The first plan had five blocks of 4.4 minutes. By the models A and B in `results\heat\budget.md`, they would have shown only 53 or 21% of what heat does. The new ones show about 90 or 58% (simulated), but give only one comparison.
+- **So the program also calculates the cost in the end.** The time for the bytes that a token moves is there at once and does not grow. The rest is taken for an effect of heat, of which the blocks show only a part.
+- **There are three verdicts.** *Passed*, if a token above 8 would cost at most 2.1 ms even in the end, by both models. *Not passed*, if it costs more than that at the end of the blocks. *Open* in between: then E108 has to tell which model is closer.
+- **The calculations of both tests have a test of their own:** `python -B engines\patches\test_many_tokens.py`, a few seconds with made-up passes, no engine.
 - **Both also read the watts** of the chip and its graphics unit, and work out the energy of a pass for each shape and number of tokens. In long texts, heat probably slows the RAM down, so a shape that needs less energy may be worth more there than one that is a little faster. In the records of E085, 4 rows needed about 7% less energy than 2 rows with 8 tokens, although they took 0.9% longer. Only two short runs show that ([round-anatomy.md](round-anatomy.md), section 6). The first test takes 8-12 readings of about a second for each case. Differences below about 4% will hardly show in them (estimate).
 - **Predictions and limits** are in the ledger. The most important number is the time for each token above 8. For the energy, no limit was fixed.
-- **Never run so far,** only read through.
+- **Neither has run with an engine so far.** Only their calculations are tested.
 
 **The older test (E039),** for the raised limit alone, follows here unchanged. `python -B engines\patches\passes.py limit` runs its step 2.
 

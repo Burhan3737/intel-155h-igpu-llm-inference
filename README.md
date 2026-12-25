@@ -80,11 +80,12 @@ Both were faster than the default in all three rounds and on all 20 prompts. Whi
 
 ## Promising, but not proven yet
 
-These are three changes to llama.cpp itself. So far, I have only timed single steps, not whole answers. I also still have to check that the graphics chip calculates correctly with them.
+These are changes to llama.cpp itself. The first three exist, but so far I have only timed single steps, not whole answers. I also still have to check that the graphics chip calculates correctly with them. The fourth one is only counted.
 
 - **Checking guesses faster.** The graphics chip now works on two rows of the model's tables at a time, in larger groups. Checking 7 guesses then takes 178 instead of 194 milliseconds, 8% less, in 4 of 4 repeats. It extends a patch from the yoga-ai project.
 - **One copy less.** The model keeps a summary of the text so far. The graphics chip now writes it straight to its place instead of copying it there. That saves about 4 milliseconds per check, 2%, also in 4 of 4 repeats.
 - **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. I have now tested this in the changed program itself: in 30,576 cases, it never lost the best word. Half of these texts had helped to make the copy, so only the other half counts as proof. It means at most 1 lost word in about 5,000 (95% sure), and I have only tested English and code. It needs about 1.2 GB more RAM, and with a helper, writing should get about 6% faster (both calculated).
+- **Several guesses for the same word, 15 in total.** If the first guess is wrong, the second or third may be right. On recorded answers with DFlux, that gives 22% more words per check, and 26% more on facts, summaries and stories. But each check then takes longer, and I have not timed that yet. It also needs a lot of new code.
 
 ## What does not look worth it
 
@@ -100,7 +101,7 @@ The last column shows how I know. *Timed* means whole answers, a *short test* on
 | A smaller DFlash file | At most 0.5% faster | Calculated |
 | DFlash2, a newer helper | One such file, on my own 5 prompts: no clear gain | Counted |
 | Accepting guesses that are almost right | Only 2-4% more tokens per check on facts, summaries and stories, and it changes the answers | Counted |
-| Several guesses for the same word, 7 in total | 9.9% faster on such texts. I had asked for 10%, because it needs a lot of new code | Calculated |
+| Several guesses for the same word, 7 in total | 9% faster on such texts with DFlux, 9.9% with DFlash. I had asked for 10%, because it needs a lot of new code. With 15 in total it looks better, see above | Calculated |
 | A coarser word list in the big model | 4% faster without a helper. I had asked for 5%, but I may still combine it with other changes | Short test |
 | A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. I had allowed none. A changed version passed, see above | Counted |
 | Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower | Short test |

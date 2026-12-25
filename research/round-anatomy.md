@@ -161,7 +161,9 @@ Calculated, cool laptop, compared with the official engine without drafting (163
 - **The best case is a limit, not a goal.** It assumes that no matrix loses time to computing. 33.7 GB/s is the best value of the RAM test. Before the test, this table assumed 34.5 (190 ms and 2.45x, or 170 ms and 2.74x with N10). If the RAM allowed 36 after all, it would be 182 ms, or 2.56x.
 - **155 ms with today's 6.1 GB per round would need 39 GB/s without a pause,** 94% of the theoretical speed.
 - **3x at the median would need everything at once:** the best case, N10, and at least 3.2 usable tokens. The best tree of 7 guesses reached 3.08 in the logs, before its own costs. Do not plan with it.
-- **In long texts on the hot laptop,** the factors are larger, because writing without drafting slows down more ([stops.md](stops.md)). See the next table.
+- **In long texts on the hot laptop, the factors are smaller.** This page first said "larger, because writing without drafting slows down more", and the first long runs refuted that (E047): 2.12x with DFlash and 2.20x with DFlux, against 2.43x and 2.79x in short answers of the same session.
+
+**Correction of 25 December 2026, after these runs: both columns for long texts in the next table are too high.** With a helper, the RAM delivers only about 20-21 GB/s there, less than the models assumed. For DFlux with all three changes, the newer calculation gives about 2.5x ([budget.md](../results/heat/budget.md)). The table and the points below it stay as they were written.
 
 **Patches 2 and 3 together with N10, for both helpers.** Median of the 20 prompts, one RAM stick. Calculated on 25 December, 03:30 (UTC-5), before any whole answer had been written with them.
 

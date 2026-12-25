@@ -92,6 +92,15 @@ Calculated from the measured 341 ms, 6.93 GB and 22.3 W per round, and from 2.20
 
 The last column follows from how little the chip's power fell when DFlux got slower. There, 100 MB less make a round 4 ms shorter, and 0.1 J less 2.9 ms.
 
+**Note of 25 December 2026, 10:10, added by hand after the calculation.** The +0.00 GB for 8 more tokens are too low: the intermediate results of these tokens also go through the RAM, about 120 to 210 MB per round (calculated from the source code, as in `research/round-anatomy.md`, section 9). The figures above stay as they were. With these bytes, the last three columns would be:
+
+| Change | Only bytes count (0, or A at its floor) | Model B, all energy belongs to the rounds | Model B, 17 W are always there |
+|---|---|---|---|
+| 8 more tokens per pass | 347 to 351 ms, 2.62x to 2.59x | 369 to 372 ms, 2.46x to 2.44x | 367 to 371 ms, 2.48x to 2.45x |
+| All four | 308 to 313 ms, 2.95x to 2.91x | 329 to 332 ms, 2.76x to 2.74x | 324 to 328 ms, 2.81x to 2.77x |
+
+In the section before, each token above 8 would then cost 2.7 to 3.2 ms in the end by model A, instead of 2.0, and 3.1 to 3.5 ms by model B, instead of 2.6.
+
 ## Limits
 
 - The runs came one after the other, so a warmer room looks like a difference between the setups.

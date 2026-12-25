@@ -4,6 +4,8 @@
 
 **Words.** In a *round*, a helper guesses 7 tokens, and one *pass* of the 9B checks them. The helper here is DFlux by SJTU-DAI-Sys. *Usable tokens* are the accepted guesses plus one: 3.59 per round at the median of 20 prompts (counted, E042). *Long texts* heat the laptop until the RAM delivers only 24-25 GB/s on average ([stops.md](stops.md)). *P7, P10 and N10* are three engine changes that are built, but not timed in whole answers yet. N10 scores all tokens with a small copy of the *word table* (the last matrix, one row per token). The processor then scores the best candidates exactly.
 
+**Added later on the same day, after the first long runs (E047): with a helper, the RAM delivers only about 20-21 GB/s in long texts, not 24-25.** A round then waits for its bytes and no longer for its work: with the three changes, 5,300 MB take about 260 ms, the work about 210. So 1% fewer bytes makes long texts about 1% faster, and that would hold for the next 1,000 MB, not only for the next 150-320. For the three ideas here, little changes: they save 1.4-2% of the bytes, and the verdict stays. Everything below was written before these runs.
+
 ## Answer first
 
 - **Nothing here is worth a build of its own.** Three ideas are new. Each would bring about 2%, and each is more likely to fail its test than to pass it.

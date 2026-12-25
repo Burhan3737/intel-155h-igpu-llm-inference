@@ -50,8 +50,10 @@ NUMBERS = {"0": 1, "A": 3, "B": 3, "C": 2, "D": 4}
 SENSORS = {"chip": ("package_w",), "gpu": ("gpu_w",), "cores": ("cores_w",), "gpu_mhz": ("gpu_mhz",), "mhz": ("loaded_mhz",), "p_mhz": ("clock_mhz", "P"),
            "e_mhz": ("clock_mhz", "E"), "p_busy": ("busy_pct", "P"), "e_busy": ("busy_pct", "E"), "tzs0": ("thermal_c", "TZS0"),
            "tzs1": ("thermal_c", "TZS1")}  # mhz: the average of all cores, weighted by how busy they are
-HOST, HOT = (0, 1, 0, 1, 0, 1, 0, 1, 0), (1, 0, 0, 1, 0, 1, 0)  # the phases of E110 and the blocks of E109: with the change (1) or without it
-LONG, LONG_MIN = (1, 0, 1, 0), 7.9  # the longer version of E109 that many_tokens.py names, and the minutes of its blocks (1,800 passes)
+# The phases of E110 and the blocks of E109 as first planned: with the change (1) or without it. Because of the result, both tests got longer ones on
+# 25 December 2026. What these show stands in heat_test.py (FOLLOWS) and in engines\patches\many_tokens.py (SHOWS)
+HOST, HOT = (0, 1, 0, 1, 0, 1, 0, 1, 0), (1, 0, 0, 1, 0, 1, 0)
+LONG, LONG_MIN = (1, 0, 1, 0), 7.9  # a longer version of E109, and the minutes of its blocks (1,800 passes)
 MORE = "8 more tokens per pass"
 CHANGES = {  # of a round with DFlux: ms at full speed, GB, J of the whole chip at full speed, more usable tokens, and the sources
     "P7": (-17.7, 0.0, -0.6, 0.0, "E036, E084; J: the pass alone, round-anatomy.md"),

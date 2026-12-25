@@ -1,6 +1,6 @@
 # A smaller copy of the word table (idea N10)
 
-**Eighth version, 25 December 2026, last change about 03:30.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046). The patch for it is compiled and works with a small model. **It has not run with the 9B yet, so its speed is calculated, not measured.** Four more patches are written, but not compiled. The most useful of them lets the helper use the small copy, too.
+**Ninth version, 25 December 2026, after 10:00.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046), and the patched engine passed with the 9B, too (E086). **Its speed in whole answers is still calculated, not measured.** Four more patches are written, but not compiled. The most useful of them lets the helper use the small copy, too.
 
 Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core Ultra 7 155H, one 32 GB RAM stick.
 
@@ -10,7 +10,7 @@ Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core 
 - **Expected gain, calculated from measured parts:** 19.5 ms per plain token, so plain writing gets about 13% faster. Per round, 14 ms with DFlash and 13 ms with DFlux, about 6% each.
 - **Plain writing gains more than predicted** (14 ms), because the prediction rested on shaky times. [Details](#why-19-ms-instead-of-14)
 - **The patched engine exists:** `engines\llama.cpp-b13683-word-table\`. One command builds it in about 5 minutes. With Qwen3.5-0.8B, every step did what it should.
-- **Next:** [the patched engine with the 9B](#next-test-the-patched-engine-with-the-9b), with and without the small copy, on 30,000 tokens. That takes about 15 minutes (calculated), and nothing is timed. Only after that, its speed gets measured.
+- **The patched engine passed its test with the 9B on 25 December, 09:42 (E086):** with and without the small copy, on 30,576 tokens, no best token was lost. In 57 places (0.19%), it picked another token that was almost as good. **Next:** its speed in whole answers (E089, E092).
 - **A second patch is ready to be built** ([idea N16](#a-second-patch-sift-the-candidates-faster-idea-n16)). It should save about 5 ms more per round with DFlux (3-6.5, calculated). **A check of 2 minutes with the present engine shows beforehand whether it can save enough.** It needs a quiet laptop.
 - **Three more patches fit into the same build** ([ideas N19, N20 and N21](#three-more-patches-the-helper-the-samplers-and-the-guess)). The most useful one lets the helper DFlux find its candidates with the same small copy. That saves about 165 MB and 3.5-4 ms per round (calculated). **Before any build, a count of 7 to 12 minutes shows how many right guesses it costs.**
 - **The form planned first failed (E033):** 21 misses in 13,599 positions (0.15%), 14 of them serious.
@@ -126,12 +126,14 @@ python -I -B research\word_table_engine.py stop
 
 **Predictions, written on 24 December at about 22:30, before this engine has run with the 9B:** 0-2 misses, none of them hard, and no fault. Near-ties in 0.2% of the positions (0.1-0.4%), because the processor's exact scores differ a little from those of the graphics unit. 80% that it meets all limits at the first try.
 
+**Result, 25 December 2026, 09:42: all limits met at the first try.** 30,576 positions, no miss, no fault, and 57 near-ties (0.19%). Half of these texts had helped to make the small copy, so only the other half counts as new evidence. Details: row E086 in the [ledger](../experiments/LEDGER.md) and `results\word-table\engine.json`.
+
 **For comparison,** the script also counts:
 
 - how often the engine without the switch picks what the official engine wrote in E046 (6,839 positions)
 - how many best tokens change without the small copy, only because a text is read in passes of 8 instead of 256 tokens
 
-**Tested without an engine:** `python -I -B research\word_table_engine_check.py --work DIR`, about a minute. With a pretend engine and the real texts, the script found all 14,113 positions of E046 again and gave the right name to five planted differences. This check also noticed ten faults that were put into the script on purpose, one at a time. **What it cannot show:** whether the calls of the real engine work with the 9B. **First step in the next break:** a dry run with Qwen3.5-0.8B and 1,500 tokens, about 2 minutes: `python -I -B research\word_table_engine.py full --work DIR`.
+**Tested without an engine:** `python -I -B research\word_table_engine_check.py --work DIR`, about a minute. With a pretend engine and the real texts, the script found all 14,113 positions of E046 again and gave the right name to five planted differences. This check also noticed ten faults that were put into the script on purpose, one at a time. **What it cannot show:** whether the calls of the real engine work with the 9B. So a dry run with Qwen3.5-0.8B and 1,500 tokens came first: `python -I -B research\word_table_engine.py full --work DIR`.
 
 **After that:** answers from the official server with a helper, with and without the switch. Then the speed, against the same `llama.dll` without the switch.
 

@@ -15,6 +15,9 @@ Every test is an ordinary run of the harness in bench\. This script adds:
 - a block that was interrupted goes on with an extra baseline. If the harness has changed meanwhile, the block starts afresh
 - it ends an engine that leaves less than 2 GiB of RAM free or takes far longer than expected. That run counts as failed
 - a failed run does not end a block. After two in a row, the baseline has to show that the laptop is not at fault, before anything else is timed
+- a run that the laptop has spoiled, for example because the probe of its memory stayed slow, is repeated once. The second time, the call ends
+- a timed run whose passes all took over 2% longer than normal, because the GPU got slow memory, is repeated once, right away, whatever its
+  speed was. The second run counts in any case, and the call goes on. Which setups have a normal value: check_passes() in bench.py
 - no timed run touches the time from 03:30 to 04:20, when Windows may scan for viruses. Blocks that time nothing are done then, if there
   are any that can begin. Otherwise it waits
 - a block can wait for others: for their end, for a passed check, or for a faster setup. Meanwhile, the next one on the list begins
@@ -64,7 +67,7 @@ MARGIN_MIN = 5  # a timed run has to be over this long before
 LAST_LINE_S = 6  # until watched_run.py has written what other programs did during the last answer
 SLOWEST_TPS = 4.6  # the least that server-default writes in continuous writing, by the prediction of E047
 UNFINISHED = 2  # so many answers of the count for E048 may reach the token limit, by experiments\RULES.md
-SPOILED = re.compile(r"AC power|\blid\b|throttled|another engine is running")  # errors of the harness that do not come from the setup
+SPOILED = re.compile(r"AC power|\blid\b|throttled|another engine is running|the probe before the run|filling the RAM")  # errors that do not come from the setup
 
 
 class Stop(Exception):
@@ -93,10 +96,22 @@ def load_state():
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"blocks": {}, "earlier": []}
 
 
+def put(name, text, tries=40):
+    """Writes a file in this folder, so that it is always complete. Another program, such as a virus scanner, may hold the old one for a moment,
+    and that is no reason to end a night."""
+    new = HERE / f"{name}.tmp"
+    for left in reversed(range(tries)):
+        try:
+            new.write_text(text, encoding="utf-8", newline="\n")
+            return new.replace(HERE / name)
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.25)
+
+
 def save(state):
-    new = HERE / "state.json.tmp"
-    new.write_text(json.dumps(state, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
-    new.replace(HERE / "state.json")
+    put("state.json", json.dumps(state, indent=1, ensure_ascii=False))
 
 
 # ---------------------------------------------------------------- the list
@@ -390,14 +405,26 @@ def check_clock():
 
 # ---------------------------------------------------------------- the work
 
-def perform(cfg, block, state, step, guard):
-    """Does one step. Returns (status, why, run ID). status: ok, failed, skipped, spoiled by the state of the laptop, or ended from outside."""
+def slow_before(here, number):
+    """Has this step just been repeated because of slow memory? Then its next run counts in any case."""
+    for r in reversed(here["runs"]):
+        if r["step"] == number:
+            if r["status"] != "repeat":
+                return False
+            if r.get("slow"):
+                return True
+    return False
+
+
+def perform(cfg, block, state, step, guard, repeat_slow=False):
+    """Does one step. Returns (status, why, run ID). status: ok, failed, skipped, spoiled by the state of the laptop, slow because of its memory
+    (only with repeat_slow), or ended from outside."""
     run, raw, here = prepared(cfg, block, step), bench.raw_folder(False), state["blocks"][block["id"]]
     guard.limit_min = 2 * step["min"] + 20
     if step.get("passed") and not passed(state, step["run"]):
         return "skipped", "it has not passed the ten questions", None
     if step["kind"] != "quality":
-        rec = bench.execute(cfg, run, here["session"], step["kind"])
+        rec = bench.execute(cfg, run, here["session"], step["kind"], repeat_slow=repeat_slow)
     else:
         # A session name of its own: these runs have other settings, and one session must not hold the same name with two.
         session, model = f"{here['session']}-quality", cfg["models"][step.get("like", run["model"])]["sha256"]
@@ -417,6 +444,8 @@ def perform(cfg, block, state, step, guard):
         rec = bench.execute(cfg, run, session, "quality", against=reference)
     if rec["status"] == "ok":
         return "ok", None, rec["run_id"]
+    if rec["repeated"]:
+        return "slow", rec["error"], rec["run_id"]
     if rec["run_id"] in guard.why:
         return "failed", guard.why[rec["run_id"]], rec["run_id"]
     laptop = wanted_stop() == "now" or SPOILED.search(rec["error"])
@@ -503,7 +532,8 @@ def work(cfg, block, state, guard, numbers):
     because disturbed runs come again.
 
     A run that the laptop spoiled, or that somebody ended, is repeated once, and so is a baseline that failed. If the laptop spoils a run
-    twice, or the baseline fails twice, the call ends. Any other failure is a result, and the block goes on."""
+    twice, or the baseline fails twice, the call ends. A run with slow memory is repeated once, too, but that never ends the call. Any other
+    failure is a result, and the block goes on."""
     todo, clean, queue = steps(block), bench.Sanitizer(), collections.deque(numbers)
     here = state["blocks"].setdefault(block["id"], {"session": f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}", "runs": [], "done": None})
     say(f"block {block['id']}: {block['title']}. {len(queue)} steps, about {minutes(block, queue):.0f} minutes")
@@ -520,15 +550,20 @@ def work(cfg, block, state, guard, numbers):
         label = (f"block {block['id']}, " + ("extra baseline" if number == EXTRA else f"step {number + 1} of {len(todo)}")
                  + f", {step['run']}" + (" (ten questions)" if step["kind"] == "quality" else ""))
         say(label)
-        status, why, run_id = clean(perform(cfg, block, state, step, guard))
+        status, why, run_id = clean(perform(cfg, block, state, step, guard, clocked(block, number) and not slow_before(here, number)))
+        slow = status == "slow"
         baseline = clocked(block, number) and step["run"] == todo[0]["run"]
-        if status == "spoiled" or status == "ended" and (baseline or not tries) or status == "failed" and baseline:
-            status, tries = "repeat", tries + 1
+        if slow or status == "spoiled" or status == "ended" and (baseline or not tries) or status == "failed" and baseline:
+            status, tries = "repeat", tries + (not slow)
         elif status == "ended":
             status = "failed"
-        here["runs"].append({"step": number, "name": step["run"], "kind": step["kind"], "status": status, "why": why, "run_id": run_id})
+        level = read(run_id).get("passes_of_4") if run_id and clocked(block, number) else None
+        here["runs"].append({"step": number, "name": step["run"], "kind": step["kind"], "status": status, "why": why, "run_id": run_id,
+                             **({"passes_of_4": level} if level else {}), **({"slow": True} if slow else {})})
         save(state)
         say(f"{label}: {status}" + (f", {why}" if why else ""))
+        if slow:
+            continue
         if status == "repeat":
             check_laptop()
             if tries == 2:
@@ -623,7 +658,10 @@ def write_report(blocks, state):
     except Exception as e:  # tables can be made again later, a session cannot
         text = f"The report failed: {e!r}\n"
         say(f"the report failed: {e!r}")
-    (HERE / "results.md").write_text(text, encoding="utf-8", newline="\n")
+    try:
+        put("results.md", text)
+    except PermissionError as e:
+        say(f"results.md could not be written: {e!r}")
 
 
 def main(argv):

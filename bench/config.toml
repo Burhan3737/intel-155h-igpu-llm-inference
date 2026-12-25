@@ -8,7 +8,8 @@ untried = [
     "--cpu-strict-batch", "-ub 256", "-ub 1024", "-ub 2048", "-fa", "-d", "-devd", "--spec-type ngram-mod",
     "--spec-type ngram-simple", "--spec-type ngram-map-k", "--spec-type ngram-map-k4v", "--backend-sampling", "-np 2",
     "-np 4", "-cmoe", "-ctk", "-ctv", "--repack", "--no-repack", "-lm", "--prio", "--slot-save-path", "--reasoning",
-    "--reasoning-budget", "--spec-synth-len", "KMP_BLOCKTIME", "GGML_VK_DISABLE_FUSION",
+    "--reasoning-budget", "--spec-synth-len", "KMP_BLOCKTIME", "GGML_VK_DISABLE_FUSION", "GGML_VK_DISABLE_MMVQ",
+    "--kv_cache_precision",
 ]
 
 # How often a run asks each prompt, by prompt set. A run can set its own number. Under 5 measured answers it is refused.
@@ -17,6 +18,7 @@ untried = [
 default = 5
 standard = 1             # 20 prompts: several different questions say more than repeating a few
 five = 2
+code-reasoning = 1
 
 [defaults]
 warmup = 1               # discarded rounds; recorded, never counted
@@ -41,7 +43,7 @@ start_temp_c = { TZS0 = 52, TZS1 = 45 }
 start_load_pct = 5
 cooldown_limit_s = 1500  # after waiting this long a run starts anyway, and is recorded as warm or busy
 
-# ---------------------------------------------------------------- engines: one folder per build of llama.cpp
+# ---------------------------------------------------------------- engines: one folder per build
 
 [engines.llama_cpp]
 dir = "engines/llama.cpp-b13683-vulkan"
@@ -64,6 +66,31 @@ port = 18080
 source = "https://github.com/ggml-org/llama.cpp/releases/download/b13683/llama-b13683-bin-win-openvino-2026.5.1-x64.zip"
 zip_sha256 = "8a5c56ea0e5db04b8e517ae9597b5a7dd68ca0d85368a505bf7c13d1c2c35429"
 
+[engines.ovms]           # row 15: OpenVINO's own server, not a build of llama.cpp
+dir = "engines/ovms-2026.5.1/ovms"
+version = "2026.5.1.e44fe29f8"
+port = 18080
+source = "https://github.com/openvinotoolkit/model_server/releases/download/v2026.5.1/ovms_windows.zip"
+zip_sha256 = "c78aea96296e15919b18c57c53cfdfde2e521844a56471df140930f46e7a680a"
+
+[engines.own]            # row 11: a copy of the official Vulkan folder, in which only own_dll is our own build
+dir = "engines/llama.cpp-b13683-own"
+version = "13683"
+port = 18080
+source = "our own build, see engines/VERSIONS.md"
+own_dll = "ggml-vulkan.dll"
+
+[engines.own.switches]   # every change in that file, with the value that switches it off. See engines/patches/
+GGML_VK_MMV_MAX_COLS = "8"
+GGML_VK_RM_KQ = "0"
+GGML_VK_RM_KQ_INT = "0"
+GGML_VK_RM_STDQ = "0"
+GGML_VK_RM_STDQ_INT = "0"
+GGML_VK_MMV_LARGE_M = "0"
+GGML_VK_MMVQ_LARGE_M = "0"
+GGML_VK_MMVQ_SUBGROUP = "0"
+GGML_VK_GDN_DIRECT_STATE = "0"
+
 # ---------------------------------------------------------------- prompts, in prompts/<name>.txt
 # The held-out prompts are not listed here on purpose. Only --final reaches them.
 
@@ -78,6 +105,9 @@ standard = [
 ]
 five = ["code", "factual", "summary", "creative", "reasoning"]       # our own prompts only, to scan drafting settings
 short = ["factual"]                                                  # for quick scans
+code-reasoning = [                                                   # the types with the most right guesses, to count those
+    "code", "reasoning", "code-2", "reasoning-2", "code-3", "reasoning-3", "code-4", "reasoning-4",
+]
 long = ["long/1k", "long/4k", "long/8k"]                             # one chat, cut at three lengths
 copying = ["copy-edit", "factual"]                                   # one copy-and-edit task, one ordinary question
 parallel = ["code", "factual", "creative", "reasoning"]
@@ -87,6 +117,7 @@ answers = ["reasoning", "factual"]
 # ---------------------------------------------------------------- models
 # prompt_prefix / prompt_suffix are the model's chat template around one user message,
 # with thinking turned off. The harness compares them with the template inside the file.
+# helper: who made a draft model, and its licence. Every report about a run that uses it names both.
 
 [models.main]
 path = "models/gguf/Qwen3.5-9B-Q4_K_M.gguf"
@@ -100,42 +131,56 @@ path = "models/gguf/qwen3.5-9b-zlab-dflash-Q4_0-raw-d2t98k-Q4_0.gguf"
 sha256 = "41a2b502a840a5823c0495ca6e60d34cda248798e6ba6f0ab869dbac7085d8cc"
 source = "https://huggingface.co/oneiron-dev/Qwen3.5-9B-DFlash-GGUF"
 draft_only = true
+helper = "DFlash by z-lab, converted to llama.cpp's format by oneiron-dev, Apache-2.0"
 
 [models.main-dflash-full]   # row 27: the same draft with its full vocabulary; the OpenVINO build rejects the other file
 path = "models/gguf/qwen3.5-9b-zlab-dflash-Q4_0-full248k-cen-Q4_0.gguf"
 sha256 = "b4381f2af108206a02b846d9154580b4ef515edafc1d2691f39b76e275396c26"
 source = "https://huggingface.co/oneiron-dev/Qwen3.5-9B-DFlash-GGUF"
 draft_only = true
+helper = "DFlash by z-lab, converted to llama.cpp's format by oneiron-dev, Apache-2.0"
+
+[models.main-dflux]      # row 5: another helper made for exactly this 9B, see research/better-drafts.md
+path = "models/gguf/qwen3.5-9b-dflux-Q4_0-d2t98k.gguf"
+sha256 = "c33a060e9065a11285f61f29df9b2655808174ea943e04dda633b3f67ecbf102"
+source = "made from https://huggingface.co/SJTU-DAI-Sys/Qwen3.5-9B-DFlux, see models/MANIFEST.md"
+draft_only = true
+helper = "DFlux by SJTU-DAI-Sys, a group at Shanghai Jiao Tong University (arXiv 2611.33004), converted here. No licence is stated for its weights: only for our own measurements, never pass on the file or a copy"
 
 [models.main-mtp]        # row 20
 path = "models/gguf/Qwen3.5-9B-MTP-ONLY-Q4_K_M.gguf"
 sha256 = "82f356f754e70172f474e70229153bb0fe7137f3a181af5bc5e6fe43d56876fa"
 source = "https://huggingface.co/a4lg/Qwen3.5-9B-MTP-ONLY-GGUF"
 draft_only = true
+helper = "the MTP head of Qwen3.5-9B, by Qwen, extracted by a4lg, Apache-2.0"
 
 [models.main-mtp-98k]    # row 20: the same helper with 98,304 of its 248,320 rows of output words, made on this laptop
 path = "models/gguf/Qwen3.5-9B-MTP-ONLY-Q4_K_M-d2t98k.gguf"
 sha256 = "e1790582f03e7dd2b9839766c7e4a5408b62054042ce8b1b8315fb7aadf15b72"
 source = "made from models.main-mtp by research/trim_mtp.py, see models/MANIFEST.md"
 draft_only = true
+helper = "the MTP head of Qwen3.5-9B, by Qwen, extracted by a4lg, with a shorter word table made here, Apache-2.0"
 
 [models.main-mtp-45k]    # row 20: the same helper with only 45,301 rows, from the public word lists en32 and code32
 path = "models/gguf/Qwen3.5-9B-MTP-ONLY-Q4_K_M-d2t45k.gguf"
 sha256 = "447279088bbd215c7546b64ad56531b9637533edb191f660892e5f2e9dc61faa"
 source = "made from models.main-mtp by research/trim_mtp.py, see models/MANIFEST.md"
 draft_only = true
+helper = "the MTP head of Qwen3.5-9B, by Qwen, extracted by a4lg, with a shorter word table made here, Apache-2.0"
 
 [models.small-draft]     # row 21
 path = "models/gguf/Qwen3.5-0.8B-Q4_K_M.gguf"
 sha256 = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
 source = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF"
 draft_only = true
+helper = "Qwen3.5-0.8B by Qwen, file by unsloth, Apache-2.0"
 
 [models.main-eagle3]     # row 28
 path = "models/gguf/Qwen3.5-9B-Eagle3-ShareGPT-Q4_K_M.gguf"
 sha256 = "82d31bc10c6b610c44e71c2f5a3fcd2905bfe8d22165dacd47c67f76ec36ad85"
 source = "https://huggingface.co/dobriak/Qwen3.5-9B-Eagle3-ShareGPT"
 draft_only = true
+helper = "EAGLE-3 draft by dobriak, Apache-2.0"
 
 [models.main-q3]         # row 19
 path = "models/gguf/Qwen3.5-9B-Q3_K_M.gguf"
@@ -165,27 +210,48 @@ source = "https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF"
 prompt_prefix = "<|im_start|>user\n"
 prompt_suffix = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
 
+[models.ov-main]         # row 15: a folder, with the MTP helper inside. sha256 covers all its files, see README.md
+path = "models/openvino/Qwen3.5-9B-int4-ov"
+sha256 = "551269777bf202fd7bc3080bbf076abc2d296c8c060796aae1abac35d0a2d95d"
+source = "https://huggingface.co/OpenVINO/Qwen3.5-9B-int4-ov"
+prompt_prefix = "<|im_start|>user\n"
+prompt_suffix = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+helper = "the MTP head of Qwen3.5-9B, by Qwen, in OpenVINO's model file, Apache-2.0"   # when it is its own helper
+
+[models.ov-dflash]       # row 15: the DFlash draft, converted on this laptop
+path = "models/openvino/Qwen3.5-9B-DFlash-int4-ov"
+sha256 = "8f7402ea5e8a01f3cfaa3a7a9375d0e40ab6efbe3227c9072a46b08db7c888f2"
+source = "made from https://huggingface.co/z-lab/Qwen3.5-9B-DFlash, see models/MANIFEST.md"
+draft_only = true
+helper = "DFlash by z-lab, converted to OpenVINO's format here, Apache-2.0"
+
 [models.smoke]
 path = "models/smoke/Qwen3-0.6B-Q4_0.gguf"
 sha256 = "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
 source = "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF"
 prompt_prefix = "<|im_start|>user\n"
 prompt_suffix = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+helper = "the tiny model itself, useless for speed"   # in smoke tests it stands in for every helper
 smoke = true             # results go to results/smoke/, never to the real results
 
 # ---------------------------------------------------------------- variations
-# One change each, for a finished winner and its baseline: run server-default+thinking WINNER+thinking --rerun-first
+# One change each, and both sides of a comparison need the same one, for example: run server-default+random WINNER+random --rerun-first
+# thinking: a second full comparison with all 20 prompts, always reported beside the main figure with thinking off, never instead of it:
+# headline server-default+thinking NAME+thinking. The limit covers the thoughts and the answer together. An answer that reaches it is kept
+# in the record, but does not count, see "Thinking on" in README.md. Its headline runs are measured for at least 160 minutes on both sides
+# (experiments/RULES.md, "DFlux and thinking on"): the baseline needs that long for the 20 prompts, and a faster side that stops earlier
+# would only be measured while the laptop is cooler. Raise this number if the count shows longer answers, never lower it.
 # random: the model card's settings for answers without thinking, except its presence penalty of 1.5.
 
 [variations]
-thinking = { prompt_set = "five", thinking = true }
+thinking = { prompt_set = "standard", thinking = true, context = 8192, max_tokens = 4096, headline_minutes = 160 }
 random = { prompt_set = "five", temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0, repetitions = 4 }
 long = { prompt_set = "five", max_tokens = 1024, repetitions = 1 }
 
 # ---------------------------------------------------------------- real runs
 # A run with a base takes over all settings of that base. add puts flags on top, or replaces those with the same name,
 # so the difference between a run and its base is exactly what its line says. Compare it with its base.
-# track: A = same model file, B = different model, C = other quantization, D = hardware.
+# track: A = same model file, B = different model, C = other quantization, D = hardware, E = other engine with its own model file.
 # args and add go to the engine unchanged. A draft model goes in draft_model. row = number in experiments/PLAN.md.
 
 [runs.server-default]
@@ -273,6 +339,13 @@ server-igpu-dflash-n3  = { row = 5, base = "server-igpu-dflash", add = ["--spec-
 server-igpu-dflash-n5  = { row = 5, base = "server-igpu-dflash", add = ["--spec-draft-n-max", "5"] }
 server-igpu-dflash-n10 = { row = 5, base = "server-igpu-dflash", add = ["--spec-draft-n-max", "10"] }
 server-igpu-dflash-n15 = { row = 5, base = "server-igpu-dflash", add = ["--spec-draft-n-max", "15"] }
+# 11 guesses only to count the accepted ones: checking more than 8 tokens at once is slow on this GPU, see row 11. Counting needs no
+# cool laptop: run server-igpu-dflash server-igpu-dflash-n11 --set code-reasoning --cooldown-limit 0
+server-igpu-dflash-n11 = { row = 5, base = "server-igpu-dflash", add = ["--spec-draft-n-max", "11"] }
+# K4 in experiments/IDEAS.md: without the engine's special GPU programs for multiplying by single tokens.
+server-igpu-dflash-no-mmvq = { row = 5, base = "server-igpu-dflash", env = { GGML_VK_DISABLE_MMVQ = "1" } }
+# Another helper for exactly this 9B, DFlux. In a count, a round gave 17% more usable tokens on prose (E042 in experiments/LEDGER.md).
+server-igpu-dflux      = { row = 5, base = "server-gpu", draft_model = "main-dflux", add = ["-ngld", "all", "--spec-type", "draft-dflash2", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0"] }
 
 # T2 in experiments/IDEAS.md: --spec-synth-len pretends that this many tokens of every round were right on average. It shows
 # how many usable tokens a round needs to pay off. The text is nonsense by design, so this is never a result.
@@ -306,11 +379,39 @@ parallel-1          = { row = 9, base = "server-default", mode = "parallel", pro
 parallel-2          = { row = 9, base = "parallel-1", parallel = 2 }
 parallel-4          = { row = 9, base = "parallel-1", parallel = 4 }
 
+# Row 11: our own ggml-vulkan.dll, so that checking 9 or more tokens at once does not fall back to a slow GPU program
+# (research/vulkan-small-batches.md, P9 in experiments/IDEAS.md). The variable is the highest number of tokens for the fast one.
+# At 8, the official value, the change is off: these runs are the control. passes-* time single passes, as T1 does.
+# to_beat: the best setup without the change. More guesses are slow without it, so the control with 11 guesses only shows what the
+# change does. It is a gain only if it beats the 7 guesses of server-igpu-dflash, and compare says so first.
+passes-official     = { row = 11, base = "bench-gpu", n_prompt = [1, 8, 9, 12, 16, 24, 32, 33], n_gen = [], repetitions = 8 }
+passes-own          = { row = 11, base = "passes-official", build = "own" }
+passes-own-16       = { row = 11, base = "passes-own", env = { GGML_VK_MMV_MAX_COLS = "16" } }
+passes-own-32       = { row = 11, base = "passes-own", env = { GGML_VK_MMV_MAX_COLS = "32" } }
+server-own-dflash        = { row = 11, base = "server-igpu-dflash", build = "own" }
+server-own-dflash-n11    = { row = 11, base = "server-own-dflash", add = ["--spec-draft-n-max", "11"] }
+server-own-dflash-n11-16 = { row = 11, base = "server-own-dflash-n11", env = { GGML_VK_MMV_MAX_COLS = "16" }, to_beat = "server-igpu-dflash" }
+# Another change in the same file, patch 0003: every pass writes the model's state once instead of twice (research/round-anatomy.md). Its
+# control is server-own-dflash, and its answers have to be the same word for word. The best shape from the short tests of patch 0002
+# gets the same two runs, with its own variables.
+passes-own-state         = { row = 11, base = "passes-own", env = { GGML_VK_GDN_DIRECT_STATE = "1" } }
+server-own-dflash-state  = { row = 11, base = "server-own-dflash", env = { GGML_VK_GDN_DIRECT_STATE = "1" }, to_beat = "server-igpu-dflash" }
+# A diagnosis, never a speed, because the log itself takes time: the official build prints how long each step of every pass took.
+server-dflash-log        = { row = 11, base = "server-igpu-dflash", prompt_set = "short", env = { GGML_VK_PERF_LOGGER = "1" } }
+
 # Row 13: MiniCPM5-15B-A2.5B, a different model. Fusion off: llama.cpp bug 35715. minicpm5-cpu is also its quality reference.
 minicpm5-default    = { row = 13, base = "server-default", model = "minicpm5", track = "B" }
 minicpm5-cpu        = { row = 13, base = "minicpm5-default", add = ["-dev", "none"] }
 minicpm5-no-fusion  = { row = 13, base = "minicpm5-default", env = { GGML_VK_DISABLE_FUSION = "1" } }
 minicpm5-cmoe       = { row = 13, base = "minicpm5-default", add = ["-cmoe"] }
+
+# Row 15: OpenVINO's own server, another engine with a converted model file. So these runs compare engines and never count toward
+# the speedup. It keeps the chat memory (KV cache) in 4 bits, llama.cpp in 16; kv8 uses 8, the only other value in its guide. Every
+# record says what was used. guesses = drafted tokens per round; without it, the server takes 5.
+ovms-gpu            = { row = 15, base = "server-default", engine = "ovms", build = "ovms", model = "ov-main", track = "E", add = ["--target_device", "GPU"] }
+ovms-gpu-kv8        = { row = 15, base = "ovms-gpu", add = ["--kv_cache_precision", "u8"] }
+ovms-gpu-mtp-n2     = { row = 15, base = "ovms-gpu", draft_model = "ov-main", guesses = 2 }
+ovms-gpu-dflash     = { row = 15, base = "ovms-gpu", draft_model = "ov-dflash", guesses = 7 }
 
 # Row 16: prefix caching, measured as the wait before each answer of a chat. "disk" restarts the server before every
 # turn and brings the chat back from a file.
@@ -419,6 +520,17 @@ model = "smoke"
 max_tokens = 128
 cooldown_limit_s = 5
 rep_delay_s = 0
+
+[runs.smoke-server-own]  # one change of our own build is on. The run warns if the engine's log does not confirm it
+engine = "llama-server"
+build = "own"
+model = "smoke"
+prompt_set = "short"
+max_tokens = 128
+cooldown_limit_s = 5
+rep_delay_s = 0
+env = { GGML_VK_MMV_MAX_COLS = "16" }
+to_beat = "smoke-server-default"
 
 [runs.smoke-server-draft]
 engine = "llama-server"

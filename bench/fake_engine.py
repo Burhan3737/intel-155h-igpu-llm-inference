@@ -1,4 +1,4 @@
-"""A stand-in for llama-server and llama-bench, used only by test_bench.py.
+"""A stand-in for llama-server, llama-bench and OpenVINO's own server, used only by test_bench.py.
 
 It loads no model and calculates nothing. It answers in the formats of build 13683, remembers prompts like a real
 prompt cache, and misbehaves on purpose when the variable LLAMA_FAKE names a fault.
@@ -8,6 +8,8 @@ import json
 import math
 import os
 import re
+import socket
+import struct
 import sys
 import threading
 import time
@@ -16,9 +18,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 FAULT = os.environ.get("LLAMA_FAKE", "")
-FAULT_ON = os.environ.get("LLAMA_FAKE_ON", "")  # the faults "loop", "silent" and "pause" only strike prompts with this text
-ROUND = int(os.environ.get("LLAMA_FAKE_ROUND", 2)) if "--spec-type" in sys.argv else 1  # with drafting, tokens come in groups
+FAULT_ON = os.environ.get("LLAMA_FAKE_ON", "")  # the faults "loop", "silent", "pause" and "muse" only strike prompts with this text
+DRAFTS = "--spec-type" in sys.argv or "--draft_model_path" in sys.argv
+ROUND = int(os.environ.get("LLAMA_FAKE_ROUND", 2)) if DRAFTS else 1  # with drafting, tokens come in groups
 SPEED = float(os.environ.get("LLAMA_FAKE_TPS", 500))  # tokens per second when writing; reading is ten times faster
+PASS_MS = float(os.environ.get("LLAMA_FAKE_PASS_MS", 0))  # by its log, the weights are on the GPU, and a pass of 4 tokens takes so long
 ANSWERS = {  # part of a quality question: a correct answer
     "17 * 23": "430", "240 km at 80": "The average speed is **70 km/h**.", "100 days after": "It is 2024-06-06.",
     "What does this print": "[5, 7, 3, 4, 30]",
@@ -33,6 +37,8 @@ ANSWERS = {  # part of a quality question: a correct answer
                      "        else:\n            hi = m\n    return -1\n```",
     "Priya": '{"name": "Priya", "qty": 5, "total": 28.0}', "Sort by length": "fig, kiwi, pear, apple, banana",
     "HARBOUR MUSEUM": "The code is 7Q4-MANGO-58."}
+if "LLAMA_FAKE_ANSWERS" in os.environ:  # a JSON file with answers to other questions, which come first
+    ANSWERS = {**json.loads(Path(os.environ["LLAMA_FAKE_ANSWERS"]).read_text(encoding="utf-8")), **ANSWERS}
 
 
 def arg(flag, default=None):
@@ -41,6 +47,12 @@ def arg(flag, default=None):
 
 def log(line):
     print(line, file=sys.stderr, flush=True)
+
+
+def stamp(ms):
+    """A time as in the log of llama-server: minutes, seconds, milliseconds and microseconds."""
+    us = round(ms * 1000)
+    return f"{us // 60_000_000}.{us // 1_000_000 % 60:02}.{us // 1000 % 1000:03}.{us % 1000:03}"
 
 
 def tokens(text):
@@ -137,14 +149,21 @@ class Handler(BaseHTTPRequestHandler):
         time.sleep((len(read) - cached) / SPEED / 10)
         t1 = time.perf_counter()
         text = self.text(prompt)
-        thoughts = tokens(" ".join(f"t{i}" for i in range(int(arg("--reasoning-budget", 40))))) if think else []
-        written = [*[(t, True) for t in thoughts], *[(t, False) for t in tokens(text)]]
+        stuck = FAULT in ("loop", "silent", "pause", "muse") and FAULT_ON in prompt
+        if not chat and prompt.endswith("<think>\n"):  # here, the thoughts are normal text that ends with a mark. "muse": they never end
+            thoughts = [f" t{i}" for i in range(10000 if stuck and FAULT == "muse" else 40)]
+            written = [(t, False) for t in [*thoughts, "</think>", "\n\n", *tokens(text)]]  # usually 41 of thinking and 41 of the answer
+        else:
+            thoughts = tokens(" ".join(f"t{i}" for i in range(int(arg("--reasoning-budget", 40))))) if think else []
+            written = [*[(t, True) for t in thoughts], *[(t, False) for t in tokens(text)]]
         stop, written = "limit" if len(written) > limit else "eos", written[:limit]
-        stuck = FAULT in ("loop", "silent", "pause") and FAULT_ON in prompt
         if stuck and FAULT == "loop":
             written = itertools.chain(written, itertools.repeat((" again", False)))
         for i, (t, thought) in enumerate(written):
-            if FAULT == "die" and i == 3:
+            if FAULT == "die" and i == 3:  # the connection is lost first. The real engine needs a moment to end, because it frees its memory
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+                socket.close(self.connection.detach())
+                time.sleep(0.5)
                 os._exit(3)
             if stuck and FAULT == "silent" and i == 3:
                 time.sleep(600)
@@ -161,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         n, new = len(written), len(read) - cached
         timings = {"cache_n": cached, "prompt_n": new, "prompt_ms": (t1 - t0) * 1e3, "prompt_per_second": new / (t1 - t0),
                    "predicted_n": n, "predicted_ms": (t2 - t1) * 1e3, "predicted_per_second": (n - 1) / (t2 - t1)}
-        if "--spec-type" in sys.argv:
+        if "--spec-type" in sys.argv and n > 1 and FAULT != "no-guesses":  # the first token comes from reading the prompt
             timings.update(draft_n=n, draft_n_accepted=n // 2)
         if chat:  # the reason and the timings in separate messages, the less convenient of the two possible forms
             self.event({"choices": [{"delta": {}, "finish_reason": "length" if stop == "limit" else "stop"}]})
@@ -169,23 +188,86 @@ class Handler(BaseHTTPRequestHandler):
             self.event("[DONE]")
         else:
             self.event({"content": "", "stop": True, "id_slot": slot, "stop_type": stop, "timings": timings, "prompt": f"secret copy: {prompt}"})
+        head, end = f"I slot print_timing: id  {slot} | task {id(body)} |", "0.01.000.000"
+        if PASS_MS:
+            end = stamp(59500 + timings["predicted_ms"] + PASS_MS)
+            log(f"{stamp(59000)} {head} processing task, is_child = 0\n{stamp(59500)} {head} created context checkpoint 1 of 32 (pos_min = 32)")
         for name, ms, count, tps in (("prompt eval", timings["prompt_ms"], new, timings["prompt_per_second"]),
                                      ("       eval", timings["predicted_ms"], n, timings["predicted_per_second"])):
             tps *= 1.1 if FAULT == "speed" else 1
-            log(f"0.01.000.000 I slot print_timing: id  {slot} | task {id(body)} | {name} time = {ms:10.2f} ms / {count:5d} tokens "
+            log(f"{end} {head} {name} time = {ms:10.2f} ms / {count:5d} tokens "
                 f"({ms / count:8.2f} ms per token, {tps:8.2f} tokens per second)")
 
 
+class OpenVino(Handler):
+    """OpenVINO's own server, as far as the harness uses it. It keeps the text of the last two tokens back, ends with token counts
+    instead of times, and only its log says how many guesses were accepted."""
+    asked = 0
+
+    def do_GET(self):
+        OpenVino.asked += 1  # at first the model is still loading
+        self.reply({arg("--model_name"): {"model_version_status": [{"version": "1", "state": "AVAILABLE" if self.asked > 2 else "LOADING"}]}})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        prompt = template(body["messages"], body["chat_template_kwargs"]["enable_thinking"])
+        log(f"guesses asked for: {body.get('num_assistant_tokens')}")
+
+        def piece(text, stop=None):
+            self.event({"choices": [{"index": 0, "logprobs": None, "delta": {"content": text} if text else {}, "finish_reason": stop}],
+                        "model": body["model"], "object": "chat.completion.chunk", "usage": None})
+        self.send_response(200)
+        self.end_headers()
+        read, written = tokens(prompt), tokens(self.text(prompt))
+        stop, written = "length" if len(written) > body["max_tokens"] else "stop", written[:body["max_tokens"]]
+        time.sleep(len(read) / SPEED / 10)
+        t0, sent = time.perf_counter(), 0
+        for n in range(1, len(written) + 1):  # so many tokens are written
+            due = -(-(n - 1) // ROUND) * ROUND  # the first one comes from reading the prompt, then whole rounds
+            time.sleep(max(0, t0 + due / SPEED - time.perf_counter()))
+            free = n if n == len(written) else max(sent, n - 2)
+            for text in written[sent:free]:
+                piece(text)
+            sent = free
+        if DRAFTS and FAULT != "no-guesses":
+            n = len(written)
+            log(f"Generated tokens by draft model: {n}\nAccepted token rate, %: {100 * (n // 2) / n:.4f}")
+        piece("", stop)
+        self.event({"choices": [], "model": body["model"], "object": "chat.completion.chunk", "usage": {
+            "prompt_tokens": len(read), "completion_tokens": len(written), "total_tokens": len(read) + len(written),
+            "prompt_tokens_details": {"cached_tokens": 5 if FAULT == "cache" else 0}}})
+        self.event("[DONE]")
+
+
+def name_switches():
+    """Our own build does so, unless its file does not contain the change."""
+    for k, v in os.environ.items():
+        if k.startswith("GGML_VK_") and FAULT != "old-file":
+            log(f"ggml_vulkan: {k}={v}")
+
+
 def server():
+    name_switches()
     if "--no-such-flag" in sys.argv:
         log("error: invalid argument: --no-such-flag")
         sys.exit(1)
-    log("load_tensors:   CPU_Mapped model buffer size =   100.00 MiB")
+    openvino = "--rest_port" in sys.argv
+    if openvino:
+        log("Model: VLM vision embeddings model\n  KV_CACHE_PRECISION: i8\nModel: LLM with Paged Attention\n  NETWORK_NAME: Model24\n"
+            f"  KV_CACHE_PRECISION: {arg('--kv_cache_precision', 'u4')}")
+    else:
+        log("0.00.796.324 I load_tensors: loading model tensors, this can take a while... (load_mode = none)\n"
+            "0.01.264.324 I load_tensors: offloading output layer to GPU\n"
+            "load_tensors:   CPU_Mapped model buffer size =   100.00 MiB\n"
+            + "load_tensors:      Vulkan0 model buffer size =  5097.00 MiB\n" * bool(PASS_MS) +
+            "llama_kv_cache: size =  128.00 MiB (  4096 cells,   8 layers,  1/1 seqs), K (f16):   64.00 MiB, V (f16):   64.00 MiB")
     ThreadingHTTPServer.allow_reuse_address = False
-    ThreadingHTTPServer(("127.0.0.1", int(arg("--port"))), Handler).serve_forever()
+    port = int(arg("--rest_port" if openvino else "--port"))
+    ThreadingHTTPServer(("127.0.0.1", port), OpenVino if openvino else Handler).serve_forever()
 
 
 def bench():
+    name_switches()
     several = {f: [int(x) for x in arg(f, "0").split(",")] for f in ("-p", "-n", "-d")}
     rows = []
     for depth in several["-d"]:

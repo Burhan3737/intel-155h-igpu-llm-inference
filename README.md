@@ -150,7 +150,7 @@ All rules: [how I test](experiments/RULES.md).
 | [experiments](experiments) | Plan, rules, open ideas and the log of all tests |
 | [results](results) | Reports. The records of the single runs are in `results/public` |
 | [research](research) | What I read and calculated before testing |
-| [bench](bench/README.md) | The test scripts and how to run them. `bench-next` is the next version, `bench-old` the first one |
+| [bench](bench/README.md) | The test scripts and how to run them. `bench-old` is the first version, `bench-next` the draft of the current one |
 | [engines](engines), [models](models) | Where the programs and models come from. My changes to llama.cpp are in `engines/patches` |
 
 **Left out:** the prompts for the final check, news articles (copyright), the original run records (cleaned copies are here), my notes, and the models and programs. [This list](results/withheld-sha256.txt) has the checksums of the prompts, articles and records.

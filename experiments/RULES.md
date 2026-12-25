@@ -99,9 +99,9 @@ The first of the two quality checks, for the headline runs with thinking on and 
 
 ## Quality exam
 
-The second quality check, part of the final confirmation. Its rules were fixed on 24 December, before any drafting setup had taken it. (They changed once, also before that: at first, 3 extra mistakes led to a second exam, too. The reason is in the `README.md` of `bench-next\`.) The ten questions in `research\models.md` stay as a quick first check: they catch broken answers, but only six of them counted on 24 December, and six questions miss a setup that spoils one answer in ten in 53% of cases (calculated).
+The second quality check, part of the final confirmation. Its rules were fixed on 24 December, before any drafting setup had taken it. (They changed once, also before that: at first, 3 extra mistakes led to a second exam, too. The reason is in the `README.md` of `bench\`.) The ten questions in `research\models.md` stay as a quick first check: they catch broken answers, but only six of them counted on 24 December, and six questions miss a setup that spoils one answer in ten in 53% of cases (calculated).
 
-- **48 questions of our own,** written in `bench-next\`. The exam passes its tests with the stand-in engine (all 221 tests of that folder, 22:24 on 24 December). It also ran from the first question to the verdict with the real engine and the tiny model (21:14 the same day), but not with the 9B yet.
+- **48 questions of our own,** written in `bench\`. The exam passes its tests with the stand-in engine (all 221 tests of that folder, 22:24 on 24 December). It also ran from the first question to the verdict with the real engine and the tiny model (21:14 the same day), but not with the 9B yet.
 - **Only the questions that `server-default` gets right are counted,** and at least 20 are needed. With fewer, there is no verdict.
 - **`server-cpu` takes the exam too.** It shows how many answers change only because another chip rounds differently, so its mistakes are the measure:
 

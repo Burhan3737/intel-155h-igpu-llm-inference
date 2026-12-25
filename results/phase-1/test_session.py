@@ -179,11 +179,13 @@ class Calls(test_bench.Lab):
         (self.here / "blocks.toml").write_text(self.blocks, encoding="utf-8")
         (self.here / "plan.md").write_text("The plan\n", encoding="utf-8")
         self.probes, self.clock = 0, 0
+        self.ahead = dt.datetime.combine(dt.date.today(), dt.time(12)) - dt.datetime.now()  # at noon, far from the closed hours
 
         def probe():
             self.probes += 1
             return self.clock
         for p in (mock.patch.object(session, "HERE", self.here), mock.patch.object(session, "NO_COOLING_S", 0),
+                  mock.patch.object(session, "now", lambda: dt.datetime.now() + self.ahead),
                   mock.patch.object(clock_probe, "probe", probe), mock.patch.object(session.ctypes, "windll", mock.MagicMock())):
             p.start()
             self.addCleanup(p.stop)
@@ -308,6 +310,85 @@ class Work(Calls):
                 self.assertEqual([s for _, n, s in self.ran("a") if n == name][:2], ["repeat", last])
                 self.cfg["runs"][name]["env"].pop("LLAMA_FAKE_TPS")
 
+    def test_a_slow_probe_is_no_result_of_the_setup(self):
+        """If the memory stays slow, the run comes again. The second time, the call ends."""
+        self.cfg["runs"]["server-fa-off"]["cooldown_limit_s"] = 1e-9  # only runs that wait for a cool laptop get a probe
+        for slow, code, found in ((3, 0, ["repeat", "ok"]), (6, 1, ["repeat", "repeat"])):
+            with self.subTest(slow=slow), mock.patch.object(bench, "time_passes", side_effect=[[182.0] * 40] * slow + [[174.0] * 40] * 9):
+                (self.here / "state.json").unlink(missing_ok=True)
+                self.assertEqual(self.go("a"), code, self.out.getvalue())
+                self.assertEqual([s for _, name, s in self.ran("a") if name == "server-fa-off"][:2], found)
+        self.assertIn("server-fa-off did not work twice, so something is wrong with the laptop: the probe before the run was slow 3 times: 182, 182, 182 ms",
+                      self.out.getvalue())
+
+    def test_a_file_that_another_program_holds_for_a_moment(self):
+        for name, write in (("state.json", lambda: session.save({"blocks": {}, "earlier": [1]})), ("results.md", lambda: session.put("results.md", "new"))):
+            with self.subTest(name=name):
+                (self.here / name).write_text("old", encoding="utf-8")
+                held = open(self.here / name, encoding="utf-8")  # as long as it is open, Windows does not let anybody replace the file
+                self.assertRaises(PermissionError, session.put, name, "new", 2)
+                self.assertEqual((self.here / name).read_text(encoding="utf-8"), "old", "never half a file")
+                threading.Timer(0.6, held.close).start()
+                write()
+                self.assertNotEqual((self.here / name).read_text(encoding="utf-8"), "old")
+        out = io.StringIO()
+        with open(self.here / "results.md", encoding="utf-8"), mock.patch.object(session.time, "sleep"), contextlib.redirect_stdout(out):
+            session.write_report([], {"blocks": {}, "earlier": []})
+        self.assertIn("results.md could not be written: PermissionError", out.getvalue())
+
+    def takes(self, **times):
+        """From now on, the engine's log says that a pass of 4 tokens took so many ms: one number for each run of a setup, one after the other."""
+        launch = test_bench.Standin.launch
+
+        def hook(engine, cmd):
+            left = times.get(engine.run["name"].replace("-", "_"))
+            if left:
+                engine.run = {**engine.run, "env": {**engine.run["env"], "LLAMA_FAKE_PASS_MS": str(left.pop(0))}}
+            launch(engine, cmd)
+        p = mock.patch.object(test_bench.Standin, "launch", hook)
+        p.start()
+        self.addCleanup(p.stop)
+        return times
+
+    def test_a_run_with_slow_memory_comes_again_once(self):
+        """The first run counts only if its passes had their normal speed, the second one in any case. Nothing is stopped because of that."""
+        (self.here / "blocks.toml").write_text("""[[block]]
+id = "a"
+title = "First"
+ledger = ["E001"]
+set = "short"
+runs = [{ run = "server-default", min = 1 }, { run = "server-fa-off", min = 1 }, { run = "server-ctx32k", min = 1 }, { run = "server-cpu", min = 1 }]
+""", encoding="utf-8")
+        times = self.takes(server_default=[175.2, 188.1, 174.9], server_fa_off=[190.0, 191.0, 175.0], server_ctx32k=[180.0])
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+        self.assertEqual(self.ran("a"), [(0, "server-default", "ok"), (1, "server-fa-off", "repeat"), (1, "server-fa-off", "ok"), (2, "server-ctx32k", "ok"),
+                                         (3, "server-cpu", "ok"), (4, "server-default", "repeat"), (4, "server-default", "ok")])
+        self.assertEqual(times, {"server_default": [], "server_fa_off": [175.0], "server_ctx32k": []}, "never a third try")
+        runs = self.state("a")["runs"]
+        self.assertEqual([(r.get("passes_of_4") or {}).get("slower_pct") for r in runs], [0.1, 6.2, 6.8, 0.6, None, 7.5, -0.1])
+        self.assertEqual([r.get("slow", False) for r in runs], [False, True, False, False, False, True, False])
+        self.assertEqual(self.probes, 1, "no other check of the clock in between")
+        text, ids = (self.here / "results.md").read_text(encoding="utf-8"), [r["run_id"] for r in runs]
+        for expected in (f"- `server-fa-off` `{ids[1][-4:]}`: 190.0 ms, normal is 178.9 (+6.2%), **slow memory, so it was repeated and does not count**\n",
+                         f"- `server-fa-off` `{ids[2][-4:]}`: 191.0 ms, normal is 178.9 (+6.8%), **slow memory, but as the second try it counts**\n",
+                         f"- `server-ctx32k` `{ids[3][-4:]}`: 180.0 ms, normal is 178.9 (+0.6%)\n",
+                         f"- `server-default` `{ids[5][-4:]}`: 188.1 ms, normal is 175 (+7.5%), **slow memory, so it was repeated and does not count**\n",
+                         f"- `server-default` `{ids[6][-4:]}`: 174.9 ms, normal is 175 (-0.1%)\n",
+                         f"- `server-fa-off` `{ids[2][-4:]}`: slow memory: a pass of 4 tokens took 191.0 ms"):
+            self.assertIn(expected, text)
+        c = compare.compare(bench.raw_folder(False), "server-default", "server-fa-off", self.state("a")["session"], alone=True)
+        self.assertEqual((c["rounds"], c["a_runs"]), (1, [ids[0], ids[6]]))
+        self.assertEqual([n for n in c["notes"] if "by hand" in n], [])
+
+    def test_the_second_try_counts_also_after_a_break(self):
+        self.takes(server_fa_off=[190.0, 191.0, 175.0], server_default=[175.0] * 9)
+        self.during("server-fa-off", lambda _: (self.here / "STOP").touch())
+        self.assertEqual(self.go("a"), 1)
+        self.assertEqual(self.ran("a"), [(0, "server-default", "ok"), (1, "server-fa-off", "repeat")])
+        (self.here / "STOP").unlink()
+        self.assertEqual(self.go("a"), 0, self.out.getvalue())
+        self.assertEqual(self.ran("a")[2:5], [(-1, "server-default", "ok"), (1, "server-fa-off", "ok"), (2, "server-ctx32k", "ok")])
+
     def test_too_little_ram_or_far_too_long(self):
         real, low = winsys.memory, []
         self.cfg["runs"]["server-fa-off"]["env"]["LLAMA_FAKE_TPS"] = "5"
@@ -356,7 +437,7 @@ class Work(Calls):
 
     def test_refusals(self):
         self.assertEqual(self.go("nonsense"), 3)
-        soon = (dt.datetime.now() + dt.timedelta(minutes=3)).strftime("%H:%M")
+        soon = (session.now() + dt.timedelta(minutes=3)).strftime("%H:%M")
         self.assertEqual(self.go("--until", soon), 1)
         self.assertIn("would end at about", self.out.getvalue())
         (self.here / "blocks.toml").write_text(SMALL.replace("bench-ub128", "bench-ub64"), encoding="utf-8")
@@ -425,9 +506,7 @@ class NightCalls(Calls):
     def setUp(self):
         super().setUp()
         (self.dir / "other.py").write_text(SCRIPT, encoding="utf-8")
-        self.ahead = dt.timedelta(0)
-        for p in (mock.patch.object(session, "ROOT", self.dir), mock.patch.object(session, "LAST_LINE_S", 0),
-                  mock.patch.object(session, "now", lambda: dt.datetime.now() + self.ahead)):
+        for p in (mock.patch.object(session, "ROOT", self.dir), mock.patch.object(session, "LAST_LINE_S", 0)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -479,7 +558,7 @@ class Night(NightCalls):
             for p in self.records():
                 p.unlink()
             with mock.patch.object(session, "end_of", lambda block, numbers, at: at + dt.timedelta(hours=9 * (session.EXTRA in numbers))):
-                self.assertEqual(self.go("--until", f"{dt.datetime.now() + dt.timedelta(hours=1):%H:%M}"), 1, self.out.getvalue())
+                self.assertEqual(self.go("--until", f"{session.now() + dt.timedelta(hours=1):%H:%M}"), 1, self.out.getvalue())
             self.assertIn("nothing else can begin. block timed: would end at about", self.out.getvalue())
             self.assertTrue(self.state("other")["done"] and self.state("count")["done"] and not self.state("timed")["done"])
             self.assertEqual(self.go("timed"), 0, self.out.getvalue())
@@ -633,7 +712,7 @@ def night(folder, start, until, files=("results/patches/*/choice.json",)):
         go_on(step["min"])
         done.append((begin, clock[0], block, session.command(step)))
 
-    def perform(cfg, block, state, step, guard):
+    def perform(cfg, block, state, step, guard, repeat_slow):
         note(block["id"], step)
         return "ok", None, step["run"]
 

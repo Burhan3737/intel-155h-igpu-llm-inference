@@ -48,6 +48,15 @@ def judge(likeliest, plain, other):
             "between_these_two": {plain_rank, other_rank} == {1, 2}, "plain_word": plain_word, "other_word": other_word}
 
 
+def describe(r, words=True):
+    """One result in words. words: may the two words be shown?"""
+    if r.get("identical"):
+        return "the same answer as that of the plain setup"
+    shown = f": {r['plain_word']!r} or {r['other_word']!r}" if words else ""
+    return (f"first difference at token {r['position']}{shown}, the two likeliest are {r['gap_points']:.1f} points apart"
+            + ("" if r["between_these_two"] else ", BUT THE DIFFERENCE IS NOT BETWEEN THESE TWO"))
+
+
 def summary(results):
     """One line for the report. results: {prompt: judge() or {"identical": True}}"""
     found = {p: r for p, r in results.items() if not r.get("identical")}

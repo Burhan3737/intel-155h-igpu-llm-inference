@@ -1,6 +1,7 @@
 """The 10-question quality check from research/models.md: grading, and running model-written code.
 
-bench.py sends the questions and saves the answers; nothing here talks to an engine.
+bench.py sends the questions and saves the answers; nothing here talks to an engine. For the larger set of questions that
+confirms a finished setup, see exam.py.
 """
 import json
 import os
@@ -92,10 +93,15 @@ def printed_list(text):
     return last([x for x in found if x != [3, 4, 7, 10, 5]], [5, 7, 3, 4, 30], "list")  # the input may be repeated
 
 
-def json_only(text):
+def parsed(text):
+    """The content of an answer that is nothing but JSON, with or without a code fence around it. Raises ValueError otherwise."""
     fence = re.fullmatch(r"```[\w-]*[ \t]*\n(.*?)\n?\s*```", text.strip(), re.S)
+    return json.loads(fence[1] if fence else text)
+
+
+def json_only(text):
     try:
-        data = json.loads(fence[1] if fence else text)
+        data = parsed(text)
     except ValueError as e:
         return f"not only JSON: {e}"
     return None if data == {"name": "Priya", "qty": 5, "total": 28.0} else f"wrong content: {json.dumps(data)[:150]}"
@@ -129,18 +135,21 @@ CHECKS = {
 }
 
 
+def general_fault(text, stop_reason):
+    """What makes any answer wrong, whatever the question was, or None."""
+    if not text.strip():
+        return "empty answer"
+    if stop_reason == "limit":
+        return "reached the token limit"
+    if loops(text):
+        return "repeats itself"
+    return "garbled text" if garbled(text) else None
+
+
 def grade(question, text, stop_reason, work):
     """(passed, reason) for one answer. work is a folder for temporary files."""
-    if not text.strip():
-        return False, "empty answer"
-    if stop_reason == "limit":
-        return False, "reached the token limit"
-    if loops(text):
-        return False, "repeats itself"
-    if garbled(text):
-        return False, "garbled text"
     check = CHECKS[question]
-    fault = check(text, work) if hasattr(check, "runs_code") else check(text)
+    fault = general_fault(text, stop_reason) or (check(text, work) if hasattr(check, "runs_code") else check(text))
     return fault is None, fault or "correct"
 
 

@@ -1,0 +1,419 @@
+# 48 short questions for the final confirmation, see exam.py and README.md. Written for this project on 24 December 2026, before
+# any drafting setup had answered one of them. They must not change after that: every record holds one hash of this file and of the
+# rules by which the answers are graded.
+#
+# Each question has exactly one kind of expected answer:
+#   number            the number on the line that says "Result"
+#   list              exactly these entries, in this order. An entry may itself be a list of accepted spellings
+#   json              the same content, as JSON
+#   function, tests   a Python function that passes these tests in sandbox.py
+
+# ---------------------------------------------------------------- arithmetic
+
+[[question]]
+id = "notebooks-and-pens"
+ask = '''
+A notebook costs 4 dollars and a pen costs 3 dollars. Mia buys 5 notebooks and 6 pens. How many dollars does Mia pay in total?
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 38
+
+[[question]]
+id = "free-seats"
+ask = '''
+A train has 8 carriages with 64 seats each. 137 seats are taken. How many seats are free?
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 375
+
+[[question]]
+id = "part-of-a-number"
+ask = '''
+What is three quarters of 240, plus 15?
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 195
+
+[[question]]
+id = "discount"
+ask = '''
+A jacket costs 80 dollars. The price drops by 25 percent. Then 6 dollars for shipping are added. What is the final price in dollars?
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 66
+
+[[question]]
+id = "average-of-four"
+ask = '''
+What is the average of 12, 18, 21 and 29?
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 20
+
+[[question]]
+id = "garden-area"
+ask = '''
+A garden is 14 metres long and 9 metres wide. A square pond with sides of 4 metres takes up part of it. How many square metres are left for plants?
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 110
+
+[[question]]
+id = "filling-a-tank"
+ask = '''
+A pump moves 35 litres per minute. How many minutes does it need to fill an empty tank that holds 980 litres?
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 28
+
+[[question]]
+id = "chain-of-steps"
+ask = '''
+Start with 7. Multiply it by 6, then subtract 12, then divide by 5, then add 44.
+
+Write one short step per line. The last line must be "Result: " and the number.'''
+number = 50
+
+# ---------------------------------------------------------------- values from a text
+
+[[question]]
+id = "invoice"
+ask = '''
+Invoice 20418 went to Halden Bikes on 3 March. It lists 12 brake cables at 4.50 dollars each and 2 saddles at 39 dollars each. Shipping was free. Payment is due within 30 days.
+
+Reply with only a JSON object with these keys: "invoice" (a number), "customer" (text), "cables" (how many, a number) and "days_to_pay" (a number).'''
+json = '{"invoice": 20418, "customer": "Halden Bikes", "cables": 12, "days_to_pay": 30}'
+
+[[question]]
+id = "moved-meeting"
+ask = '''
+Hi all, the planning meeting moves from Tuesday to Thursday. We start at 14:30 instead of 13:00, and we meet in room B217, because B204 is being painted. Please bring the March figures. Oksana
+
+When and where does the meeting take place now? Reply with only a JSON object with the keys "weekday", "time" and "room".'''
+json = '{"weekday": "Thursday", "time": "14:30", "room": "B217"}'
+
+[[question]]
+id = "running-pump"
+ask = '''
+08:00 pump A on
+08:05 pump B on
+08:20 pump A off
+08:35 pump C on
+08:50 pump B off
+
+Which pump is still on after the last line, and when was it switched on? Reply with only its letter and the time, separated by a comma.'''
+list = [["C", "pump C"], "08:35"]
+
+[[question]]
+id = "ingredients"
+ask = '''
+For 4 people you need 300 g of lentils, 2 onions, 1 litre of stock and 3 tablespoons of olive oil. The lentils cook in 25 minutes.
+
+List the four ingredients in the order of the text. Reply with only their names, without amounts, separated by commas.'''
+list = ["lentils", "onions", "stock", "olive oil"]
+
+[[question]]
+id = "error-codes"
+ask = '''
+[11:02] INFO job 71 started
+[11:03] WARN disk at 81%
+[11:05] ERROR job 71 failed, code E42
+[11:06] INFO job 72 started
+[11:09] ERROR job 72 failed, code E17
+[11:12] INFO job 73 started
+
+Reply with only a JSON array. For each failed job, it holds an object with the keys "job" (a number) and "code" (text), in the order of the log.'''
+json = '[{"job": 71, "code": "E42"}, {"job": 72, "code": "E17"}]'
+
+[[question]]
+id = "library-contact"
+ask = '''
+You can reach the library at 555-0147 from Monday to Friday, or by e-mail at desk@harborlibrary.example. On Saturdays, please call 555-0162. The library is closed on Sundays.
+
+Reply with only a JSON object with the keys "weekday_phone", "saturday_phone" and "email".'''
+json = '{"weekday_phone": "555-0147", "saturday_phone": "555-0162", "email": "desk@harborlibrary.example"}'
+
+[[question]]
+id = "largest-cities"
+ask = '''
+city,people,area_km2
+Arvik,48200,61
+Belmora,39100,88
+Cortena,51700,47
+Dunmere,27500,73
+
+Which city has the most people, which one has the largest area, and which one has the fewest people? Reply with only the three names in this order, separated by commas.'''
+list = ["Cortena", "Belmora", "Dunmere"]
+
+[[question]]
+id = "parcels"
+ask = '''
+Five parcels arrived today. The red one is for Ines, the blue one is for Tomasz, the green one goes back to the shop, the white one is for Ines too, and the black one is for Farid.
+
+Reply with only a JSON object. Its keys are the three names, and each value is an array of the colours of the parcels for that person.'''
+json = '{"Ines": ["red", "white"], "Tomasz": ["blue"], "Farid": ["black"]}'
+
+# ---------------------------------------------------------------- small functions
+
+[[question]]
+id = "count-vowels"
+ask = '''
+Write a Python function `count_vowels(text)` that returns how many of the letters a, e, i, o and u are in the text. Upper-case letters count, too.
+
+Reply with only the code, without comments or a docstring.'''
+function = "count_vowels"
+tests = '''
+assert count_vowels("Open AIR") == 4
+assert count_vowels("rhythm") == 0 and count_vowels("") == 0
+'''
+
+[[question]]
+id = "to-fahrenheit"
+ask = '''
+Write a Python function `to_fahrenheit(celsius)` that converts a temperature from Celsius to Fahrenheit.
+
+Reply with only the code, without comments or a docstring.'''
+function = "to_fahrenheit"
+tests = '''
+assert abs(to_fahrenheit(0) - 32) < 1e-9 and abs(to_fahrenheit(100) - 212) < 1e-9
+assert abs(to_fahrenheit(-40) + 40) < 1e-9
+'''
+
+[[question]]
+id = "unique-items"
+ask = '''
+Write a Python function `unique(items)` that returns a new list without duplicates. Each value stays where it appeared first.
+
+Reply with only the code, without comments or a docstring.'''
+function = "unique"
+tests = '''
+assert unique([3, 1, 3, 2, 1]) == [3, 1, 2]
+assert unique(["b", "a", "b"]) == ["b", "a"] and unique([]) == []
+'''
+
+[[question]]
+id = "palindrome"
+ask = '''
+Write a Python function `is_palindrome(text)` that returns True if the text reads the same forwards and backwards, and False otherwise. Ignore spaces and the difference between upper and lower case.
+
+Reply with only the code, without comments or a docstring.'''
+function = "is_palindrome"
+tests = '''
+assert is_palindrome("Never odd or even") and is_palindrome("level")
+assert not is_palindrome("hello") and not is_palindrome("ab ab")
+'''
+
+[[question]]
+id = "digit-sum"
+ask = '''
+Write a Python function `digit_sum(n)` that returns the sum of the digits of a whole number that is not negative.
+
+Reply with only the code, without comments or a docstring.'''
+function = "digit_sum"
+tests = '''
+assert digit_sum(907) == 16 and digit_sum(12345) == 15
+assert digit_sum(0) == 0
+'''
+
+[[question]]
+id = "longest-word"
+ask = '''
+Write a Python function `longest_word(words)` that returns the longest word in a list of words. The list is never empty. If several words are equally long, return the first of them.
+
+Reply with only the code, without comments or a docstring.'''
+function = "longest_word"
+tests = '''
+assert longest_word(["fig", "banana", "cherry"]) == "banana"
+assert longest_word(["pear", "kiwi", "date"]) == "pear" and longest_word(["a"]) == "a"
+'''
+
+[[question]]
+id = "chunks"
+ask = '''
+Write a Python function `chunks(items, size)` that splits a list into smaller lists with `size` elements each and returns them as a list. The last one may be shorter.
+
+Reply with only the code, without comments or a docstring.'''
+function = "chunks"
+tests = '''
+assert chunks([1, 2, 3, 4, 5], 2) == [[1, 2], [3, 4], [5]]
+assert chunks([1, 2, 3], 3) == [[1, 2, 3]] and chunks([], 4) == []
+'''
+
+[[question]]
+id = "second-largest"
+ask = '''
+Write a Python function `second_largest(numbers)` that returns the second largest number of a list. The list holds at least two numbers, and all of them are different.
+
+Reply with only the code, without comments or a docstring.'''
+function = "second_largest"
+tests = '''
+assert second_largest([4, 9, 1, 7]) == 7
+assert second_largest([2, 1]) == 1 and second_largest([-5, -2, -9]) == -5
+'''
+
+# ---------------------------------------------------------------- JSON
+
+[[question]]
+id = "order-to-json"
+ask = '''
+Leila ordered 3 green mugs for 8.50 dollars each.
+
+Write this sentence as a JSON object with the keys "customer", "quantity", "color" and "unit_price". Write numbers as numbers. Reply with only the JSON.'''
+json = '{"customer": "Leila", "quantity": 3, "color": "green", "unit_price": 8.50}'
+
+[[question]]
+id = "table-to-json"
+ask = '''
+name,age
+Noor,31
+Emil,27
+Sana,45
+
+Write this table as a JSON array with one object per row. Use the column names as keys, and write numbers as numbers. Reply with only the JSON.'''
+json = '[{"name": "Noor", "age": 31}, {"name": "Emil", "age": 27}, {"name": "Sana", "age": 45}]'
+
+[[question]]
+id = "repair-json"
+ask = '''
+{"id": 7, "tags": ["new", "sale"], "price": 19.9
+
+This JSON lacks one character at the end. Reply with only the complete, valid JSON, and change nothing else.'''
+json = '{"id": 7, "tags": ["new", "sale"], "price": 19.9}'
+
+[[question]]
+id = "filter-json"
+ask = '''
+[{"item": "lamp", "stock": 0}, {"item": "desk", "stock": 4}, {"item": "shelf", "stock": 9}, {"item": "chair", "stock": 0}]
+
+Reply with only a JSON array of the objects whose stock is above 0. Do not change these objects.'''
+json = '[{"item": "desk", "stock": 4}, {"item": "shelf", "stock": 9}]'
+
+[[question]]
+id = "book-to-json"
+ask = '''
+The book Salt Roads has 312 pages. Its authors are Amina Yusuf and Per Lind, and it is available.
+
+Write this as a JSON object with the keys "title", "pages" (a number), "authors" (an array) and "available" (true or false). Reply with only the JSON.'''
+json = '{"title": "Salt Roads", "pages": 312, "authors": ["Amina Yusuf", "Per Lind"], "available": true}'
+
+[[question]]
+id = "change-settings"
+ask = '''
+{"theme": "light", "font_size": 12, "autosave": false, "language": "en"}
+
+Set the theme to dark and switch autosave on. Reply with only the complete JSON object.'''
+json = '{"theme": "dark", "font_size": 12, "autosave": true, "language": "en"}'
+
+# ---------------------------------------------------------------- dates and times
+
+[[question]]
+id = "weekdays"
+ask = '''
+In a certain year, 5 May is a Monday. Which weekdays are 8 May, 12 May and 16 May of that year? Reply with only the three weekdays, separated by commas.'''
+list = ["Thursday", "Monday", "Friday"]
+
+[[question]]
+id = "days-later"
+ask = '''
+What is the date 10 days after 25 June 2025, and what is the date one week before 20 March 2025? Reply with only the two dates as YYYY-MM-DD, separated by a comma.'''
+list = ["2025-07-05", "2025-03-13"]
+
+[[question]]
+id = "date-format"
+ask = '''
+Write these dates as YYYY-MM-DD: 4 July 2023, 19 November 2024, 1 January 2026. Reply with only the three dates in the same order, separated by commas.'''
+list = ["2023-07-04", "2024-11-19", "2026-01-01"]
+
+[[question]]
+id = "end-times"
+ask = '''
+A film starts at 19:45 and lasts 1 hour and 50 minutes. A second film starts 15 minutes after the first one ends. When does the first film end, and when does the second one start? Reply with only the two times as HH:MM, separated by a comma.'''
+list = ["21:35", "21:50"]
+
+[[question]]
+id = "bus-times"
+ask = '''
+A bus leaves every 25 minutes. The first one leaves at 07:10. When do the first five buses leave? Reply with only the five times as HH:MM, separated by commas.'''
+list = ["07:10", "07:35", "08:00", "08:25", "08:50"]
+
+[[question]]
+id = "leap-years"
+ask = '''
+Which of these years are leap years: 2019, 2020, 2022, 2024, 2027, 2028? Reply with only the leap years in the same order, separated by commas.'''
+list = ["2020", "2024", "2028"]
+
+# ---------------------------------------------------------------- sorting and picking
+
+[[question]]
+id = "sort-numbers"
+ask = '''
+Sort these numbers from the smallest to the largest: 42, 7, 19, 88, 3, 56, 24, 61. Reply with only the numbers, separated by commas.'''
+list = ["3", "7", "19", "24", "42", "56", "61", "88"]
+
+[[question]]
+id = "sort-animals"
+ask = '''
+Sort these words alphabetically: tiger, camel, otter, zebra, lion, badger, horse. Reply with only the words, separated by commas.'''
+list = ["badger", "camel", "horse", "lion", "otter", "tiger", "zebra"]
+
+[[question]]
+id = "fastest-runners"
+ask = '''
+Four runners finished a race: Kofi in 12.9 s, Lena in 11.8 s, Marek in 13.4 s and Ana in 12.1 s. Sort them from the fastest to the slowest. Reply with only the names, separated by commas.'''
+list = ["Lena", "Ana", "Kofi", "Marek"]
+
+[[question]]
+id = "even-numbers"
+ask = '''
+Which of these numbers are even: 15, 8, 23, 42, 37, 60, 71, 14? Reply with only the even numbers in the same order, separated by commas.'''
+list = ["8", "42", "60", "14"]
+
+[[question]]
+id = "reverse-order"
+ask = '''
+Write this list in reverse order: salt, pepper, oil, rice, beans, tea. Reply with only the words, separated by commas.'''
+list = ["tea", "beans", "rice", "oil", "pepper", "salt"]
+
+[[question]]
+id = "sort-dates"
+ask = '''
+Sort these dates from the earliest to the latest: 2024-03-15, 2023-12-01, 2024-01-30, 2023-08-22. Reply with only the dates, separated by commas.'''
+list = ["2023-08-22", "2023-12-01", "2024-01-30", "2024-03-15"]
+
+# ---------------------------------------------------------------- general knowledge
+
+[[question]]
+id = "planets"
+ask = '''
+List the eight planets of our solar system, starting with the one closest to the sun. Reply with only the names, separated by commas.'''
+list = ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]
+
+[[question]]
+id = "capitals"
+ask = '''
+What are the capitals of France, Japan, Egypt, Canada, Norway and Peru? Reply with only the six cities in the same order, separated by commas.'''
+list = ["Paris", "Tokyo", "Cairo", "Ottawa", "Oslo", "Lima"]
+
+[[question]]
+id = "short-months"
+ask = '''
+Which months have exactly 30 days? Reply with only their names in the order of the year, separated by commas.'''
+list = ["April", "June", "September", "November"]
+
+[[question]]
+id = "element-symbols"
+ask = '''
+What are the chemical symbols of hydrogen, oxygen, carbon, iron, gold, sodium and calcium? Reply with only the seven symbols in the same order, separated by commas.'''
+list = ["H", "O", "C", "Fe", "Au", "Na", "Ca"]
+
+[[question]]
+id = "prime-numbers"
+ask = '''
+What are the first eight prime numbers? Reply with only the numbers, separated by commas.'''
+list = ["2", "3", "5", "7", "11", "13", "17", "19"]
+
+[[question]]
+id = "past-tense"
+ask = '''
+What is the simple past of these verbs: go, see, write, buy, bring, take? Reply with only the six forms in the same order, separated by commas.'''
+list = ["went", "saw", "wrote", "bought", "brought", "took"]

@@ -1,11 +1,12 @@
 """LLM benchmark harness for one Windows laptop. Python 3.12+, standard library only.
 
-    python bench\\bench.py list | check | run NAME... | headline NAME... | quality NAME... | ties A B | compare A B
+    python bench\\bench.py list | check | run NAME... | headline NAME... | quality NAME... | exam NAME... | ties A B | compare A B
 
 See README.md. Rules this file enforces:
 - it refuses to run on battery, with a closed lid (except smoke tests), or while somebody else uses an engine;
 - every attempt is saved, failed ones as failed, and nothing is ever overwritten;
 - a run starts only when the laptop has cooled down, or is marked as started warm;
+- nothing is timed while the GPU gets slow memory, see check_memory();
 - a run during which Windows or the firmware held the processor at a very low clock has failed;
 - it only stops processes it started itself;
 - cached prompt tokens are allowed only in the caching test, and the held-out prompts only with --final. Their text and
@@ -35,6 +36,7 @@ from collections import Counter
 from pathlib import Path
 
 import compare
+import exam
 import quality
 import ties
 import winsys
@@ -44,23 +46,44 @@ BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
 RESULTS = ROOT / "results"
 WORK = BENCH / ".work"  # unsanitized engine output while a run is active; emptied afterwards
-CODE = ("bench.py", "winsys.py", "quality.py", "sandbox.py", "compare.py", "ties.py", "gpu_sensors.py")
+CODE = ("bench.py", "winsys.py", "quality.py", "sandbox.py", "exam.py", "exam.toml", "compare.py", "ties.py", "gpu_sensors.py", "fill_ram.py")
 PLANS = ("experiments/LEDGER.md", "experiments/PLAN.md", "experiments/IDEAS.md")  # our predictions; see plans()
 LOCK = "engines/IN-USE.txt"  # exists while anybody on this laptop uses an engine; see engine_lock()
 LOCK_MAX_S = 2400
 MIN_ANSWERS = 5  # measured answers, or llama-bench repetitions, that a run needs
 MIN_ROUNDS = 4  # drafting rounds that a speed within an answer must cover, so that no single round decides it
 SAME_ROUND_S = 0.005  # the pieces of one drafting round come about a millisecond apart
+ENDING_S = 10  # so long an engine may need to end after its connection was lost, because it first has to free its memory
+# Exit codes of a program that somebody ended: asked to quit, taskkill or the Task Manager, Python, Ctrl+C, and PowerShell's Stop-Process.
+# A crash has others, such as 3 or 0xC0000005.
+ENDED_BY_HAND = {0, 1, 15, 0xC000013A, 0xFFFFFFFF}
 STEADY_S = 10  # the start temperature has to hold this long, because the chip cools faster than the laptop around it
 HELD_OUT = "held-out"
 WARMUP_TEXT = "Write the numbers from 1 to 40, separated by commas."
 WARMUP_TOKENS = 256  # at most, so that runs with longer answers warm up in the same way
+END_OF_THINKING = "</think>"  # with thinking on, the model writes this between its thoughts and its answer
+DRAFTED_FROM = 8  # with a draft model, an answer of this many tokens must hold guesses. In the first real runs, one of only 4 did
 STALL_S = 1.0  # a silence within an answer that is longer than this, and than STALL_TIMES the usual one, gets a warning
 STALL_TIMES = 5
 GPU_MHZ = 1950  # normal under load with an open lid: 366 of 372 readings on 2026-12-24, although Intel's library names a limit even then
 SLOW_GPU = 0.9  # a reading below this share of it counts as slow. In that healthy session, under 2% of them did
 LOW_POWER_W = 10  # with a closed lid, this laptop holds the whole chip at about 8 W instead of 28 W (2026-12-24)
-NOT_YET = ("headline", "ties", "+")  # commands and variations that are written, but not tested
+# Some runs on the GPU were 4 to 16% slower from their first second on, probably because the free memory was broken up into small pages. Then every
+# pass of 4 tokens took at least 4.4% longer (2026-12-25, research/stops.md). So before a run, the RAM is filled once, and a probe checks it.
+PASS_MS = 176  # the limit for the probe, see check_memory(). Normal are 172 to 175 ms, by the measure of lowest()
+PROBES = 3  # at most, then the run has failed
+LAST = 20  # of its 40 passes decide. A load that is slow only in its first 25 passes or so does no harm to a long run
+FILL_MIB, LEAVE_MIB = 14336, 2048  # so much RAM is filled once, but so much always stays free for other programs
+REST_S = 10  # after the probe. With the STEADY_S that every wait takes at least, that makes 20 s
+PROBE_LIMIT_S = 120  # it usually takes about 12 s
+# The probe is the same for every setup: 40 passes of 4 tokens, with the flags of engines/patches/passes.py
+PROBE = {"name": "probe", "n_prompt": [4], "n_gen": [], "n_depth": [], "repetitions": 40, "rep_delay_s": 0,
+         "args": ["-dev", "Vulkan0", "-ngl", "99", "--progress"], "env": {}}
+# The same passes in a real run: the server reads the last 4 tokens of every prompt in a pass of their own. The normal values come from rounds
+# 1 and 2 of the official session. Its normal runs were within 0.6% of them, its slow ones at least 4.4% above (2026-12-25, research/stops.md).
+NORMAL_MS = {"server-default": 175.0, "server-igpu-dflash": 176.3, "server-igpu-mtp45k-n3": 178.9}  # for any other setup: the highest of them
+SLOWER = 0.02  # a run whose passes took longer than normal by more than this had slow memory
+ON_GPU_MIB = 4000  # with so many MiB of weights on the GPU, the 9B is there
 
 # Flags the harness controls. Changing them through args would make the record wrong.
 MANAGED = {"-m", "--model", "-hf", "-hfr", "--hf-repo", "-hff", "--hf-file", "-c", "--ctx-size", "--host",
@@ -68,21 +91,27 @@ MANAGED = {"-m", "--model", "-hf", "-hfr", "--hf-repo", "-hff", "--hf-file", "-c
            "--n-prompt", "-d", "--n-depth", "-r", "--repetitions", "-v", "--verbose", "-o", "--output", "--delay",
            "--no-warmup", "--cache-prompt", "--no-cache-prompt", "--cache-reuse", "-cram", "--cache-ram", "-cdisk",
            "--cache-disk", "--slot-save-path", "--context-shift", "-lv", "--verbosity",
-           "--log-verbosity", "-pg", "-md", "--model-draft", "--spec-draft-model"}
-ENV_PREFIXES = ("LLAMA_", "GGML_", "HF_", "OMP_", "KMP_")  # never inherited; a run may set them itself
-BACKENDS = r"^ggml-(cpu|vulkan|sycl|openvino)"
+           "--log-verbosity", "-pg", "-md", "--model-draft", "--spec-draft-model",
+           # the same for OpenVINO's own server
+           "--rest_port", "--rest_bind_address", "--model_path", "--model_name", "--task", "--draft_model_path",
+           "--draft_source_model", "--enable_prefix_caching", "--log_level"}
+ENV_PREFIXES = ("LLAMA_", "GGML_", "HF_", "OMP_", "KMP_", "OPENVINO_", "OV_")  # never inherited; a run may set them itself
+BACKENDS = r"^(ggml-(cpu|vulkan|sycl|openvino)|openvino_intel_(cpu|gpu|npu)_plugin)"
 
 MODES = ("standard", "chat", "parallel", "load", "answer")  # see README.md
 FIELDS = {"engine": None, "build": "llama_cpp", "model": None, "draft_model": None, "track": None, "args": [], "env": {},
           "mode": "standard", "prompt_set": None, "caching": False, "disk_cache": False, "parallel": 1, "fresh_server": False,
+          "guesses": None,  # tokens to draft per round, for OpenVINO's own server; llama-server has a flag for it
           "repetitions": None,  # None: the number for its prompt set, see repetitions()
           "thinking": False, "temperature": 0, "top_p": None, "top_k": None, "min_p": None}
-OWN = {"row": None, "base": None, "note": None, "add": []}  # not inherited from the base run
+OWN = {"row": None, "base": None, "note": None, "add": [],  # not inherited from the base run
+       "to_beat": None}  # for a change in our own build: the best setup without it. Only a gain over that one counts
 OPTIONAL = {"n_prompt", "n_gen", "n_depth", "bench_timeout_s"}
 
 
 class RunError(Exception):
     """A run that must be recorded as failed."""
+    stopped = False  # did somebody or something outside this program end the engine?
 
 
 class AnswerTimeout(RunError):
@@ -192,6 +221,14 @@ def llama_metrics(ev):
             "stop_reason": "limit" if stop == "length" else stop, "engine_timings": t}
 
 
+def ovms_metrics(ev):
+    """The same keys from the last event of OpenVINO's own server. It counts tokens but reports no times, see OpenVinoServer."""
+    u = ev["usage"]
+    unknown = ("prompt_ms", "prompt_tps", "gen_ms", "gen_tps", "draft_tokens", "draft_accepted", "stop_reason", "engine_timings")
+    return {**dict.fromkeys(unknown), "prompt_tokens": u["prompt_tokens"], "gen_tokens": u["completion_tokens"],
+            "prompt_tokens_cached": u["prompt_tokens_details"]["cached_tokens"]}
+
+
 def quarters(arrived, tokens):
     """Writing speed in the first and in the last quarter of an answer, from the arrival times of its pieces.
 
@@ -250,11 +287,25 @@ def token_ids(ids, tokens, stop_reason):
     return " ".join(map(str, ids.values()))
 
 
+def split_thinking(pieces, counts, tokens):
+    """(tokens of thinking, tokens of the answer). The mark between the two counts as thinking. Without it, the answer never began.
+
+    pieces and counts belong together: the text of each piece, and how many tokens the engine had written by then."""
+    end = "".join(pieces).find(END_OF_THINKING)
+    if end < 0:
+        return tokens, 0
+    lengths = itertools.accumulate(map(len, pieces))
+    at = next(i for i, n in enumerate(lengths) if n >= end + len(END_OF_THINKING))
+    thought = counts[at] or at + 1  # by the engine's count, or about one token per piece
+    return thought, tokens - thought
+
+
 def read_event(ev):
     """(answer text, thinking text, is it the final event) for one streamed event."""
     if "choices" in ev:
         delta = (ev["choices"][0].get("delta") or {}) if ev["choices"] else {}
-        return delta.get("content") or "", delta.get("reasoning_content") or "", "timings" in ev
+        ended = "timings" in ev or bool(ev.get("usage"))  # OpenVINO's server ends with token counts instead of timings
+        return delta.get("content") or "", delta.get("reasoning_content") or "", ended
     return ev.get("content") or "", "", bool(ev.get("stop"))
 
 
@@ -291,9 +342,9 @@ def learns(run):
         "--spec-default" in run["args"]
 
 
-def config_problem(cfg, run):
-    """Why this run may not be used, or None."""
-    server = run["engine"] == "llama-server"
+def config_problem(cfg, run, change=None):
+    """Why this run may not be used, or None. change: the variation it has."""
+    server, ovms = run["engine"] == "llama-server", run["engine"] == "ovms"
     unknown = set(run) - set(cfg["defaults"]) - set(FIELDS) - set(OWN) - OPTIONAL - {"name"}
     if unknown:
         return f"unknown field {', '.join(sorted(unknown))}"
@@ -301,6 +352,8 @@ def config_problem(cfg, run):
         return f"unknown engine {run['engine']}"
     if run["build"] not in cfg["engines"]:
         return f"unknown build {run['build']}"
+    if ovms != (run["build"] == "ovms"):
+        return "the engine ovms and the build ovms only go together"
     for key in ("model", "draft_model"):
         if run[key] is not None and run[key] not in cfg["models"]:
             return f"unknown {key} {run[key]}"
@@ -316,17 +369,23 @@ def config_problem(cfg, run):
         return "disk_cache needs caching = true"
     if run["parallel"] != 1 and run["mode"] != "parallel":
         return 'parallel needs mode = "parallel"'
-    if run["draft_model"] and not server:
+    if run["draft_model"] and run["engine"] == "llama-bench":
         return "llama-bench cannot measure speculative decoding; use llama-server"
-    if run["draft_model"] and not spec_types(run):
+    if run["draft_model"] and server and not spec_types(run):
         return "a draft model without --spec-type is silently ignored by the engine"
+    if (run["guesses"] is not None) != bool(ovms and run["draft_model"]):
+        return "guesses is for ovms with a draft model, and needed there; llama-server has --spec-draft-n-max"
+    usual, longer = dict(cfg["defaults"]), (change or {}).get("headline_minutes", 0)
+    if longer > usual.get("headline_minutes", 0):  # only a variation may do that: both sides of a comparison have it
+        usual["headline_minutes"] = longer
     for key in ("warmup", "rep_delay_s", "start_temp_c", "start_load_pct", "headline_warmup_minutes", "headline_minutes"):
-        if run.get(key) != cfg["defaults"].get(key) and not cfg["models"][run["model"]].get("smoke"):
+        if run.get(key) != usual.get(key) and not cfg["models"][run["model"]].get("smoke"):
             return f"{key} has to be the same for every run, or they cannot be compared"
     if not run.get("request_limit_s", 1) > 0:
         return "request_limit_s must be above 0"
-    if (run["thinking"] or run["temperature"]) and run["mode"] != "standard":
-        return 'thinking and temperature can only be set with mode = "standard"; in mode "answer" the flags decide about thinking'
+    if (run["thinking"] or run["temperature"]) and not (server and run["mode"] == "standard"):
+        return 'thinking and temperature can only be set for llama-server with mode = "standard"; in mode "answer" the flags decide ' \
+               "about thinking"
     if run["fresh_server"] and run["mode"] != "standard":
         return "drafting that remembers earlier requests can only be measured with mode = \"standard\""
     for a in run["args"]:
@@ -334,9 +393,17 @@ def config_problem(cfg, run):
             continue  # its own warm-up would leave a second copy of the model in RAM; warm_up() does the job
         if a.split("=")[0] in MANAGED:
             return f"{a} is set by the harness; use the config field instead"
+    switches = {k for e in cfg["engines"].values() for k in e.get("switches", {})}
     for k in run["env"]:
         if not k.startswith(ENV_PREFIXES):
             return f"environment variable {k} is not allowed here"
+        if k in switches and k not in cfg["engines"][run["build"]].get("switches", {}):
+            return f"{k} is a switch of our own build; the build {run['build']} would ignore it"
+    if run["to_beat"] is not None and run["to_beat"] not in cfg["runs"]:
+        return f"to_beat names the unknown run {run['to_beat']}"
+    active = [k for k, off in cfg["engines"][run["build"]].get("switches", {}).items() if run["env"].get(k, off) != off]
+    if server and active and run["to_beat"] is None:
+        return f"{active[0]} is on, so to_beat has to name the best setup without that change. Only a gain over that one counts"
     return None
 
 
@@ -360,6 +427,8 @@ def load_config(path=BENCH / "config.toml"):
         else:
             start = {k: v for k, v in resolve(base, {*seen, base}).items() if k not in OWN}
         merged = {**start, **OWN, **run, "env": {**start["env"], **run.get("env", {})}, "name": name}
+        # Every switch of our own build is written out in every run, also while it is off.
+        merged["env"] = {**cfg["engines"].get(merged["build"], {}).get("switches", {}), **merged["env"]}
         merged["args"] = merge_args(merged["args"], merged.pop("add"))
         merged["fresh_server"] = merged["fresh_server"] or learns(merged)
         problem = config_problem(cfg, merged)
@@ -381,7 +450,7 @@ def find_run(cfg, name):
     if change is None or run["engine"] != "llama-server" or run["mode"] != "standard":
         return None
     run = {**run, **change, "name": name, "base": base, "note": None}
-    problem = config_problem(cfg, run)
+    problem = config_problem(cfg, run, change)
     if problem:
         raise SystemExit(f"{name}: {problem}")
     return run
@@ -390,7 +459,7 @@ def find_run(cfg, name):
 def repetitions(cfg, run):
     """How often a run asks each of its prompts, or repeats each llama-bench test."""
     usual = cfg["repetitions"]
-    return run["repetitions"] or usual.get(run["prompt_set"] if run["engine"] == "llama-server" else None, usual["default"])
+    return run["repetitions"] or usual.get(run["prompt_set"] if run["engine"] != "llama-bench" else None, usual["default"])
 
 
 def server_args(cfg, run):
@@ -414,10 +483,24 @@ def bench_args(cfg, run):
     return [str(a) for a in args]
 
 
+def ovms_args(cfg, run):
+    """OpenVINO's own server has no setting for the context: its memory for the chat grows as needed. The question itself carries
+    the number of guesses, the seed and the limit for the answer."""
+    def folder(model):
+        return ROOT / cfg["models"][model]["path"]
+    draft = ["--draft_model_path", folder(run["draft_model"])] if run["draft_model"] else []
+    args = ["--rest_port", cfg["engines"][run["build"]]["port"], "--rest_bind_address", "127.0.0.1", "--model_path", folder(run["model"]),
+            "--model_name", run["model"], "--task", "text_generation", *draft, "--enable_prefix_caching", "false", "--log_level", "INFO",
+            *run["args"]]
+    return [str(a) for a in args]
+
+
+ARGS = {"llama-server": server_args, "llama-bench": bench_args, "ovms": ovms_args}
+
+
 def untried(cfg, run):
     """Flags and variables of this run that are listed in the config as never tried with this engine build."""
-    args = (server_args if run["engine"] == "llama-server" else bench_args)(cfg, run)
-    found = []
+    args, found = ARGS[run["engine"]](cfg, run), []
     for entry in cfg.get("untried", []):
         flag, _, value = entry.partition(" ")
         if flag in run["env"] or any(a == flag and (not value or args[i + 1:i + 2] == [value]) for i, a in enumerate(args)):
@@ -425,15 +508,23 @@ def untried(cfg, run):
     return found
 
 
+def sha256_folder(folder):
+    """One hash for all files of a folder: that of the list "sha256sum -t" prints for them, sorted by path."""
+    files = sorted((p.relative_to(folder).as_posix(), p) for p in folder.rglob("*") if p.is_file())
+    return hashlib.sha256("".join(f"{sha256_file(p)}  {name}\n" for name, p in files).encode()).hexdigest()
+
+
 def resolve_model(cfg, name, needs_template):
+    """The model file, or the folder in the case of OpenVINO's own server, once its hash is right."""
     m = dict(cfg["models"][name], name=name)
     m["file"] = ROOT / m["path"]
-    if not m["file"].is_file():
+    folder = m["file"].is_dir()
+    if not folder and not m["file"].is_file():
         raise RunError(f"model file not found: {m['path']}. Not downloaded yet? Source: {m.get('source')}")
     if needs_template and not (m.get("prompt_prefix") and m.get("prompt_suffix")):
         raise RunError(f"models.{name} needs prompt_prefix and prompt_suffix")
-    m["size_bytes"] = m["file"].stat().st_size
-    m["actual_sha256"] = sha256_file(m["file"])
+    m["size_bytes"] = sum(p.stat().st_size for p in (m["file"].rglob("*") if folder else [m["file"]]) if p.is_file())
+    m["actual_sha256"] = (sha256_folder if folder else sha256_file)(m["file"])
     if not m.get("sha256"):
         raise RunError(f"models.{name}.sha256 is empty; the file has {m['actual_sha256']}")
     if m["sha256"].lower() != m["actual_sha256"]:
@@ -457,12 +548,15 @@ def conversation(text):
 
 
 def load_prompt(prompt_id, final=False):
-    """The text of prompts/<id>.txt. For long/SIZE: the messages of prompts/long/chat.txt up to that cut."""
+    """The text of prompts/<id>.txt. For long/SIZE: the messages of prompts/long/chat.txt up to that cut. For exam/ID and exam-2/ID: a
+    question from the file with that name."""
     if not re.fullmatch(r"[a-z0-9-]+(/[a-z0-9-]+)?", prompt_id):
         raise RunError(f"bad prompt name {prompt_id!r}")
     folder, _, name = prompt_id.rpartition("/")
     if folder == HELD_OUT and not final:
         raise RunError(f"{prompt_id} is reserved for the final confirmation and needs --final")
+    if name in exam.QUESTIONS.get(folder, ()):
+        return exam.QUESTIONS[folder][name]["ask"]
     path = BENCH / "prompts" / (f"{folder}/chat.txt" if folder == "long" else f"{prompt_id}.txt")
     if not path.is_file():
         raise RunError(f"prompt file not found: prompts/{prompt_id}.txt")
@@ -483,8 +577,11 @@ def tagged(text, number, word="Request"):
 
 
 def render(model, prompt_id, number, final=False):
-    """The finished prompt for a single question."""
-    return f"{model['prompt_prefix']}{tagged(load_prompt(prompt_id, final), number)}{model['prompt_suffix']}"
+    """The finished prompt for a single question. Those of an exam have no number in front, because each is asked only once."""
+    text = load_prompt(prompt_id, final)
+    if prompt_id.partition("/")[0] not in exam.QUESTIONS:
+        text = tagged(text, number)
+    return f"{model['prompt_prefix']}{text}{model['prompt_suffix']}"
 
 
 # ---------------------------------------------------------------- engines
@@ -497,6 +594,8 @@ class Engine:
     """
     image = "llama-server.exe"  # the process that does the inference
     metrics = staticmethod(llama_metrics)
+    held_back = 0  # tokens whose text a server keeps back until more are written
+    guesses_in_log = False  # does only its log say how many guesses it made?
 
     def __init__(self, cfg, run, model, draft, tag):
         self.cfg, self.run, self.model, self.draft = cfg, run, model, draft
@@ -521,20 +620,36 @@ class Engine:
                            f"Source: {self.conf.get('source')}")
         return p
 
+    def ask_version(self, program, start):
+        """What the program itself says about its version: the lines that begin like this."""
+        r = subprocess.run([str(self.exe(program)), "--version"], capture_output=True, text=True,
+                           errors="replace", timeout=60, env=self.env(), cwd=ROOT, creationflags=0x08000000)
+        return ", ".join(x.strip() for x in (r.stderr + r.stdout).splitlines() if x.startswith(start))
+
     def version(self):
         """Ask the binary itself and compare with the config."""
-        r = subprocess.run([str(self.exe("llama-server.exe")), "--version"], capture_output=True, text=True,
-                           errors="replace", timeout=60, env=self.env(), cwd=ROOT, creationflags=0x08000000)
-        line = next((x.strip() for x in (r.stderr + r.stdout).splitlines() if x.startswith("version")), "")
+        line = self.ask_version("llama-server.exe", "version")
         if not re.search(rf"\bbuild {re.escape(self.conf['version'])}\b", line):
             raise RunError(f"expected llama.cpp build {self.conf['version']}, got: {line!r}")
         return line
+
+    def own_build(self):
+        """What is our own in this engine folder, or None for an official build: the changed file with its hash, and the switch of
+        every change with the value it has in this run, the one that means off, and whether it is active."""
+        if "own_dll" not in self.conf:
+            return None
+        dll, off = self.conf["own_dll"], self.conf.get("switches", {})
+        found, official = sha256_file(self.exe(dll)), ROOT / self.cfg["engines"]["llama_cpp"]["dir"] / dll
+        if official.is_file() and sha256_file(official) == found:  # it would ignore every switch without a word
+            raise RunError(f"{self.conf['dir']}/{dll} is the official file, not our own build")
+        now = {k: self.run["env"][k] for k in off}
+        return {"dll": dll, "sha256": found, "switches": now, "off": dict(off), "active": [k for k in off if now[k] != off[k]]}
 
     def launch(self, cmd):
         self.command = [str(c) for c in cmd]
         self.log = open(self.log_path, "ab")  # append: a run may start the server several times
         self.out = open(self.out_path, "wb") if self.run["engine"] == "llama-bench" else self.log
-        self.started = time.perf_counter()
+        self.started, self.ready_s = time.perf_counter(), None
         self.proc = winsys.Proc(self.command, self.out, self.log, self.env(), str(ROOT))
 
     def log_text(self, offset=0):
@@ -545,9 +660,24 @@ class Engine:
             return f.read().decode("utf-8", "replace")
 
     def alive(self):
-        if self.proc.popen.poll() is not None:
-            tail = " | ".join(self.log_text().strip().splitlines()[-5:])
-            raise RunError(f"engine exited with code {self.proc.popen.returncode}: {tail}")
+        """Raises an error if the engine has ended. A server that is ready never ends by itself, so its exit code tells a crash from
+        somebody who ended it. That matters in the final confirmation: there, a run that was stopped by hand blocks the comparison."""
+        code = self.proc.popen.poll()
+        if code is None:
+            return
+        if self.ready_s is not None and code in ENDED_BY_HAND:
+            e = RunError(f"the engine was ended from outside (exit code {code})")
+            e.stopped = True
+            raise e
+        tail = " | ".join(self.log_text().strip().splitlines()[-5:])
+        raise RunError(f"engine exited with code {code}: {tail}")
+
+    def lost(self, e):
+        """The error after a lost connection: what became of the engine, or this one if it still runs."""
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            self.proc.popen.wait(ENDING_S)
+        self.alive()
+        return RunError(f"request failed: {e!r}")
 
     # -- HTTP, for the two servers
 
@@ -558,17 +688,21 @@ class Engine:
             c.request(method, path, data, {"Content-Type": "application/json"})
             r = c.getresponse()
             return r.status, r.read()
+        except OSError as e:
+            if self.ready_s is None:  # it is still loading, and wait_ready() tries again
+                raise
+            raise self.lost(e) from e
         finally:
             c.close()
 
-    def wait_ready(self, path):
-        """Wait for the server, then prove that the listener is the process we started."""
+    def wait_ready(self, path, answer=b""):
+        """Wait until the server says so, then prove that the listener is the process we started."""
         end = time.time() + self.run["load_timeout_s"]
         while True:
             self.alive()
             try:
                 status, body = self.http("GET", path, timeout=5)
-                if status == 200:
+                if status == 200 and answer in body:
                     self.ready_s = time.perf_counter() - self.started
                     break
             except OSError:
@@ -591,8 +725,9 @@ class Engine:
         over.set()
         self.proc.kill()
 
-    def send(self, path, payload, need_text=True):
-        """One streamed request. Returns metrics, the text included, and the engine's final event."""
+    def send(self, path, payload, need_text=True, prompt=None):
+        """One streamed request. Returns metrics, the text included, and the engine's final event. prompt: the finished prompt, if the
+        server makes it itself. Its hash is recorded, so that compare can see whether two engines got the same one."""
         silence, limit = self.run["request_timeout_s"], self.run["request_limit_s"]
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=silence)
         first = last = final = reason = watch = r = None
@@ -637,8 +772,7 @@ class Engine:
         except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:
             silent = watch is not None and isinstance(e, TimeoutError)
             if not silent and not over.is_set():
-                self.alive()
-                raise RunError(f"request failed: {e!r}") from e
+                raise self.lost(e) from e
             wall = time.perf_counter() - t0
         finally:
             if watch:
@@ -648,7 +782,7 @@ class Engine:
             c.close()
         out = "".join(text)
         said = {"ttft_ms": (first - t0) * 1e3 if first else None, "wall_ms": wall * 1e3,
-                "prompt_sha256": digest(payload.get("prompt") or payload["messages"]),
+                "prompt_sha256": digest(prompt or payload.get("prompt") or payload["messages"]),
                 "output_sha256": hashlib.sha256(out.encode()).hexdigest(), "output_text": out,
                 **({"thinking_text": "".join(thinking)} if any(thinking) else {})}
         if silent or over.is_set():
@@ -664,7 +798,12 @@ class Engine:
             raise RunError("the engine did not say why the answer ended")
         n = m["gen_tokens"]
         m["output_token_ids"] = token_ids(ids, n, m["stop_reason"])
-        m["gen_tps_client"] = (n - 1) / (last - first) if first and n > 1 and last > first else None
+        if self.run.get("thinking"):
+            m["thinking_tokens"], m["answer_tokens"] = split_thinking(text, counts, n)
+            m["answer_s"] = None if m["stop_reason"] == "limit" else wall  # the whole wait, from the request to the last word
+        # So many tokens were written when the first text came. If a drafting round came with it, all of its pieces count.
+        there = self.held_back + sum(t - first <= SAME_ROUND_S for t in arrived) if self.held_back else 1
+        m["gen_tps_client"] = (n - there) / (last - first) if first and n > there and last > first else None
         if drafts(self.run):
             m["first_quarter_tps"], m["last_quarter_tps"], m["quarter_note"] = quarters_of_rounds(arrived, counts, n)
         else:
@@ -732,12 +871,12 @@ class LlamaServer(Engine):
 
     def prompt(self, prompt_id, number, final=False):
         """The finished prompt. Long chats and thinking go through the model's own chat template."""
-        if self.run["thinking"]:
-            return self.apply_template([{"role": "user", "content": tagged(load_prompt(prompt_id, final), number)}], True)
-        if not prompt_id.startswith("long/"):
+        long, thinking = prompt_id.startswith("long/"), self.run["thinking"]
+        if not long and not thinking:
             return render(self.model, prompt_id, number, final)
-        first, *rest = load_prompt(prompt_id, final)
-        return self.apply_template([dict(first, content=tagged(first["content"], number)), *rest])
+        text = load_prompt(prompt_id, final)
+        first, *rest = text if long else [{"role": "user", "content": text}]
+        return self.apply_template([dict(first, content=tagged(first["content"], number)), *rest], thinking)
 
     def body(self, max_tokens, number=0):
         r = self.run
@@ -779,6 +918,67 @@ class LlamaServer(Engine):
         if status != 200:
             raise RunError(f"slot {action} failed: HTTP {status}: {body[:300].decode('utf-8', 'replace')}")
         return (time.perf_counter() - t0) * 1e3
+
+
+class OpenVinoServer(Engine):
+    """OpenVINO's own server, for row 15: another engine with a model file of its own, which is a folder.
+
+    It counts tokens but reports no times. So its writing speed comes from the harness's clock, and compare uses that clock for
+    both sides. Only its chat endpoint can be used, and only its log says how many guesses were accepted."""
+    image = "ovms.exe"
+    metrics = staticmethod(ovms_metrics)
+    held_back = 2  # the text of a token leaves the server when two more are written, or when a line ends
+    guesses_in_log = True
+    drafted = re.compile(r"Generated tokens by draft model: (\d+)\s+Accepted token rate, %: ([\d.]+)")
+
+    def env(self):
+        """The two folders are those of its own setupvars.bat. At this log level it prints accepted guesses and its real settings.
+        That is the same in every run, whether it drafts or not."""
+        python = self.dir / "python"
+        return {**super().env(), "PYTHONHOME": str(python), "PATH": f"{self.dir};{python};{os.environ['SystemRoot']}\\System32",
+                "OPENVINO_LOG_LEVEL": "2", "OPENVINO_TELEMETRY_OPTOUT": "1"}
+
+    def version(self):
+        text = self.ask_version(self.image, "OpenVINO")
+        if f"OpenVINO Model Server {self.conf['version']}" not in text:
+            raise RunError(f"expected OpenVINO Model Server {self.conf['version']}, got: {text!r}")
+        return text
+
+    def start(self):
+        self.check_port_free()
+        self.launch([self.exe(self.image), *ovms_args(self.cfg, self.run)])
+        self.wait_ready("/v1/config", b'"AVAILABLE"')
+
+    def prompt(self, prompt_id, number, final=False):
+        if prompt_id.startswith("long/"):
+            raise RunError("the long chats are not built for OpenVINO's own server yet")
+        return render(self.model, prompt_id, number, final)
+
+    def complete(self, prompt, max_tokens=None, need_text=True, number=0):
+        """The server puts the chat format around a question by itself, so it gets the bare question. Whether the result is the
+        prompt that llama.cpp gets shows in the number of prompt tokens, which compare checks."""
+        m, r = self.model, self.run
+        question = prompt.removeprefix(m["prompt_prefix"]).removesuffix(m["prompt_suffix"])
+        guesses = {"num_assistant_tokens": r["guesses"]} if r["guesses"] else {}
+        return self.send("/v3/chat/completions", {
+            "model": m["name"], "messages": [{"role": "user", "content": question}], "max_tokens": max_tokens or r["max_tokens"],
+            "temperature": r["temperature"], "seed": r["seed"], "repetition_penalty": 1.0,
+            "chat_template_kwargs": {"enable_thinking": False}, **guesses, "stream": True, "stream_options": {"include_usage": True}},
+            need_text, prompt)
+
+    def send(self, *args):
+        m, event = super().send(*args)
+        m["gen_tps"] = m["gen_tps_client"]
+        return m, event
+
+    def add_printed(self, replies, offset):
+        """It prints no speeds, but after every drafted answer how many guesses it made and what share was accepted."""
+        end, found = time.time() + 5, []
+        while drafts(self.run) and len(found) < len(replies) and time.time() < end:
+            time.sleep(0.05)
+            found = self.drafted.findall(self.log_text(offset))
+        for (m, _), (guesses, share) in zip(replies, found[-len(replies):]):
+            m["draft_tokens"], m["draft_accepted"] = int(guesses), round(int(guesses) * float(share) / 100)
 
 
 class LlamaBench(Engine):
@@ -845,7 +1045,7 @@ class LlamaBench(Engine):
         return out
 
 
-ENGINES = {"llama-server": LlamaServer, "llama-bench": LlamaBench}
+ENGINES = {"llama-server": LlamaServer, "llama-bench": LlamaBench, "ovms": OpenVinoServer}
 
 
 # ---------------------------------------------------------------- one run
@@ -871,6 +1071,69 @@ def model_buffers(text):
     for name, size in re.findall(r"load_tensors:\s+(\S+) model buffer size =\s*([\d.]+) MiB", first_start):
         out[name] = round(out.get(name, 0) + float(size), 2)  # on the CPU one model fills many small buffers
     return out
+
+
+def handed_out(text):
+    """How many seconds Windows took to hand out the memory for the main model at the first start, by the engine's log, or None if it does not
+    say it. Only for information: right after the RAM was filled, this time says nothing about the speed (2026-12-25)."""
+    stamp = r"^(\d+)\.(\d\d)\.(\d{3})\.(\d{3}) \w load_tensors: "
+    found = re.search(rf"(?ms){stamp}loading model tensors.*?{stamp}offloading ", text)
+    if not found:
+        return None
+    begin, end = (60 * int(m) + int(s) + int(ms + us) / 1e6 for m, s, ms, us in (found.groups()[:4], found.groups()[4:]))
+    return round(end - begin, 3)
+
+
+def lowest(values):
+    """The time that only one in eight of these passes stays below. Heat and other programs make single passes longer, but slow memory makes
+    all of them longer."""
+    return statistics.quantiles(values, n=8, method="inclusive")[0]
+
+
+def last_four(text):
+    """How long a pass of 4 tokens took in this run, in ms, by the engine's log: the server reads the last 4 tokens of every prompt in a pass of
+    their own, right after it has saved its state. See lowest(). The first request does not count. None if the log shows fewer than 5. The
+    same calculation as in research/stops_model.py."""
+    asked = []
+    for line in text.splitlines():
+        found = re.match(r"(\d+)\.(\d+)\.(\d{3})\.(\d{3}) .*\| task (\d+) \|", line)
+        if not found:
+            continue
+        m, s, ms, us, task = map(int, found.groups())
+        at = (60 * m + s) * 1e3 + ms + us / 1e3
+        if "processing task" in line:
+            asked.append({"task": task})
+        elif asked and asked[-1]["task"] == task:
+            if "created context checkpoint" in line:
+                asked[-1]["saved"] = at
+            elif "prompt eval time =" in line:  # written when the whole answer is there
+                asked[-1]["end"] = at
+            elif wrote := re.search(r"  eval time =\s+([\d.]+) ms", line):
+                asked[-1]["wrote_ms"] = float(wrote[1])
+    done = [a for a in asked if "wrote_ms" in a][1:]
+    took = [a["end"] - a["saved"] - a["wrote_ms"] for a in done if "saved" in a]
+    return lowest(took) if len(took) >= 5 else None
+
+
+def confirm_switches(rec, log):
+    """Our own build names a switch in its log when it first uses it. Without that line, the file does not contain the change or has
+    refused the value, and the run would say nothing about it. The tiny model may lack the operation that a change is about."""
+    own = rec["own_build"] or {"active": []}
+    silent = [f"{k}={own['switches'][k]}" for k in own["active"]
+              if not re.search(rf"\b{k}={re.escape(own['switches'][k])}\b(?! is not supported)", log)]
+    if silent:
+        text = f"the engine's log does not confirm {' and '.join(silent)}, so that change was not active"
+        if rec["purpose"] == "benchmark":
+            raise RunError(text)
+        rec["warnings"].append(text)
+
+
+def chat_memory(text):
+    """In what form the engine keeps the chat (its KV cache), by its own log: f16 are 16-bit numbers, u4 are 4-bit ones. Usually one
+    entry; several if the main model and the draft differ."""
+    found = re.findall(r"llama_kv_cache: size = .*?K \((\w+)\)", text) or \
+        re.findall(r"(?s)^Model: LLM with Paged Attention.*?KV_CACHE_PRECISION: (\w+)", text, re.M)
+    return list(dict.fromkeys(found))
 
 
 def conditions():
@@ -914,6 +1177,90 @@ def cool_down(run, lid_matters=True):
     return {"time_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "thermal_c": zones,
             "target_c": run["start_temp_c"], "waited_s": round(now - t0, 1), "cpu_load_pct": load,
             "warm": not cool, "busy": not quiet}
+
+
+def fill_ram():
+    """Writes to most of the free RAM once and gives it back, in a program of its own, because only the end of a program frees everything at
+    once. Returns how many MiB it was, 0 if other programs need what is left."""
+    mib = int(min(FILL_MIB, winsys.memory()["available_mib"] - LEAVE_MIB))
+    if mib <= 0:
+        return 0
+    try:
+        r = subprocess.run([sys.executable, "-I", "-B", str(BENCH / "fill_ram.py"), str(mib)], capture_output=True, text=True, errors="replace",
+                           timeout=120, creationflags=0x08000000)
+    except subprocess.TimeoutExpired:
+        raise RunError("filling the RAM took over 2 minutes") from None
+    if r.returncode:
+        raise RunError(f"filling the RAM failed: {r.stderr.strip()[-300:]}")
+    return mib
+
+
+def time_passes(cfg, tag):
+    """The probe: how long each of 40 passes of 4 tokens through the 9B takes on the GPU, in ms. Always with the official engine, whatever the
+    setup is. tag: a new name for every probe, because session.py measures from the first start of a name how long an engine runs."""
+    engine = ENGINES["llama-bench"](cfg, {**find_run(cfg, "bench-default"), **PROBE}, {}, None, tag)
+    try:
+        engine.start()
+        end = time.monotonic() + PROBE_LIMIT_S
+        while engine.proc.popen.poll() is None:
+            if time.monotonic() > end:
+                raise RunError(f"not finished after {PROBE_LIMIT_S} s")
+            time.sleep(0.2)
+        if engine.proc.popen.returncode:
+            engine.alive()  # raises the error, with the end of the log
+        return [ns / 1e6 for ns in engine.results()[1][0]["samples_ns"]]
+    except RunError as e:
+        raise RunError(f"the probe before the run failed: {e}") from None
+    finally:
+        engine.stop()
+        for path in (engine.log_path, engine.out_path):
+            remove(path)
+
+
+def needs_probe(run, kind, smoke):
+    """Would slow memory change what this run measures? The checks of the answers measure no speed, a run that does not wait for a cool laptop
+    only counts tokens, and a smoke test is never a result."""
+    return not smoke and kind not in ("quality", "exam", "ties") and run["cooldown_limit_s"] > 0
+
+
+def check_memory(cfg, run, rec):
+    """Fills the RAM once, waits for a cool and quiet laptop, which also gives Windows the time to clear that memory, and times the probe. If
+    its passes are slow, all of this happens again, at most PROBES times in total. Then the run has failed. Nothing of the setup has been
+    started by then, so nobody can pick runs by their result."""
+    for n in range(1, PROBES + 1):
+        probe = {"filled_mib": fill_ram(), "start": cool_down(run), "free_ram_mib": winsys.memory()["available_mib"]}  # in this order
+        rec["probes"].append(probe)
+        samples = time_passes(cfg, f"{rec['run_id']}_probe-{n}")
+        probe.update(pass_ms=round(lowest(samples[-LAST:]), 1), limit_ms=PASS_MS, median_ms=round(statistics.median(samples[-LAST:]), 1),
+                     samples_ms=[round(x, 1) for x in samples])  # the median is only for information
+        print(f"  probe {n}: {probe['pass_ms']:g} ms per pass, normal is up to {PASS_MS}", flush=True)
+        if probe["pass_ms"] <= PASS_MS:
+            time.sleep(REST_S)
+            return
+    slow = ", ".join(f"{p['pass_ms']:g}" for p in rec["probes"])
+    raise RunError(f"the probe before the run was slow {PROBES} times: {slow} ms per pass, normal is up to {PASS_MS}. So the GPU would get slow memory")
+
+
+def check_passes(rec, log, repeat_slow):
+    """Did this run have slow memory? The probe before it loaded the model itself, so it cannot tell for sure. Only for timed runs with the 9B on
+    the GPU: for other files and for the processor, no normal value is known. repeat_slow: such a run does not count, because session.py
+    repeats it at once. Otherwise it counts, with a warning. Its writing speed plays no part in this."""
+    run = rec["config"]
+    if (rec["kind"] not in ("standard", "headline") or run["engine"] != "llama-server" or run["model"] != "main"
+            or rec["model_buffers_mib"].get("Vulkan0", 0) < ON_GPU_MIB):
+        return
+    ms, normal = last_four(log), NORMAL_MS.get(run["name"].split("+")[0], max(NORMAL_MS.values()))
+    if ms is None:
+        if rec["status"] == "ok":
+            rec["warnings"].append("the engine's log does not show the passes of 4 tokens, so nobody knows whether this run had slow memory")
+        return
+    rec["passes_of_4"] = {"ms": round(ms, 1), "normal_ms": normal, "slower_pct": round(100 * (ms / normal - 1), 1)}
+    if ms > normal * (1 + SLOWER):
+        why = f"slow memory: a pass of 4 tokens took {ms:.1f} ms, normal is {normal:g} ({ms / normal - 1:+.1%}), so every pass of this run was slower"
+        if rec["status"] == "ok" and repeat_slow:
+            rec["status"], rec["repeated"], rec["error"] = "failed", True, f"{why}. It is repeated once, whatever its speed was"
+        else:
+            rec["warnings"].append(why)
 
 
 def degrees(zones):
@@ -1014,21 +1361,29 @@ def check_rep(m, run, speed=True, counted=True):
         raise RunError("prompt and answer do not fit in the context")
     if m.get("thinking_text") and run.get("mode") != "answer":
         raise RunError("the model was thinking, although thinking is off in this test")
+    if run["draft_model"] and not m["draft_tokens"] and m["gen_tokens"] >= DRAFTED_FROM:
+        raise RunError(f"the draft model made no guesses in an answer of {m['gen_tokens']} tokens, so this run would only show the plain model")
     if not speed:
         return warnings
-    if not m["gen_tps"] or not m["prompt_tps"]:
+    timed = run["engine"] not in compare.OWN_CLOCK  # does the engine report times of its own?
+    if not m["gen_tps"] or timed and not m["prompt_tps"]:
         raise RunError(f"no usable timing ({m['gen_tokens']} tokens generated)")
     if m["printed_gen_tps"] is None:
-        warnings.append("the engine printed no timing line to cross-check")
+        warnings += ["the engine printed no timing line to cross-check"] if timed else []
     elif differs(m["gen_tps"], m["printed_gen_tps"], 0.01):
         raise RunError(f"generation speed {m['gen_tps']:.2f} does not match the printed {m['printed_gen_tps']:.2f}")
     if m["gen_tps_client"] and differs(m["gen_tps"], m["gen_tps_client"], 0.05):
         warnings.append(f"client-side speed {m['gen_tps_client']:.2f} differs from {m['gen_tps']:.2f} by over 5%")
-    if (run["draft_model"] or "--spec-type" in run["args"]) and not m["draft_tokens"]:
-        warnings.append("speculative decoding was requested, but the server reported no drafted tokens")
+    if not run["draft_model"] and drafts(run) and not m["draft_tokens"]:  # these only guess when text repeats itself
+        warnings.append("drafting without a draft model is on, but nothing was guessed")
     if counted and (m.get("longest_wait_s") or 0) > max(STALL_S, STALL_TIMES * (m.get("usual_wait_s") or 0)):
         warnings.append(f"nothing was written for {m['longest_wait_s']:.1f} s in the middle of the answer, against "
                         f"{m['usual_wait_s']:.2f} s usually. Was the engine compiling, or another program busy?")
+    if counted and run.get("thinking"):
+        if m["stop_reason"] == "limit":
+            warnings.append(f"not finished after {m['gen_tokens']} tokens, so it does not count")
+        elif not m["answer_tokens"]:
+            warnings.append(f"it ended without {END_OF_THINKING}, so all of it was counted as thinking")
     if m["gen_tokens"] < 32 and run.get("mode", "standard") in ("standard", "parallel"):
         warnings.append(f"short answer: {m['gen_tokens']} tokens")
     return warnings
@@ -1036,6 +1391,7 @@ def check_rep(m, run, speed=True, counted=True):
 
 SPEEDS = ("prompt_tps", "gen_tps", "ttft_ms")
 QUARTERS = ("first_quarter_tps", "last_quarter_tps")
+THOUGHT = ("answer_s", "thinking_tokens", "answer_tokens")  # only with thinking on, see Engine.send()
 
 
 def summarize(reps, metrics=SPEEDS):
@@ -1043,10 +1399,27 @@ def summarize(reps, metrics=SPEEDS):
     drafted = sum(r.get("draft_tokens") or 0 for r in ok)
     accepted = sum(r.get("draft_accepted") or 0 for r in ok)
     return {"answers": len(ok), "draft_tokens": drafted or None, "draft_accepted": accepted if drafted else None,
-            "draft_acceptance": round(accepted / drafted, 4) if drafted else None,
+            "draft_acceptance": round(accepted / drafted, 4) if drafted else None, "tokens_per_round": compare.per_round(ok),
             "prompt_tokens": sorted({r["prompt_tokens"] for r in ok}),
             "gen_tokens": sorted({r["gen_tokens"] for r in ok}),
             **{m: stats([r.get(m) for r in ok]) for m in (*metrics, *QUARTERS)}}
+
+
+def finished(run, reps, metrics=SPEEDS):
+    """summarize() for the answers that count. With thinking on, those that reached the token limit do not, see compare.counted()."""
+    if not run["thinking"]:
+        return summarize(reps, metrics)
+    measured = [r for r in reps if r["phase"] == "measured"]
+    done = [r for r in measured if compare.counted(run, r)]
+    return {**summarize(done, (*metrics, *THOUGHT)), "unfinished": len(measured) - len(done)}
+
+
+def thoughts(rep):
+    """For the screen: what the tokens of an answer were, and when it was finished. Nothing with thinking off."""
+    if "thinking_tokens" not in rep:
+        return ""
+    return f" ({rep['thinking_tokens']} thinking + {rep['answer_tokens']} answer), " + (
+        f"finished after {rep['answer_s']:.0f} s" if rep["answer_s"] else "NOT FINISHED")
 
 
 def totals(results, metrics):
@@ -1055,8 +1428,12 @@ def totals(results, metrics):
     for name, prompts in compare.groups(list(results)).items():
         rs = [results[p] for p in prompts]
         drafted, accepted = (sum(r[k] or 0 for r in rs) for k in ("draft_tokens", "draft_accepted"))
-        out[name] = {"prompts": len(rs), "answers": sum(r["answers"] for r in rs), "draft_tokens": drafted or None, "draft_accepted": accepted if drafted else None,
+        usable = [r["tokens_per_round"] for r in rs if r.get("tokens_per_round")]
+        out[name] = {"prompts": len(rs), "answers": sum(r["answers"] for r in rs),
+                     **({"unfinished": sum(r["unfinished"] for r in rs)} if "unfinished" in rs[0] else {}),
+                     "draft_tokens": drafted or None, "draft_accepted": accepted if drafted else None,
                      "draft_acceptance": round(accepted / drafted, 4) if drafted else None,
+                     "tokens_per_round": round(statistics.median(usable), 3) if usable else None,
                      **{m: stats([r[m]["median"] for r in rs if r.get(m)]) for m in (*metrics, *QUARTERS)}}
     return out
 
@@ -1069,7 +1446,7 @@ def gpu_summary(samples):
 
     def usual(key):
         values = [s[key] for s in busy if s.get(key) is not None]
-        return round(statistics.median(values), 1) if values else None
+        return round(float(statistics.median(values)), 1) if values else None  # without float: 1950 or 1950.0, depending on the number of readings
     reasons = Counter(why for s in busy for why in s.get("gpu_limited_by", []))
     return {"busy_samples": len(busy), "mhz": usual("gpu_mhz"), "allowed_mhz": usual("gpu_allowed_mhz"), "gpu_w": usual("gpu_w"),
             "slow_pct": round(100 * sum(s["gpu_mhz"] < SLOW_GPU * GPU_MHZ for s in busy) / len(busy), 1),
@@ -1094,6 +1471,7 @@ class Recorder:
         self.engine, self.run, self.rec, self.finals, self.sampler = engine, run, rec, finals, sampler
         self.final = final
         self.last_end = None  # when the previous request ended
+        self.confirmed = False  # are the switches of our own build known to work?
 
     def now(self):
         return time.perf_counter() - self.sampler.t0
@@ -1120,6 +1498,9 @@ class Recorder:
         for w in check_rep(m, self.run, speed, phase == "measured"):
             self.rec["warnings"].append(f"{name} {phase} {num}: {w}")
         check_laptop(self.sampler)
+        if phase == "measured" and self.rec.get("own_build") and not self.confirmed:  # by now, everything has been used once
+            confirm_switches(self.rec, self.engine.log_text())
+            self.confirmed = True
         return rep
 
     def one(self, name, phase, num, send, speed=True, **more):
@@ -1129,7 +1510,7 @@ class Recorder:
             m, event = send()
         except AnswerTimeout as e:
             raise self.timed_out(e, name, phase, num, started, self.now(), **more) from e
-        if speed:
+        if speed or self.engine.guesses_in_log and m["gen_tokens"] >= DRAFTED_FROM:
             self.engine.add_printed([(m, event)], offset)
         return self.keep(name, phase, num, started, self.now(), m, event, speed, **more)
 
@@ -1195,12 +1576,15 @@ def measure_standard(k):
             rep = k.ask(prompt_id, number(i, r), phase, min(run["max_tokens"], WARMUP_TOKENS) if warm else None)
             if not warm:
                 drafted = f", drafts accepted {rep['draft_accepted'] / rep['draft_tokens']:.0%}" if rep["draft_tokens"] else ""
-                print(f"  {r}/{run['repetitions']} {prompt_id}: prompt {rep['prompt_tps']:.1f}, "
-                      f"generation {rep['gen_tps']:.2f} tok/s, {rep['gen_tokens']} tokens{drafted}", flush=True)
+                usable = compare.per_round([rep])
+                drafted += f", {usable:.2f} tokens per round" if usable else ""
+                reading = f"prompt {rep['prompt_tps']:.1f}" if rep["prompt_tps"] else f"first text after {rep['ttft_ms'] / 1e3:.2f} s"
+                print(f"  {r}/{run['repetitions']} {prompt_id}: {reading}, "
+                      f"generation {rep['gen_tps']:.2f} tok/s, {rep['gen_tokens']} tokens{thoughts(rep)}{drafted}", flush=True)
     for _, prompt_id in prompts:
-        result = k.rec["results"][prompt_id] = summarize(k.reps(prompt_id))
+        result = k.rec["results"][prompt_id] = finished(run, k.reps(prompt_id))
         size = re.fullmatch(r"long/(\d+)k", prompt_id)
-        if size and differs(result["prompt_tokens"][0], int(size[1]) * 1024, 0.15):
+        if size and result["prompt_tokens"] and differs(result["prompt_tokens"][0], int(size[1]) * 1024, 0.15):
             k.rec["warnings"].append(f"{prompt_id} really has {result['prompt_tokens'][0]} tokens")
 
 
@@ -1211,25 +1595,27 @@ def measure_headline(k):
 
     def write(phase, num, minutes, answers, since):
         """Goes through the prompts in the same order, again and again, for at least this many minutes and answers."""
-        reps = []
+        reps, limit = [], min(run["max_tokens"], WARMUP_TOKENS) if phase == "warmup" else None
         for lap in itertools.count():
             for i, prompt_id in prompts:
                 if k.now() - since >= 60 * minutes and len(reps) >= answers:
                     return reps
-                reps.append(k.ask(prompt_id, i * 1000 + num + lap, phase))
+                reps.append(k.ask(prompt_id, i * 1000 + num + lap, phase, limit))
                 print(f"  {phase} {(k.now() - since) / 60:4.1f} min, {prompt_id}: {reps[-1]['gen_tps']:.2f} tok/s, "
-                      f"{reps[-1]['gen_tokens']} tokens", flush=True)
+                      f"{reps[-1]['gen_tokens']} tokens{thoughts(reps[-1])}", flush=True)
 
     warm_up(k, prompts)
     write("warmup", 900, run["headline_warmup_minutes"], 1, start)
     reps = write("measured", 1, run["headline_minutes"], len(prompts), k.now())
     by_prompt = {p: [r for r in reps if r["prompt"] == p] for _, p in prompts}
-    for p, own in by_prompt.items():
-        # All tokens divided by all the time, not the average of the speeds. gen_tps x gen_ms are the tokens as the engine
-        # counts them, without the first one, which comes from reading the prompt.
-        writing = sum(r["gen_tps"] * r["gen_ms"] for r in own) / sum(r["gen_ms"] for r in own)
-        whole = 1e3 * sum(r["gen_tokens"] for r in own) / sum(r["wall_ms"] for r in own)
-        k.rec["results"][p] = {**summarize(own, ()), "gen_tps": stats([writing]), "answer_tps": stats([whole])}
+    for p, every in by_prompt.items():
+        own, writing, whole = [r for r in every if compare.counted(run, r)], None, None
+        if own:
+            # All tokens divided by all the time, not the average of the speeds. gen_tps x gen_ms are the tokens as the engine
+            # counts them, without the first one, which comes from reading the prompt.
+            writing = stats([sum(r["gen_tps"] * r["gen_ms"] for r in own) / sum(r["gen_ms"] for r in own)])
+            whole = stats([1e3 * sum(r["gen_tokens"] for r in own) / sum(r["wall_ms"] for r in own)])
+        k.rec["results"][p] = {**finished(run, every, ()), "gen_tps": writing, "answer_tps": whole}
     begin, end = reps[0]["t_start_s"], reps[-1]["t_end_s"]
 
     def minute(a, b):
@@ -1317,7 +1703,7 @@ def together(k, jobs, workers, phase, speed=True):
             k.note(name, phase, num, a - t0, b - t0, m)  # unchecked, because the run has failed anyway
         late = [k.timed_out(e, name, phase, num, a - t0, b - t0) for e, name, num, a, b in errors if isinstance(e, AnswerTimeout)]
         raise (late or [e for e, *_ in errors])[0]  # a timeout also ends the engine for the other chats
-    if speed:
+    if speed or engine.guesses_in_log:
         engine.add_printed([(m, event) for *_, m, event in done], offset)
     reps = [k.keep(name, phase, num, a - t0, b - t0, m, event, speed, slot=event.get("id_slot"))
             for name, num, a, b, m, event in done]
@@ -1392,16 +1778,34 @@ def measure_quality(k, reference):
         jobs = [(q, i, f"{m['prompt_prefix']}{load_prompt(f'quality/{q}')}{m['prompt_suffix']}")
                 for i, q in enumerate(quality.CHECKS, 1)]
         reps, _ = together(k, jobs, run["parallel"], "measured", speed=False)
-    answers = {}
-    for rep in sorted(reps, key=lambda x: x["number"]):
-        q = rep["prompt"]
-        passed, reason = quality.grade(q, rep["output_text"], rep["stop_reason"], WORK)
-        answers[q] = {"passed": passed, "reason": reason, "output_text": rep["output_text"]}
-        k.rec["results"][q] = {"passed": passed, "reason": reason, "prompt_tokens": [rep["prompt_tokens"]],
-                               "gen_tokens": [rep["gen_tokens"]]}
-        print(f"  {q}: {'right' if passed else 'WRONG'}, {reason}", flush=True)
+    answers = {rep["prompt"]: graded(k, rep, quality.grade) for rep in sorted(reps, key=lambda x: x["number"])}
     verdict = quality.judge(answers, reference) if reference else {"passed": None}
     k.rec["quality"] = {"reference": reference["run_id"] if reference else None, **verdict}
+
+
+def graded(k, rep, grade):
+    """Grades one answer, keeps the result in the record and shows it."""
+    q = rep["prompt"]
+    passed, reason = grade(q, rep["output_text"], rep["stop_reason"], WORK)
+    k.rec["results"][q] = {"passed": passed, "reason": reason, "prompt_tokens": [rep["prompt_tokens"]], "gen_tokens": [rep["gen_tokens"]]}
+    print(f"  {q}: {'right' if passed else 'WRONG'}, {reason}", flush=True)
+    return {"passed": passed, "reason": reason, "output_text": rep["output_text"]}
+
+
+def measure_exam(k, name, references, first=None):
+    """The questions of the exam with this name, one after the other. For any setup but the two references, the verdict follows; see
+    exam.py. first: the record of the setup's first exam, if this is the second one."""
+    k.ask_other(1, speed=False)  # as in the check above
+    questions, start = exam.QUESTIONS[name], k.now()
+    for i, q in enumerate(questions, 1):
+        text = k.engine.prompt(f"{name}/{q}", i)
+        rep = k.one(q, "measured", i, lambda: k.engine.complete(text, need_text=False), speed=False)
+        graded(k, rep, lambda q, *answer: exam.grade(questions[q], *answer))
+    if k.run["name"] in exam.REFERENCES:
+        found = {"right": sum(r["passed"] for r in k.rec["results"].values()), "asked": len(questions), "minutes": round((k.now() - start) / 60, 1)}
+    else:
+        found = {"references": [r["run_id"] for r in references], **exam.judge(k.rec, *references, first)}
+    k.rec["exam"].update(found)
 
 
 def measure_ties(k, pair):
@@ -1420,11 +1824,9 @@ def measure_ties(k, pair):
             continue
         likeliest = k.engine.likeliest(text, plain[:at], ties.COUNT)
         r = k.rec["results"][name] = {"position": at + 1, **ties.judge(likeliest, *(x[at] if at < len(x) else None for x in (plain, other)))}
-        words = "" if k.final else f": {r['plain_word']!r} or {r['other_word']!r}"  # held-out answers are never shown
-        print(f"  {name}: first difference at token {at + 1}{words}, the two likeliest are {r['gap_points']:.1f} points apart"
-              + ("" if r["between_these_two"] else ", BUT THE DIFFERENCE IS NOT BETWEEN THESE TWO"), flush=True)
+        print(f"  {name}: {ties.describe(r, words=not k.final)}", flush=True)  # held-out answers are never shown
     k.rec["ties"] = {**pair, "summary": ties.summary(k.rec["results"])}
-    print(f"  {k.rec['ties']['summary']}", flush=True)
+    print(f"  {k.rec['ties']['summary']}" + (f". {exam.EXPLAINS}" if "exam" in pair else ""), flush=True)
 
 
 MEASURE = {"standard": measure_standard, "chat": measure_chat, "parallel": measure_parallel, "load": measure_load,
@@ -1504,8 +1906,8 @@ def harness():
     return {name: sha256_file(BENCH / name) for name in CODE}
 
 
-def join_problem(cfg, runs, session, raw, final):
-    """Why these runs cannot be added to an earlier session, or None."""
+def join_problem(cfg, runs, session, raw, final, kind=None):
+    """Why these runs cannot be added to an earlier session, or None. kind: as in execute()."""
     records = (json.loads(p.read_text(encoding="utf-8")) for p in raw.glob("*.json") if compare.FILE.fullmatch(p.name))
     old = [r for r in records if r["session"] == session]
     if not old:
@@ -1518,14 +1920,18 @@ def join_problem(cfg, runs, session, raw, final):
         now = compare.settings(Sanitizer()(dict(run, repetitions=repetitions(cfg, run))))
         if any(r["config"]["name"] == run["name"] and compare.settings(r["config"]) != now for r in old):
             return f"{run['name']} had other settings in session {session}"
+        other = next((r["config"] for r in old if r["kind"] == kind == "headline" and r["config"]["headline_minutes"] != run["headline_minutes"]), None)
+        if other:
+            return (f"{other['name']} was measured for {other['headline_minutes']:g} minutes in session {session}, and {run['name']} would get "
+                    f"{run['headline_minutes']:g}. Both sides need the same time")
     return None
 
 
-def execute(cfg, run, session, kind=None, final=False, against=None):
+def execute(cfg, run, session, kind=None, final=False, against=None, repeat_slow=False):
     """Run once and always save a record. Returns it.
 
-    kind: None for the run's own mode, or "headline", "quality" or "ties". against: for quality the reference to judge by, for
-    ties the answers to look into."""
+    kind: None for the run's own mode, or "headline", "quality", "exam" or "ties". against: for quality the reference to judge by,
+    for an exam its name and the records of its two references, for ties the answers to look into. repeat_slow: see check_passes()."""
     clean = Sanitizer()
     stamp = dt.datetime.now(dt.timezone.utc)
     suffix = f"_{kind}" if kind else ""
@@ -1536,6 +1942,9 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
         prompts = [f"quality/{q}" for q in quality.CHECKS]
         limit = run["max_tokens"] if run["mode"] == "answer" else quality.MAX_TOKENS  # thinking uses up tokens too
         run = dict(run, context=quality.CONTEXT, max_tokens=limit)
+    elif kind == "exam":
+        prompts = [f"{against['name']}/{q}" for q in exam.QUESTIONS[against["name"]]]
+        run = dict(run, max_tokens=exam.MAX_TOKENS)
     elif kind == "ties":
         prompts = list(dict.fromkeys(x["prompt"] for x in against["answers"]))
     else:
@@ -1543,17 +1952,23 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
     run = dict(run, prompts=prompts, repetitions=repetitions(cfg, run))
     rec = {
         "schema": 3, "order": "interleaved", "run_id": run_id, "session": session, "status": "failed", "error": None,
+        "stopped": False,  # by somebody or something outside this program, before its end
         "purpose": "SMOKE TEST - not a finding" if smoke else "benchmark",
         "kind": kind, "final": final, "track": run["track"], "config": run, "untried_flags": untried(cfg, run),
         "started_utc": stamp.isoformat(timespec="seconds"),
         "harness_sha256": harness(),
-        "python": sys.version.split()[0], "engine_version": None, "model": None, "draft_model": None, "hardware": None,
-        "start": None, "max_temp_c": None, "conditions_before": None, "results": {}, "repetitions": [], "warnings": []}
+        "python": sys.version.split()[0], "engine_version": None, "own_build": None, "model": None, "draft_model": None, "hardware": None,
+        "start": None, "max_temp_c": None, "conditions_before": None, "probes": [], "memory_handed_out_s": None, "passes_of_4": None,
+        "repeated": False, "results": {}, "repetitions": [],
+        "warnings": []}
+    if kind == "exam":
+        rec["exam"] = {"name": against["name"], "questions_sha256": exam.SHA256[against["name"]]}
+    judged = kind == "exam" and run["name"] not in exam.REFERENCES
     engine = sampler = gpu = None
     finals, interrupted = [], None
     trace = raw_folder(smoke) / f"{run_id}.running"  # stays behind only if the harness is killed or the laptop goes down
     trace.parent.mkdir(parents=True, exist_ok=True)
-    trace.write_text(json.dumps(clean(dict(rec, error="no end was recorded: it still runs, or it was ended from outside")), indent=1), encoding="utf-8")
+    trace.write_text(json.dumps(clean(dict(rec, stopped=True, error="no end was recorded: it still runs, or it was ended from outside")), indent=1), encoding="utf-8")
     print(f"[{run_id}]", flush=True)
     try:
         if not winsys.on_ac():
@@ -1566,31 +1981,43 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
             rec["warnings"].append("the lid is closed" if rec["laptop"]["lid"] else "Windows does not say whether the lid is open")
         if other_engines():
             raise RunError(f"refused: another engine is running: {other_engines()}")
-        answers = run["repetitions"] * (len(prompts) if run["engine"] == "llama-server" else 1)
+        answers = run["repetitions"] * (len(prompts) if run["engine"] != "llama-bench" else 1)
         if kind in MODES and (answers < MIN_ANSWERS or run["warmup"] < 1):
             raise RunError(f"refused: needs at least {MIN_ANSWERS} measured answers or repetitions, and 1 warmup")
+        if judged and not against["references"]:
+            raise RunError(f"refused: {' and '.join(exam.REFERENCES)} have to finish the exam first")
+        if judged and not smoke and against["references"][0]["exam"]["right"] < exam.MIN_COUNTED:
+            raise RunError(f"refused: only {against['references'][0]['exam']['right']} questions count, and a verdict needs {exam.MIN_COUNTED}. The "
+                           "questions may still be changed, because only the references have answered them")
         rec["plans_sha256"] = plans(smoke)
         if None in rec["plans_sha256"].values():
             rec["warnings"].append("a file with our predictions is missing, so this run cannot show that they came first")
         if hidden_settings():
             raise RunError(f"refused: {' and '.join(hidden_settings())} may change the engine's settings")
-        if run["engine"] == "llama-server":
+        if run["engine"] != "llama-bench":
             for p in prompts:
                 load_prompt(p, final)
         rec["hardware"] = winsys.hardware()
         model = resolve_model(cfg, run["model"], run["engine"] != "llama-bench")
-        draft = resolve_model(cfg, run["draft_model"], False) if run["draft_model"] else None
+        draft = None
+        if run["draft_model"]:  # the MTP helper for OpenVINO's own server is in the folder of the main model
+            draft = model if run["draft_model"] == run["model"] else resolve_model(cfg, run["draft_model"], False)
         for key, m in (("model", model), ("draft_model", draft)):
             if m:
                 rec[key] = {"name": m["name"], "file": m["path"], "size_bytes": m["size_bytes"],
-                            "sha256": m["actual_sha256"], "source": m.get("source"),
+                            "sha256": m["actual_sha256"], "source": m.get("source"), "helper": m.get("helper"),
                             "prompt_prefix": m.get("prompt_prefix"), "prompt_suffix": m.get("prompt_suffix")}
         engine = ENGINES[run["engine"]](cfg, run, model, draft, run_id)
         rec["engine_version"] = engine.version()
         rec["engine_sha256"] = {engine.image: sha256_file(engine.exe(engine.image))}
+        rec["own_build"] = engine.own_build()
+        if judged and against["name"] == exam.SECOND:  # only now, all files of this setup are known
+            against = dict(against, first=first_exam(raw_folder(smoke), clean(rec)))
         gpu = GpuSensors()  # its library takes about 65 MiB, so it has to be there before the free RAM is measured
         # Only now, because checking the model file has just heated the processor.
-        timed = kind != "ties"  # that check measures no speed, so it need not wait for a cool laptop
+        timed = kind not in ("ties", "exam")  # these measure no speed, so they need not wait for a cool laptop
+        if needs_probe(run, kind, smoke):
+            check_memory(cfg, run, rec)
         start = rec["start"] = cool_down(run if timed else dict(run, cooldown_limit_s=0), lid_matters=not smoke)
         print(f"  starting at {degrees(start['thermal_c'])} after {start['waited_s']:.0f} s", flush=True)
         if start["warm"] and timed:
@@ -1604,7 +2031,7 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
             rec["warnings"].append("battery saver is on")
         if before["cpu_load_pct"] > 15:
             rec["warnings"].append(f"CPU was {before['cpu_load_pct']}% busy before the run")
-        weights = model["size_bytes"] + (draft["size_bytes"] if draft else 0)
+        weights = model["size_bytes"] + (draft["size_bytes"] if draft and draft is not model else 0)
         if before["available_mib"] < weights / winsys.MIB + 1024:
             rec["warnings"].append("free RAM is below model size + 1 GiB; the run may measure the SSD")
         engine.start()
@@ -1613,6 +2040,7 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
         if run["engine"] == "llama-bench":
             rec["modules"] = engine.wait(sampler)
             rec["results"], rec["engine_rows"] = engine.results()
+            confirm_switches(rec, engine.log_text())
             rec["repetitions"] = engine.timeline(rec["results"], rec["engine_rows"], sampler)
             if not rec["repetitions"]:
                 rec["warnings"].append("times and temperatures of the single repetitions are unknown")
@@ -1622,23 +2050,27 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
             k = Recorder(engine, run, rec, finals, sampler, final)
             if kind == "quality":
                 measure_quality(k, against)
+            elif kind == "exam":
+                measure_exam(k, **against)
             elif kind == "ties":
                 measure_ties(k, dict(against))
             else:
                 MEASURE[kind](k)
+            if run["draft_model"] and not any(r.get("draft_tokens") for r in rec["repetitions"]):  # if every answer was very short
+                raise RunError("the draft model made no guesses in the whole run")
             if kind in ("standard", "headline"):
                 rec["totals"] = totals(rec["results"], KIND_METRICS[kind])
         check_laptop(sampler)
         if kind in ("standard", "parallel", "answer"):
             check_drift(rec)
         notes = [r["quarter_note"] for r in rec["repetitions"] if r["phase"] == "measured" and r.get("quarter_note")]
-        for why in dict.fromkeys(notes) if kind != "quality" else []:
+        for why in dict.fromkeys(notes) if kind not in ("quality", "exam") else []:
             rec["warnings"].append(f"no speed for the start and end of {notes.count(why)} answers: {why}")
         rec["status"] = "ok"
     except RunError as e:
-        rec["error"] = str(e)
+        rec["error"], rec["stopped"] = str(e), e.stopped
     except KeyboardInterrupt as e:
-        rec["error"], interrupted = "interrupted by the user", e
+        rec["error"], rec["stopped"], interrupted = "interrupted by the user", True, e
     except Exception as e:  # unexpected: still a recorded failure
         rec["error"] = f"{type(e).__name__}: {e}"
     finally:
@@ -1657,8 +2089,8 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
                                        f"{rec['longest_below_base_s']:.0f} s: some limit slowed it down")
             g = rec["gpu"] = gpu_summary(sampler.rows)
             if g and g["slow_pct"] > 10:
-                rec["warnings"].append(f"the GPU was slower than normal in {g['slow_pct']:.0f}% of the time it was busy: usually {g['mhz']:.0f} "
-                                       f"instead of {GPU_MHZ} MHz. Limits: "
+                rec["warnings"].append(f"the GPU ran below {SLOW_GPU:.0%} of its normal {GPU_MHZ} MHz in {g['slow_pct']:.0f}% of the time it was "
+                                       f"busy; usual clock {g['mhz']:.0f} MHz. Limits: "
                                        + (", ".join(f"{why} {pct:.0f}%" for why, pct in g["limited_by_pct"].items()) or "none named"))
             power = rec["chip_power_w"] = chip_power(sampler.rows)
             if power and power["median"] < LOW_POWER_W:
@@ -1687,7 +2119,9 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
                     rec["status"], rec["error"] = "failed", "an engine process did not stop"
             rec["command"] = engine.command
             log = engine.log_text()
-            rec["engine_log_facts"], rec["model_buffers_mib"] = log_facts(log), model_buffers(log)
+            rec["engine_log_facts"], rec["model_buffers_mib"], rec["chat_memory"] = log_facts(log), model_buffers(log), chat_memory(log)
+            rec["memory_handed_out_s"] = handed_out(log)
+            check_passes(rec, log, repeat_slow)
         shutil.rmtree(WORK / "slots", ignore_errors=True)
         try:
             since = dt.datetime.fromisoformat(rec["start"]["time_utc"]) if rec["start"] else stamp
@@ -1726,8 +2160,8 @@ def tie_job(raw, name_a, name_b, session):
     """(run, answers) for the near-tie check of two finished runs. The plain setup starts with the settings of its record."""
     records, session = compare.load(raw, [name_a, name_b], session)
     a, b = (next(r for r in records if r["status"] == "ok" and r["config"]["name"] == n) for n in (name_a, name_b))
-    if drafts(a["config"]) or a["kind"] != "standard" or b["kind"] != "standard":
-        raise compare.CompareError(f"{name_a} has to be a plain run without drafting, and both need mode standard")
+    if a["config"]["engine"] != "llama-server" or drafts(a["config"]) or a["kind"] != "standard" or b["kind"] != "standard":
+        raise compare.CompareError(f"{name_a} has to be a plain llama-server run without drafting, and both need mode standard")
     if a["config"]["temperature"] or b["config"]["temperature"] or a["model"]["sha256"] != b["model"]["sha256"]:
         raise compare.CompareError("both runs need temperature 0 and the same model file; otherwise different answers are normal")
     answers = ties.pairs(a, b)
@@ -1737,20 +2171,66 @@ def tie_job(raw, name_a, name_b, session):
                          "answers": answers}
 
 
+def exam_tie_job(raw, name_a, name_b):
+    """The same for the wrong answers in the newest finished exam of B that nobody has looked into yet. A got all of them right."""
+    if name_a != exam.GPU:
+        raise compare.CompareError(f"the wrong answers of an exam can only be compared with those of {exam.GPU}")
+    found = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(raw.glob(f"*_{name_b}_exam_????.json"), reverse=True)]
+    b = next((r for r in found if r["status"] == "ok" and r["exam"].get("wrong") and not compare.exam_ties(raw, r)), None)
+    if b is None:
+        raise compare.CompareError(f"{name_b} has no finished exam with wrong answers that still need this check")
+    a, name = json.loads((raw / f"{b['exam']['references'][0]}.json").read_text(encoding="utf-8")), b["exam"]["name"]
+    answers = [{**x, "prompt": f"{name}/{x['prompt']}"} for x in ties.pairs(a, b) if x["prompt"] in b["exam"]["wrong"]]
+    return a["config"], {"other": name_b, "runs": [a["run_id"], b["run_id"]], "measured_in": b["session"], "final": False, "exam": name,
+                         "answers": answers}
+
+
 def raw_folder(smoke):
     return (RESULTS / "smoke" if smoke else RESULTS) / "raw"
 
 
 def quality_problem(run, as_reference):
     """Why the 10 questions cannot be asked with this run, or None."""
-    if run["engine"] != "llama-server":
+    if run["engine"] == "llama-bench":
         return "llama-bench writes no text; check the matching llama-server run"
     if run["mode"] == "chat":
         return "the quality check runs without caching; compare the saved answers of the two chat runs instead"
+    if "+" in run["name"]:
+        return "the quality check belongs to a run without a variation"
     if as_reference and (run["mode"] != "standard" or run["draft_model"] or spec_types(run)
                          or "-dev none" not in " ".join(run["args"])):
         return "the reference has to be a plain CPU run without drafting, such as server-cpu"
     return None
+
+
+def exam_problem(cfg, raw, runs, which):
+    """Why these runs cannot take the exam with this name one after the other, or None."""
+    if which not in exam.QUESTIONS:
+        return f"nobody has written {which}.toml yet. README.md says who may do that, and how"
+    for i, run in enumerate(runs):
+        name, model = run["name"], cfg["models"][run["model"]]
+        if run["engine"] != "llama-server" or run["mode"] != "standard" or "+" in name:
+            return f"{name}: the exam is for llama-server runs with mode standard and without a variation"
+        if name not in exam.REFERENCES:
+            asked = [r["name"] for r in runs[:i] if r["model"] == run["model"]]  # by this same command
+            missing = [x for x in exam.REFERENCES if x not in asked and not exam.finished(raw, x, model["sha256"], which)]
+            if missing:
+                return (f"{name}: with this model file, {' and '.join(missing)} must take the exam first: exam {' '.join(exam.REFERENCES)} {name}"
+                        + (" --second" if which == exam.SECOND else ""))
+    older = [] if cfg["models"][runs[0]["model"]].get("smoke") else exam.answered_before_a_change(raw)
+    if older:
+        return (f"the questions or the rules ({', '.join(exam.RULES)}) have changed since {older[0]} answered them. After that, they must "
+                "stay as they were")
+    return None
+
+
+def first_exam(raw, rec):
+    """The first exam of the setup in this record. If it did not end as a narrow fail, there is no second one."""
+    first = compare.exams_of(raw, rec).get(exam.FIRST)
+    if not first or first["exam"]["verdict"] != exam.OPEN:
+        raise RunError(f"refused: the second exam is only for a setup whose first one ended with {exam.OPEN}. Here: "
+                       + (first["exam"]["verdict"] if first else "no finished first exam with the same flags and files"))
+    return first
 
 
 def find_reference(raw, model_sha256, run_id=None):
@@ -1789,17 +2269,18 @@ def record_reference(cfg, run, session):
 STATS = ("median", "min", "max", "stdev")
 # Every kind of run measures something else, so each has its own table: results/summary-<kind>.csv.
 # summary.csv belongs to the first harness version, which measured in another order, and is never touched.
-KIND_METRICS = {"standard": SPEEDS, "headline": ("gen_tps", "answer_tps"), "chat": ("ttft_ms",),
+KIND_METRICS = {"standard": (*SPEEDS, *THOUGHT), "headline": ("gen_tps", "answer_tps", *THOUGHT), "chat": ("ttft_ms",),
                 "parallel": ("total_tps", "gen_tps", "ttft_ms"), "load": ("load_s", "first_answer_s"),
-                "answer": ("answer_s", "gen_tps"), "quality": (), "ties": ()}
+                "answer": ("answer_s", "gen_tps"), "quality": (), "exam": (), "ties": ()}
+GRADED = ["passed", "reason", "check_passed", "reference"]
 HEADLINE = ["warmup_s", "measured_s", "change_pct", "first_minute_temp_c", "last_minute_temp_c"]
 TIES = ["identical", "position", "gap_points", "first_pct", "second_pct", "plain_rank", "other_rank", "between_these_two"]
-KIND_EXTRA = {"headline": HEADLINE, "chat": ["cached_tokens"], "parallel": ["chats_at_once"],
-              "quality": ["passed", "reason", "check_passed", "reference"], "ties": ["other_run", *TIES]}
+KIND_EXTRA = {"standard": ["unfinished"], "headline": [*HEADLINE, "unfinished"], "chat": ["cached_tokens"], "parallel": ["chats_at_once"],
+              "quality": GRADED, "exam": ["exam", "passed", "reason", "verdict", "reference"], "ties": ["other_run", *TIES]}
 LABELS = {"prompt_tps": ("prompt", "tok/s"), "gen_tps": ("generation", "tok/s"), "ttft_ms": ("first token", "ms"),
           "answer_tps": ("whole answers", "tok/s"),
           "total_tps": ("all chats together", "tok/s"), "load_s": ("ready", "s"), "first_answer_s": ("first token", "s"),
-          "answer_s": ("finished answer", "s")}
+          "answer_s": ("finished answer", "s"), "thinking_tokens": ("thinking", "tokens"), "answer_tokens": ("answer", "tokens")}
 
 
 def table(kind):
@@ -1832,7 +2313,7 @@ def summary_rows(rec):
             "engine": rec["config"]["engine"], "engine_version": rec["engine_version"],
             "model": (rec["model"] or {}).get("file"), "model_sha256": (rec["model"] or {}).get("sha256"),
             "draft_model": (rec["draft_model"] or {}).get("file"),
-            "context": rec["config"]["context"] if rec["config"]["engine"] != "llama-bench" else "per test",
+            "context": {"llama-bench": "per test", "ovms": "as needed"}.get(rec["config"]["engine"], rec["config"]["context"]),
             "power_source": pw.get("source"), "power_plan": (pw.get("plan") or {}).get("name"),
             "power_mode": (pw.get("windows_power_mode") or {}).get("name"),
             "free_ram_before_mib": before.get("available_mib"), "cpu_load_before_pct": before.get("cpu_load_pct"),
@@ -1847,6 +2328,8 @@ def summary_rows(rec):
         base["chats_at_once"] = rec["config"]["parallel"]
     if rec["kind"] == "quality":
         base.update(check_passed=(rec.get("quality") or {}).get("passed"), reference=(rec.get("quality") or {}).get("reference"))
+    if rec["kind"] == "exam":
+        base.update(exam=rec["exam"]["name"], verdict=rec["exam"].get("verdict"), reference=" ".join(rec["exam"].get("references", [])))
     if rec["kind"] == "ties":
         base["other_run"] = (rec.get("ties") or {}).get("other")
     columns = table(rec["kind"])
@@ -1855,11 +2338,11 @@ def summary_rows(rec):
     rows, sets = [], compare.groups(list(rec["results"]))
     for test, r in [*rec["results"].items(), *rec.get("totals", {}).items()]:
         zones = compare.zone_temps(rec, None if test == compare.ALL_CHATS else sets.get(test, [test]))
-        answers = r.get("answers") or next((r[m]["n"] for m in KIND_METRICS[rec["kind"]] if r.get(m)), 1)
+        answers = r["answers"] if "answers" in r else next((r[m]["n"] for m in KIND_METRICS[rec["kind"]] if r.get(m)), 1)
         row = dict(base, test=test, prompts=r.get("prompts", 1), answers=answers, tzs0_c=zones.get("TZS0"), tzs1_c=zones.get("TZS1"))
         for key in ("prompt_tokens", "gen_tokens", "cached_tokens"):
             row[key] = "/".join(map(str, r[key])) if isinstance(r.get(key), list) else r.get(key)
-        for key in ("draft_tokens", "draft_accepted", "draft_acceptance", "passed", "reason", *TIES):
+        for key in ("unfinished", "draft_tokens", "draft_accepted", "draft_acceptance", "passed", "reason", *TIES):
             row[key] = r.get(key)
         for m in KIND_METRICS[rec["kind"]]:
             for s in STATS:
@@ -1933,6 +2416,11 @@ def save(rec, engine, finals, smoke, clean):
             parts.append(f"first quarter {r['first_quarter_tps']}, last quarter {r['last_quarter_tps']} tok/s")
         if r.get("draft_acceptance") is not None:
             parts.append(f"drafts accepted {r['draft_acceptance']:.1%}")
+        usable = {**rec["results"], **rec.get("totals", {})}.get(r["test"], {}).get("tokens_per_round")
+        if usable:
+            parts.append(f"{usable:.2f} tokens per round")
+        if r.get("unfinished"):
+            parts.append(f"{r['unfinished']} NOT FINISHED")
         if parts and r["tzs1_c"] is not None:
             parts.append(f"at TZS1 {r['tzs1_c']:g} C")
         if parts:
@@ -1947,6 +2435,19 @@ def save(rec, engine, finals, smoke, clean):
         word = {True: "PASSED", False: "FAILED", None: "NO VERDICT, too few usable questions"}[q["passed"]]
         print(f"  quality check {word}: {len(q['counted']) - len(q['failed'])} of {len(q['counted'])} counted questions right, "
               f"different wording in {len(q['different_wording'])}")
+    if rec["status"] == "ok" and rec["kind"] == "exam":
+        print(f"  {rec['exam']['name']}: {exam.summary(rec['exam'])}")
+    if rec.get("own_build"):
+        print(f"  {compare.own_text(rec)}")
+    if (rec["draft_model"] or {}).get("helper"):
+        print(f"  helper: {rec['draft_model']['helper']}")
+    if rec.get("chat_memory"):
+        print(f"  chat memory (KV cache) kept as {', '.join(rec['chat_memory'])}")
+    if rec.get("memory_handed_out_s") is not None:
+        print(f"  memory for the model handed out after {rec['memory_handed_out_s']:g} s")
+    if rec.get("passes_of_4"):
+        p = rec["passes_of_4"]
+        print(f"  a pass of 4 tokens took {p['ms']:g} ms, normal is {p['normal_ms']:g} ({p['slower_pct']:+g}%)")
     if rec.get("model_buffers_mib"):
         print("  weights in: " + ", ".join(f"{k} {v:g} MiB" for k, v in rec["model_buffers_mib"].items()))
     clocks = {k: v for k, v in (rec.get("loaded_clock_mhz") or {}).items() if v}
@@ -1970,9 +2471,11 @@ def save(rec, engine, finals, smoke, clean):
 
 def smoke_version(cfg, run):
     """The same settings with the tiny model, to see whether the engine accepts the flags."""
+    if run["engine"] == "ovms":
+        raise SystemExit(f"{run['name']}: there is no tiny model for OpenVINO's own server; it can only be tried for real")
     if run["draft_model"] and spec_types(run) != {"draft-simple"}:
         raise SystemExit(f"{run['name']}: there is no tiny draft model of this type; it can only be tried for real")
-    limit = run["max_tokens"] if run["mode"] in ("chat", "load", "answer") else 128
+    limit = run["max_tokens"] if run["mode"] in ("chat", "load", "answer") else 1024 if run["thinking"] else 128
     return dict(run, model="smoke", draft_model="smoke" if run["draft_model"] else None, max_tokens=limit, rep_delay_s=0,
                 cooldown_limit_s=5, headline_warmup_minutes=0.2, headline_minutes=1)
 
@@ -1983,18 +2486,19 @@ def show(cfg):
         if r["row"] != row:
             row = r["row"]
             print(f"\nRow {row}" if row is not None else "\nOther")
-        parts = [" ".join(r["args"]), *(f"{k}={v}" for k, v in r["env"].items())]
+        off = cfg["engines"][r["build"]].get("switches", {})
+        parts = [" ".join(r["args"]), *(f"{k}={v}" for k, v in r["env"].items() if off.get(k) != v)]
         if r["mode"] != "standard":
             parts.append(f"mode={r['mode']}" + (f"({r['parallel']})" if r["mode"] == "parallel" else ""))
         if r["draft_model"]:
-            parts.append(f"draft={r['draft_model']}")
+            parts.append(f"draft={r['draft_model']}" + (f", {r['guesses']} guesses" if r["guesses"] else ""))
         missing = [x for x in (cfg["models"][r["model"]]["path"], r["draft_model"] and cfg["models"][r["draft_model"]]["path"],
                                cfg["engines"][r["build"]]["dir"]) if x and not (ROOT / x).exists()]
         print(f"  {n:26} vs {r['base'] or '-':22} {' '.join(p for p in parts if p) or '(engine defaults)'}"
               + (f"  | untried: {', '.join(untried(cfg, r))}" if untried(cfg, r) else "")
               + (f"  | NOT DOWNLOADED: {', '.join(missing)}" if missing else ""))
-    print("" if NOT_YET else "\nVariations, for any llama-server run above with mode standard: NAME+VARIATION")
-    for n, change in ({} if NOT_YET else cfg["variations"]).items():
+    print("\nVariations, for any llama-server run above with mode standard: NAME+VARIATION")
+    for n, change in cfg["variations"].items():
         print(f"  {n:26} {' '.join(f'{k}={v}' for k, v in change.items())}")
 
 
@@ -2009,10 +2513,10 @@ def check(cfg):
         except RunError as e:
             bad += 1
             print(f"NOT READY  {name}: {e}")
-    run = next(r for r in cfg["runs"].values() if r["engine"] == "llama-server")
     for build in cfg["engines"]:
+        run = next(r for r in cfg["runs"].values() if r["build"] == build)
         try:
-            print(f"ok         {build}:", LlamaServer(cfg, dict(run, build=build), {}, None, "check").version())
+            print(f"ok         {build}:", ENGINES[run["engine"]](cfg, run, {}, None, "check").version())
         except RunError as e:
             bad += 1
             print(f"NOT READY  {build}: {e}")
@@ -2042,12 +2546,18 @@ def main(argv=None):
     p.add_argument("--reference", action="store_true", help="ask twice on the CPU and save the reference")
     p.add_argument("--against", metavar="RUN_ID", help="judge by this reference, for example that of another model file")
     p.add_argument("--smoke", action="store_true", help="use the tiny model")
+    p = sub.add_parser("exam", help=f"the larger set of questions, to confirm a finished setup: exam {' '.join(exam.REFERENCES)} NAME")
+    p.add_argument("names", nargs="+")
+    p.add_argument("--second", action="store_true", help=f"the second exam, only for a setup whose first one ended with {exam.OPEN}")
+    p.add_argument("--smoke", action="store_true", help="use the tiny model")
     pair = argparse.ArgumentParser(add_help=False)
     pair.add_argument("a")
     pair.add_argument("b")
     pair.add_argument("--session", help="instead of the newest session that holds both")
     pair.add_argument("--smoke", action="store_true", help="look in results/smoke")
-    sub.add_parser("ties", parents=[pair], help="was the plain setup A nearly undecided where the answers of B first differ?")
+    p = sub.add_parser("ties", parents=[pair], help="was the plain setup A nearly undecided where the answers of B first differ?")
+    p.add_argument("--exam", action="store_true", help=f"look into the wrong answers in the exam of B, with {exam.GPU} as A. Only needed if "
+                                                       "this check failed after the exam, where it runs by itself")
     p = sub.add_parser("compare", parents=[pair], help="compare two runs measured in alternating rounds; A is the baseline")
     p.add_argument("--headline", action="store_true", help="compare headline runs instead of normal ones")
     a = ap.parse_args(argv)
@@ -2065,8 +2575,6 @@ def main(argv=None):
             return 1
 
     names = [a.a, a.b] if a.cmd in ("compare", "ties") else a.names
-    if a.cmd in NOT_YET or any(x in n for n in names for x in NOT_YET) or getattr(a, "headline", False):
-        ap.error("headline runs, near-tie checks and variations are not tested yet, so they are switched off")
     runs = [find_run(cfg, n) for n in names]
     for n, r in zip(names, runs):
         if r is None:
@@ -2078,7 +2586,7 @@ def main(argv=None):
             if a.cmd == "compare":
                 print(compare.report(compare.compare(raw, a.a, a.b, a.session, a.headline)))
                 return 0
-            jobs = [tie_job(raw, a.a, a.b, a.session)]
+            jobs = [exam_tie_job(raw, a.a, a.b) if a.exam else tie_job(raw, a.a, a.b, a.session)]
         except compare.CompareError as e:
             print(e)
             return 1
@@ -2096,7 +2604,7 @@ def main(argv=None):
             missing = [p for p in cfg["prompt_sets"][r["prompt_set"]] if not (BENCH / "prompts" / HELD_OUT / f"{p}.txt").is_file()]
             if a.final and (r["engine"] != "llama-server" or r["mode"] not in ("standard", "parallel") or missing):
                 ap.error(f"--final: there are no held-out prompts for {r['name']}")
-        problem = a.session and join_problem(cfg, runs, a.session, raw_folder(cfg["models"][runs[0]["model"]].get("smoke")), a.final)
+        problem = a.session and join_problem(cfg, runs, a.session, raw_folder(cfg["models"][runs[0]["model"]].get("smoke")), a.final, kind)
         if problem:
             ap.error(f"--session: {problem}")
         jobs = [(r, None) for r in runs] * a.rounds
@@ -2110,7 +2618,14 @@ def main(argv=None):
             m = cfg["models"][r["model"]]
             jobs.append((r, None if a.reference else find_reference(raw_folder(m.get("smoke")), m["sha256"], a.against)))
             if not a.reference and not jobs[-1][1]:
-                ap.error(f"{r['name']}: no reference for {m['path']}. First run: quality <a CPU run of this model> --reference")
+                ap.error(f"{r['name']}: no reference for {m['path']}. First run: quality <a CPU run of this model> --reference. "
+                         "Or judge by the reference of another model file: --against RUN_ID")
+    if a.cmd == "exam":
+        runs, which = [smoke_version(cfg, r) if a.smoke else r for r in runs], exam.SECOND if a.second else exam.FIRST
+        problem = exam_problem(cfg, raw_folder(cfg["models"][runs[0]["model"]].get("smoke")), runs, which)
+        if problem:
+            ap.error(problem)
+        jobs = [(r, None) for r in runs]
     limit = getattr(a, "cooldown_limit", None)
     if limit is not None:
         jobs = [(dict(r, cooldown_limit_s=limit), against) for r, against in jobs]
@@ -2127,8 +2642,16 @@ def main(argv=None):
                 if getattr(a, "reference", False):
                     ok = record_reference(cfg, run, session)
                 else:
+                    if a.cmd == "exam":  # only now, because this command may just have asked the references
+                        m = cfg["models"][run["model"]]
+                        raw = raw_folder(m.get("smoke"))
+                        against = {"name": which, "references": exam.references(raw, m["sha256"], which)}
                     final = against["final"] if a.cmd == "ties" else getattr(a, "final", False)
-                    ok = execute(cfg, run, session, kind, final, against)["status"] == "ok"
+                    rec = execute(cfg, run, session, kind, final, against)
+                    ok = rec["status"] == "ok"
+                    if ok and a.cmd == "exam" and rec["exam"].get("wrong"):  # the verdict stands; this looks for the reasons
+                        plain, against = exam_tie_job(raw, exam.GPU, run["name"])
+                        ok = execute(cfg, plain, session, "ties", against=against)["status"] == "ok"
                 failed += not ok
     except RunError as e:  # only the lock; everything that goes wrong in a run is in its record
         print(e)

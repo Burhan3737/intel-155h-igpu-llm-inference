@@ -172,6 +172,17 @@ def number(x, digits=0):
     return "?" if x is None else f"{x:.{digits}f}"
 
 
+def levels(here):
+    """How long a pass of 4 tokens took in every timed run with the 9B on the GPU, and which runs were repeated because of that."""
+    found = []
+    for r in (r for r in here["runs"] if r.get("passes_of_4")):
+        p = r["passes_of_4"]
+        note = ("**slow memory, so it was repeated and does not count**" if r.get("slow") else
+                "**slow memory, but as the second try it counts**" if p["ms"] > p["normal_ms"] * (1 + bench.SLOWER) and r["status"] == "ok" else "")
+        found.append(f"- `{r['name']}` `{r['run_id'][-4:]}`: {p['ms']:.1f} ms, normal is {p['normal_ms']:g} ({p['slower_pct']:+.1f}%)" + (f", {note}" if note else ""))
+    return ["", "How long a pass of 4 tokens took in each run, by the engine's log. With slow memory, every pass takes longer:", "", *found] if found else []
+
+
 def every_run(here, records, log):
     lines = ["| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |",
              "|" + "---|" * 10]
@@ -190,7 +201,7 @@ def every_run(here, records, log):
                      f"| {number((rec.get('chip_power_w') or {}).get('median'), 1)} | {number((rec.get('gpu') or {}).get('mhz'))} "
                      f"| {number((rec.get('memory') or {}).get('lowest_available_ram_mib'))} | {disturbed(rec, log)} | {len(rec['warnings']) or ''} |")
     programs = [f"| `{r['name']}` | {r['status']}" + (f": {cell(r['why'])}" if r["why"] else "") + " |" for r in here["runs"] if r["kind"] == "program"]
-    return [*(lines if len(lines) > 2 else []), *(["", "Warnings of the harness:", "", *warnings] if warnings else []),
+    return [*(lines if len(lines) > 2 else []), *levels(here), *(["", "Warnings of the harness:", "", *warnings] if warnings else []),
             *(["| Program | Result |", "|---|---|", *programs] if programs else [])]
 
 

@@ -8,6 +8,7 @@
 # passed     of a block: this setup must have passed the ten questions. true, of a run: it is left out if this setup has not
 # faster     begins only when, in one of the blocks named by "in", the setup "run" was faster than the setup "than" at the median
 # file       begins only when there is such a file
+# unless     begins only as long as there is no such file
 # count      begins only when the time and the token limit in config.toml fit the answers of this block (experiments\RULES.md, "DFlux and
 #            thinking on")
 # repeat_disturbed  true: a run that other programs disturbed comes again at the end, once, followed by a baseline
@@ -16,7 +17,7 @@
 
 title = "E047 and E048: DFlux, and thinking on"
 task = "E047 and E048, please keep the laptop quiet (results\\e047-e048\\plan.md)"
-intro = """The plan: [plan.md](plan.md). The predictions and limits: rows E047 to E052 of the \
+intro = """The plan: [plan.md](plan.md). The predictions and limits: rows E038, E047 to E052 and E086 of the \
 [ledger](../../experiments/LEDGER.md).
 
 **One RAM stick, one round per comparison.** This chooses a setup. It is no result to publish, and a difference under 10% says nothing. \
@@ -96,6 +97,16 @@ baselines = 0
 change = { cooldown_limit_s = 0 }
 runs = [
     { run = "server-igpu-dflash+thinking", min = 60 },
+]
+
+[[block]]
+id = "e086"
+title = "The smaller word table in our own engine: are the tokens the same"
+ledger = ["E086"]
+unless = "results/word-table/engine.json"
+programs = [ # first a dry run with the 0.8B model. If it fails, the test itself is left out
+    { run = "-I -B research/word_table_engine.py full --work bench/.work/word-table", min = 3 },
+    { run = "-I -B research/word_table_engine.py full", min = 25 },
 ]
 
 [[block]]

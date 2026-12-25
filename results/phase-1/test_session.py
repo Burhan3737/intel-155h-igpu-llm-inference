@@ -554,7 +554,7 @@ class NightRehearsal(NightCalls):
         for run in (self.cfg["defaults"], *self.cfg["runs"].values()):
             run.update(headline_warmup_minutes=0.02, headline_minutes=0.1)
         self.cfg["variations"]["thinking"]["headline_minutes"] = 0.1
-        for script in ("research/read_back.py", "research/record_rounds.py", "engines/patches/passes.py"):
+        for script in ("research/read_back.py", "research/record_rounds.py", "research/word_table_engine.py", "engines/patches/passes.py"):
             (self.dir / script).parent.mkdir(parents=True, exist_ok=True)
             (self.dir / script).write_text(SCRIPT, encoding="utf-8")
         (self.dir / "results/patches/x").mkdir(parents=True)
@@ -573,8 +573,8 @@ class NightRehearsal(NightCalls):
         with mock.patch.object(session, "thinking_problem", return_value=None):
             self.assertEqual(self.go("--until", "08:00"), 1)
         self.assertIn("STOPPED: nothing else can begin. block thinking: would end at about", self.out.getvalue())
-        self.assertEqual(list(dict.fromkeys(self.finished_in_order())), ["questions", "trial", "short", "recording", "headline", "read-back", "count", "e038"],
-                         self.out.getvalue())
+        self.assertEqual(list(dict.fromkeys(self.finished_in_order())), [
+            "questions", "trial", "short", "recording", "headline", "read-back", "count", "e086", "e038"], self.out.getvalue())
         self.assertEqual([r[1:] for r in self.ran("headline")], [(n, "ok") for n in (
             "server-default", "server-igpu-dflash", "server-igpu-dflux", "server-cpu", "server-default")])
         ids = [r["run_id"] for r in self.state("headline")["runs"] if r["name"] != "server-cpu"]
@@ -619,6 +619,42 @@ class Logs(test_bench.Folder):
         self.assertEqual(report.background(self.dir), [(dt.datetime(2026, 12, 25, 8, 0, 5, tzinfo=dt.timezone.utc), 7.5, 6.25)])
 
 
+def night(folder, start, until, files=("results/patches/*/choice.json",)):
+    """A night by the real rules of the driver, in which every step only moves the clock on, by as many minutes as the list says. Every check
+    is passed, and of the files that a block may ask for, only these are there. Returns the steps as (begin, end, block, name), and what the
+    driver says at the end."""
+    clock, done = [dt.datetime.fromisoformat(start)], []
+
+    def go_on(minutes):
+        clock[0] += dt.timedelta(minutes=minutes)
+
+    def note(block, step):
+        begin = clock[0]
+        go_on(step["min"])
+        done.append((begin, clock[0], block, session.command(step)))
+
+    def perform(cfg, block, state, step, guard):
+        note(block["id"], step)
+        return "ok", None, step["run"]
+
+    def program(step, more, output):
+        note(output.stem.removeprefix("output-"), step)
+        return "ok", None
+    fakes = {"HERE": folder, "ROOT": mock.Mock(glob=lambda x: [x] * (x in files)), "now": lambda: clock[0], "perform": perform, "program": program,
+             "check_clock": lambda: go_on(session.PROBE_MIN), "afresh": lambda *_: False, "passed": lambda *_: True, "was_faster": lambda *_: True,
+             "read": lambda name: {"config": {"name": name}}, "thinking_problem": lambda *_: "not decided yet",
+             **dict.fromkeys(("check_laptop", "save", "write_report", "look_for_disturbances"), lambda *_: None)}
+    with mock.patch.multiple(session, **fakes), mock.patch.object(session.time, "sleep", lambda _: go_on(1)), \
+            mock.patch.object(bench, "engine_lock", lambda _: contextlib.nullcontext()), contextlib.redirect_stdout(io.StringIO()):
+        blocks = session.load_blocks()
+        session.with_real_times(test_bench.CONFIG, blocks)
+        try:
+            session.go_through(test_bench.CONFIG, blocks, blocks, {"blocks": {}, "earlier": []}, None, contextlib.ExitStack(), "", session.end_time(until, clock[0]))
+        except session.Stop as e:
+            return done, str(e)
+    return done, "everything is done"
+
+
 class NightList(unittest.TestCase):
     """results\\e047-e048: the list, its plan and the rules belong together."""
 
@@ -654,6 +690,30 @@ class NightList(unittest.TestCase):
             at = dt.datetime.fromisoformat(f"2026-12-25 {time}")
             took = session.end_of(self.every["thinking"], range(3), at) - at
             self.assertLess(took, dt.timedelta(hours=10.5), "the plan promises a start without a long wait")
+
+    def test_what_fits_into_the_first_night(self):
+        """For every start, as the table in the plan says. A later start must never cost the headline before anything else."""
+        limits = [dt.datetime.fromisoformat(f"2026-12-{26 if time < '12' else 25} {time}") for time in re.findall(r"^\| \| until (\d\d:\d\d) \|", self.plan, re.M)]
+        self.assertEqual(len(limits), 4)
+        for late in range(0, 321, 10):
+            start = dt.datetime(2026, 12, 25, 21) + dt.timedelta(minutes=late)
+            with self.subTest(start=f"{start:%H:%M}"):
+                steps, _ = night(NIGHT, start.isoformat(), "08:00")
+                names = [block for *_, block, _ in steps]
+                self.assertEqual((names.count("headline"), names.count("read-back")), (5, 1))
+                if start <= limits[0]:
+                    self.assertEqual(list(dict.fromkeys(names))[4:], ["headline", "read-back", "count", "e086", "e038"])
+                self.assertEqual(names.count("e038"), start <= limits[1])
+                self.assertGreaterEqual(names.count("count") + names.count("e086") // 2, 1 + (start <= limits[2]))
+                for begin, end, block, name in steps:
+                    closed = [dt.datetime.combine(end.date(), t) for t in session.CLOSED]
+                    self.assertFalse(block in ("short", "headline") and begin < closed[1] and end > closed[0], f"{name} at {begin:%H:%M}")
+
+    def test_a_result_that_is_there_is_not_made_again(self):
+        steps, why = night(NIGHT, "2026-12-26 01:00", "08:00", ("results/patches/*/choice.json", "results/word-table/engine.json"))
+        self.assertIn("block e086: it is not needed, because there is results/word-table/engine.json", why)
+        names = [block for *_, block, _ in steps]
+        self.assertEqual([names.count(x) for x in ("headline", "read-back", "e086", "e038")], [5, 1, 0, 0], "E038 must not take the time of the headline")
 
 
 class Rehearsal(Calls):

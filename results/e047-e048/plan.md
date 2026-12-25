@@ -7,9 +7,9 @@ Written on 24 December 2026, before any of these runs. The results will be in `r
 - **E047:** does the 9B write faster with DFlux as its helper than with our DFlash? If so, DFlux becomes the main setup.
 - **E048:** how much does our DFlash gain when the 9B thinks before it answers?
 
-The same two nights also hold what fits in between: a recording of DFlux's rounds (E049 to E052), a check of our own engine build (E038), and reading the finished texts back.
+The same two nights also hold what fits in between: a recording of DFlux's rounds (E049 to E052), two checks of our own engine builds (E038 and E086), and reading the finished texts back.
 
-**Every speed comes from a laptop with one RAM stick and from one round per comparison.** That chooses a setup, but it proves nothing, and a difference below 10% is inconclusive. The predictions and limits are rows E038 and E047 to E052 of the [ledger](../../experiments/LEDGER.md). What follows from a result was fixed beforehand in the [rules](../../experiments/RULES.md), section "DFlux and thinking on".
+**Every speed comes from a laptop with one RAM stick and from one round per comparison.** That chooses a setup, but it proves nothing, and a difference below 10% is inconclusive. The predictions and limits are rows E038, E047 to E052 and E086 of the [ledger](../../experiments/LEDGER.md). What follows from a result was fixed beforehand in the [rules](../../experiments/RULES.md), section "DFlux and thinking on".
 
 ## Before the first night
 
@@ -25,7 +25,7 @@ The same two nights also hold what fits in between: a recording of DFlux's round
 
 The script of [Phase 1](../phase-1/plan.md) does the work. It holds the engine lock, starts one run after the other, repeats a baseline that failed before it goes on, and remembers what is done.
 
-**First night: E047 and everything that prepares E048.** About 7 hours and 40 minutes.
+**First night: E047 and everything that prepares E048.** About 8 hours and 10 minutes.
 
 ```powershell
 python -B bench\watched_run.py results\e047-e048\others-1.csv python -B results\phase-1\session.py --folder results\e047-e048 --until 08:00
@@ -39,8 +39,11 @@ python -B bench\watched_run.py results\e047-e048\others-2.csv python -B results\
 
 | | Start | What then happens |
 |---|---|---|
-| First night | 21:00 | First speed of DFlux at 21:50, headline from 22:30 to 01:30, reading back until 02:00, count until 03:00, E038 until 04:40 |
-| | after 22:50 | The same, but the last baseline of the headline comes after E038, at about 05:30 |
+| First night | 21:00 | First speed of DFlux at 21:50, headline from 22:30 to 01:30, reading back until 02:00, count until 03:00, E086 until 03:30, E038 until 05:10 |
+| | until 22:50 | The same, up to 1 hour and 50 minutes later |
+| | until 23:50 | The headline in two parts, before 03:30 and after 04:20. In between: count, and E086 if there is still time. E038 comes last and is over by 08:00 |
+| | until 01:30 | The same without E038, which no longer fits before 08:00 |
+| | until 02:20 | Headline and reading back, over by 07:50, and either count or E086 |
 | Second night | by 18:10 | All three runs before 03:30, reading back until 04:30 |
 | | by 21:10 | Two runs before 03:30, the third from 04:20 to 07:25, reading back until 08:30 |
 | | later | One run before 03:30, two after 04:20. Finished about 10:30, with reading back 11:35 |
@@ -48,7 +51,7 @@ python -B bench\watched_run.py results\e047-e048\others-2.csv python -B results\
 All times are calculated. They get longer if the time for E048 has to be raised, see below.
 
 - **No timed run touches the time from 03:30 to 04:20,** because Windows may scan for viruses then. The script fills it with a block that times nothing, or waits.
-- **It always does the first block that can begin.** If one has to wait for a condition, the next one goes ahead. The names at the end of a command limit it to these blocks, for example to `count` in a free hour by day.
+- **It always does the first block that can begin.** If one has to wait for a condition, the next one goes ahead, but not if an earlier one would then no longer be done by the time after `--until`. What does not fit into the night is left for the next one. The names at the end of a command limit it to these blocks, for example to `count` in a free hour by day.
 - **Every start needs a new file name** for the record of other programs: `others-3.csv` and so on. In the blocks `short`, `headline` and `thinking`, a run with more than 4 disturbed answers of 20, or with a virus scan, is repeated once at the end, followed by a baseline. This is the rule of the [official session](../official-session.md).
 - **To stop after the current step:** `New-Item results\e047-e048\STOP`. **To stop at once:** `Set-Content results\e047-e048\STOP now`. Delete the file before you go on with the same command. The script also stops by itself if the lid is closed, the charger is disconnected, the processor is held at a very low clock, or a baseline fails twice in a row.
 - **To see what is done,** but not during a run: `python -B results\phase-1\session.py --folder results\e047-e048 --list`. Exit code 1 at the end of the first night is normal, because `thinking` is still open.
@@ -69,10 +72,11 @@ All times are calculated. They get longer if the time for E048 has to be raised,
 | headline | Continuous writing | E047 |  | 5: **`server-default`**, `server-igpu-dflash`, `server-igpu-dflux`, `server-cpu` |  | 179 |
 | read-back | Reading the texts of the headline back | E047 |  | `research/read_back.py count` |  | 30 |
 | count | Thinking on: whole answers, counted | E048 |  | `server-igpu-dflash+thinking` |  | 60 |
+| e086 | The smaller word table in our own engine: are the tokens the same | E086 |  | `research/word_table_engine.py full bench/.work/word-table`, `research/word_table_engine.py full` |  | 28 |
 | e038 | Our own build: are single GPU steps right | E038 |  | `engines/patches/passes.py check` |  | 100 |
 | thinking | Thinking on: continuous writing | E048 |  | 3: **`server-default+thinking`**, `server-igpu-dflash+thinking` |  | 555 |
 | thinking-read-back | Reading the texts with thinking on back | E048 |  | `research/read_back.py count` |  | 65 |
-| **All** | 10 blocks | | | **11** | **1** | **1080, about 18 hours** |
+| **All** | 11 blocks | | | **11** | **1** | **1108, about 18 hours** |
 
 **What a block waits for:**
 
@@ -82,11 +86,14 @@ All times are calculated. They get longer if the time for E048 has to be raised,
 | `recording` | DFlux was faster than our DFlash at the median, in `short` or else in `headline` |
 | `headline` | the ten questions are answered. If DFlux failed them, it is left out here |
 | `read-back` | `headline` is done, and `trial` found the wrong tokens that it had put into finished answers |
+| `e086` | `results\word-table\engine.json` does not exist yet. A test that ended early does not leave this file |
 | `e038` | the settings from E036 are saved |
 | `thinking` | the time and the token limit fit the answers of `count`, see below |
 | `thinking-read-back` | `thinking` is done, and `trial` worked |
 
 **Why `server-cpu` is in the headline round:** the final confirmation has to include it if it beats `server-default` in continuous writing. Short answers cannot show that, because the graphics chip slows down more than the processor once the laptop is hot. It is not read back, because it is no candidate.
+
+**Why `e086` starts with a dry run:** this part of the script has only run with a pretend engine so far. With the 0.8B model, two minutes show whether it works with the real one. If not, the test itself is left out, and the night goes on. The dry run writes to `bench\.work\word-table`.
 
 ## E048, step by step
 

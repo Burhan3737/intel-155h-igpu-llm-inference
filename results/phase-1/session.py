@@ -18,6 +18,7 @@ Every test is an ordinary run of the harness in bench\. This script adds:
 - no timed run touches the time from 03:30 to 04:20, when Windows may scan for viruses. Blocks that time nothing are done then, if there
   are any that can begin. Otherwise it waits
 - a block can wait for others: for their end, for a passed check, or for a faster setup. Meanwhile, the next one on the list begins
+- with --until, nothing goes ahead of a block that waits for the end of the closed hours if that one would then no longer be done in time
 - in blocks that ask for it, a run that other programs disturbed is repeated once at the end, followed by a baseline
 - after every block, it writes the tables to results.md (report.py)
 
@@ -304,6 +305,8 @@ def waits_for(cfg, block, blocks, state):
             return f"{run} was not faster than {than} yet"
     if "file" in block and not any(ROOT.glob(block["file"])):
         return f"there is no {block['file']} yet"
+    if "unless" in block and any(ROOT.glob(block["unless"])):
+        return f"it is not needed, because there is {block['unless']}"
     for p in block.get("programs", []):
         if "of" in p and not {p["runs"][0]} < {read(x)["config"]["name"] for x in finished_runs(state, p["of"], p["runs"])}:
             return f"block {p['of']} has nothing to read back"
@@ -552,11 +555,20 @@ def work(cfg, block, state, guard, numbers):
     return False
 
 
+def in_time(waiting, at, until):
+    """How many of these blocks would be done by then if they followed each other from this time on? waiting: (block, its open steps)."""
+    number = 0
+    for block, steps_left in waiting:
+        at = end_of(block, steps_left, at)
+        number += at <= until
+    return number
+
+
 def go_through(cfg, blocks, wanted, state, guard, held, task, until):
     """Always does the first block on the list that can begin, until nothing is left."""
     orderly = None  # the block that this call has just left. It goes on first, and without an extra baseline
     while True:
-        later, closed = [], None
+        later, closed, waiting = [], None, []  # waiting: for the end of the closed hours, or for a block that does
         todo = sorted((b for b in wanted if missing(b, state)), key=lambda b: b["id"] != orderly)
         if not todo:
             return
@@ -569,6 +581,11 @@ def go_through(cfg, blocks, wanted, state, guard, held, task, until):
             opens = opening(at, PROBE_MIN + steps(block)[max(numbers[0], 0)]["min"])
             if not why and speed and (closed or opens > at):
                 closed, why = closed or opens, "it is timed, so it waits for the end of the closed hours"
+                waiting.append((block, numbers))
+            elif why and {b["id"] for b, _ in waiting} & {*block.get("after", []), *block.get("worked", [])}:
+                waiting.append((block, numbers))
+            elif not why and waiting and until and in_time(waiting, max(closed, ends), until) < in_time(waiting, closed, until):
+                why = f"it would keep block {waiting[0][0]['id']}, or what follows it, from being done by {until:%H:%M}"
             if not why:
                 break
             later.append(f"block {block['id']}: {why}")

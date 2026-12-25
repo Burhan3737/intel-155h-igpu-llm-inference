@@ -18,8 +18,8 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 | Step | What | Time |
 |---|---|---|
 | 1 | The rest of round 3 of the official session | About 1 h 50 min |
-| 2 | **New idea:** the smaller word table (N10). Its changed form passed on new texts (E046), and the build with it exists. Next: E086, whether this build makes the same choices with the 9B | About 17 min, 27 at most |
-| 3 | The second merge of the harness, then **the first night** ([plan](../results/e047-e048/plan.md)): DFlux (N11) with quick quality check, first timed run, a recording of its rounds (E049-E052) and the first headline round (E047). Also the count for E048 and the check E038 of step 4 | About 7 h 40 min |
+| 2 | **New idea:** the smaller word table (N10). Its changed form passed on new texts (E046), and the build with it exists. Next: E086, whether this build makes the same choices with the 9B. It is part of the first night in step 3, or comes in a longer break before it | About 17 min, 28 at most |
+| 3 | The second merge of the harness, then **the first night** ([plan](../results/e047-e048/plan.md)): DFlux (N11) with quick quality check, first timed run, a recording of its rounds (E049-E052) and the first headline round (E047). Also the count for E048, E086 of step 2 and the check E038 of step 4 | About 8 h 10 min |
 | 4 | **Our own engine changes:** the second part of E036 (P7), its effect on the helper (E084), P10 (E037) and further shapes (E085), then the check that no result changes (E038). E053 (N17) only if E036 fails | About 9 min, then up to 100 min |
 | 5 | Thinking on (C8, E048), **a night of its own** ([plan](../results/e047-e048/plan.md)): both sides are measured for the same time, at least 160 minutes | About 9 h 15 min, and 65 min for reading the texts back |
 | 6 | Row 13: MiniCPM5, a mixture-of-experts model (blocks 13a and 13b) | About 2 h 45 min |

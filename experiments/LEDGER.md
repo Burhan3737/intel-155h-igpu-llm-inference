@@ -30,7 +30,7 @@ E001-E006 were added after their runs. Their predictions are copied unchanged fr
 
 **E054-E083 are the open tests of Phase 1** (`results\phase-1\plan.md`), written before any of their runs. **They are a scan:** one round per setting, unless the row says otherwise, with the baseline at the start and the end of every block. So the smallest gain they can show is 10%. A rule in that plan, fixed beforehand, decides what goes on to a confirmation with three rounds. In these rows, `IDEAS.md` stands before a prediction that was copied from there. **New** means that no earlier file had one. Ranges are in brackets.
 
-**E084 and E085** were added on 24 December at about 22:00, after the first part of E036 and before any of their own runs. E038 was extended at the same time. **E086** followed at 22:35, after E046 and before the patched engine had run with the 9B. **E087 and E088** were added at 23:40, also before that.
+**E084 and E085** were added on 24 December at about 22:00, after the first part of E036 and before any of their own runs. E038 was extended at the same time. **E086** followed at 22:35, after E046 and before the patched engine had run with the 9B. **E087 and E088** were added at about 23:30, also before that.
 
 E008-E016 were added at 07:03 on 24 December, before any of their results existed. Their predictions are copied from `research\new-angles-decoding.md`; every speedup in them is calculated, not measured. One pass = one run through the 9B. The first of these runs started at 07:07:59. Predictions marked **derived** are not in that report: they were worked out from its figures, also before their run.
 

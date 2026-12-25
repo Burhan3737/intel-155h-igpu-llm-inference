@@ -225,7 +225,7 @@ python -I -B research\word_table_engine.py stop
 
 **Limits, both needed, fixed before the build:** the same best token at every position of E046, and at most 1.0 ms for each further position.
 
-**Predictions, written on 24 December at about 23:35, before anything of this has run:**
+**Predictions, written on 24 December at about 23:30, before anything of this has run:**
 
 - Patch 0004 alone: 2.2 ms for each further position (1.7-2.7). 70% that it reaches the 1.9 ms.
 - Both patches: 0.75 ms (0.5-1.2). 75% that it stays within 1.0 ms.

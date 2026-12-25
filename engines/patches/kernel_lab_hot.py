@@ -110,8 +110,8 @@ def source(name, tokens):
         "                        const uint first_block, const uint nrows, const uint ncols)", "{", *reader(name), "}", ""])
 
 
-def child(way):
-    """Checks the programs and lets them take turns. Prints one line of JSON for every slice."""
+def child(way, order=None):
+    """Checks the programs and lets them take turns. Prints one line of JSON for every slice. order: another order, see kernel_lab_blocks.py."""
     import numpy as np
     started = time.perf_counter()
     lab.CALLS.update(clFlush=(lab.I, lab.P), clGetEventInfo=lab.ASK)
@@ -179,7 +179,8 @@ def child(way):
         over, ms = time.perf_counter(), [gpu.ms(event) for event in events]
         return over, [ms[k:k + len(lab.LAYER)] for k in range(0, len(ms), len(lab.LAYER))]
 
-    for i, name, tokens, kernel in [(i, *x) for i in range(1, WARM_UP + ROUNDS + 1) for x in (good if i % 2 else good[::-1])]:
+    turns = order(good) if order else [(i, *x) for i in range(1, WARM_UP + ROUNDS + 1) for x in (good if i % 2 else good[::-1])]
+    for i, name, tokens, kernel in turns:
         begin = over = time.perf_counter()
         if begin - started > STOP_S:  # only if compiling took far too long
             break

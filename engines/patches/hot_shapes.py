@@ -52,7 +52,8 @@ COLUMNS = {**many_tokens.COLUMNS, "level": ("GB/s while slow", ".1f")}
 
 # E122 and E124: a warm-up with the first shape, then first, second, second, first. So an even change of the laptop favours neither
 FEW_ROWS, MANY_ROWS = "256 rows at once", "2048 rows at once"  # for passes of 1 token: one row in each large group, or two in each small one
-SHAPES |= {FEW_ROWS: {**passes.CHECK_WITH, "GGML_VK_RM_KQ": "1"}, MANY_ROWS: {**passes.CHECK_WITH, "GGML_VK_MMV_LARGE_M": "1"}}
+# Without the switch of patch 0001: with 1 token, the engine never comes to its line in the log, and the check of the log ends the test (25 December 2026)
+SHAPES |= {FEW_ROWS: {**passes.STATE, "GGML_VK_RM_KQ": "1"}, MANY_ROWS: {**passes.STATE, "GGML_VK_MMV_LARGE_M": "1"}}
 TURNS = {"small-groups": (USUAL, (small_groups.MIXED, 8)), "order": ((FEW_ROWS, 1), (MANY_ROWS, 1))}
 WARM_UP, SHORT, SHORT_END_S, SHORT_MINUTES = 1200, 600, 100, 25  # passes, passes, the seconds at the end of a block that count, and the limit
 COOL_MORE_MS = 8.2  # E120

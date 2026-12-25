@@ -52,3 +52,51 @@ How long a pass of 4 tokens took in each run, by the engine's log. With slow mem
 Warnings of the harness:
 
 - `server-default` `1e6c`: generation speed fell steadily during the run (all prompts: 1.06 1.01 0.99 0.97 of the median)
+
+## Block recording: Recording DFlux's rounds
+
+E049, E050, E051, E052. finished 2026-12-25 05:41.
+
+
+| Program | Result |
+|---|---|
+| `research/record_rounds.py record` | ok |
+| `research/record_rounds.py evaluate` | ok |
+
+## Block headline: Continuous writing
+
+E047. Session `20261225T104136Z`, **not finished.** Continuous writing.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `server-igpu-dflash` | `server-default` | writing, tok/s | 2.12x | code 3.29x, factual 1.80x, summary 2.03x, creative 1.58x, reasoning 3.73x, own prompts 1.95x, public prompts 2.14x | one round, indicative only | -1.1% | 56.9 / 61.9 | 3.26, a round costs 1.55 normal tokens | 4 of 28 | passed | see RULES.md |
+|  |  | whole answers, tok/s | 1.99x | code 3.15x, factual 1.78x, summary 1.79x, creative 1.56x, reasoning 3.57x, own prompts 1.80x, public prompts 2.08x | one round, indicative only | -1.1% | 56.9 / 61.9 |  |  |  |  |
+| `server-igpu-dflux` | `server-default` | writing, tok/s | 2.20x | code 3.23x, factual 1.99x, summary 2.12x, creative 1.82x, reasoning 3.99x, own prompts 2.12x, public prompts 2.21x | one round, indicative only | -1.1% | 56.9 / 62.9 | 3.67, a round costs 1.61 normal tokens | 3 of 28 | passed | see RULES.md |
+|  |  | whole answers, tok/s | 2.14x | code 3.10x, factual 1.95x, summary 1.83x, creative 1.79x, reasoning 3.75x, own prompts 1.96x, public prompts 2.15x | one round, indicative only | -1.1% | 56.9 / 62.9 |  |  |  |  |
+| `server-cpu` | `server-default` | writing, tok/s | 0.90x | code 0.87x, factual 0.86x, summary 0.96x, creative 0.86x, reasoning 0.82x, own prompts 0.91x, public prompts 0.84x | one round, indicative only | -1.1% | 56.9 / 72.9 |  | 1 of 24 |  | see RULES.md |
+|  |  | whole answers, tok/s | 0.83x | code 0.86x, factual 0.85x, summary 0.82x, creative 0.85x, reasoning 0.82x, own prompts 0.89x, public prompts 0.81x | one round, indicative only | -1.1% | 56.9 / 72.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `server-default` | headline | ok | 40 | 44.9 / 56.9 | 18.1 | 1950 | 13495 | 0 of 28 |  |
+| `server-igpu-dflash` | headline | ok | 38 | 44.9 / 61.9 | 23.0 | 1950 | 10969 | 0 of 59 |  |
+| `server-igpu-dflux` | headline | ok | 41 | 44.9 / 62.9 | 23.2 | 1950 | 10961 | **14 of 64** |  |
+| `server-cpu` | headline | ok | 41 | 44.9 / 72.9 | 28.0 | ? | 11808 | 0 of 24 |  |
+| `server-default` | headline | ok | 41 | 44.9 / 56.9 | 17.7 | 1950 | 12119 | 4 of 28 |  |
+
+How long a pass of 4 tokens took in each run, by the engine's log. With slow memory, every pass takes longer:
+
+- `server-default` `87d0`: 175.5 ms, normal is 175 (+0.3%)
+- `server-igpu-dflash` `a5e7`: 176.7 ms, normal is 176.3 (+0.3%)
+- `server-igpu-dflux` `946f`: 177.3 ms, normal is 178.9 (-0.9%)
+- `server-default` `1506`: 175.4 ms, normal is 175 (+0.2%)
+
+## Block e086: The smaller word table in our own engine: are the tokens the same
+
+E086. finished 2026-12-25 09:28.
+
+
+| Program | Result |
+|---|---|
+| `research/word_table_engine.py full bench/.work/word-table` | failed: exit code 1: 0.7 minutes, at most 3180 MiB of RAM. <project>\bench\.work\word-table\engine.json |
+| `research/word_table_engine.py full` | skipped: the program before it failed |

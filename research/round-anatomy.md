@@ -1,6 +1,6 @@
 # Where the time of a drafting round goes, and how much shorter it can get
 
-**25 December 2026, 03:35 (UTC-5), with all short tests of patches 2 and 3 (E036, E037, E084, E085) and the RAM test of 24 December (E034, provisional).** Setup: Qwen3.5-9B Q4_K_M with the DFlash helper (7 guesses), llama.cpp b13683 on the integrated GPU, one 32 GB RAM stick. **Apart from these tests, nothing was measured for this page.** The other measurements come from the first session on the morning of 24 December, and everything else is marked as calculated or estimated. **Section 9, on the bytes that a pass moves, was added on 25 December.**
+**25 December 2026, 03:35 (UTC-5), with all short tests of patches 2 and 3 (E036, E037, E084, E085) and the RAM test of 24 December (E034, provisional).** Setup: Qwen3.5-9B Q4_K_M with the DFlash helper (7 guesses), llama.cpp b13683 on the integrated GPU, one 32 GB RAM stick. **Apart from these tests, nothing was measured for this page.** The other measurements come from the first session on the morning of 24 December, and everything else is marked as calculated or estimated. **Section 9, on the bytes that a pass moves, was added on 25 December.** After 07:20 that day, two smaller parts followed: how the engine's thread waits for the GPU (last row of the second table in section 4), and the energy of a pass (section 6, below the results).
 
 ## Answer first
 
@@ -51,6 +51,7 @@
 - **Largest small steps with 8 tokens:** copying states 3.7 ms, the delta-net step itself 2.3 ms, fetching rows 1.4 ms, attention 1.2 ms.
 - **Waits cost almost nothing here.** One log had 394 waits per pass and took 155.8 and 175.6 ms, the other had about 900 waits and took 154.6 ms (one token, without the word table). At the 16 µs that the author of yoga-ai measured under Linux, 394 waits would be 6 ms.
 - **Handing the scores to the processor** takes under 0.5 ms: 8 MB per round, copied by the GPU (calculated).
+- **Once per start, and not in these tables: about 0.67 s for every number of tokens that a pass has for the first time,** because llama.cpp compiles its GPU programs for each number when they are first needed. In the first answers after a start, the shorter blocks at the end of an answer cause that, and the RAM is idle meanwhile (seen in `results\e047-e048\ram-1.csv.gz`).
 
 ## 2. How close is this to the limit of the RAM?
 
@@ -117,6 +118,7 @@ All savings are calculated, per round of 244 ms, unless marked. The "before" sta
 - **For:** the 25 ms above. On an AMD BC-250, 4 instead of 2 rows made plain writing 3.0% faster, with our very model and compression ([TechMakesArt][bc250]).
 - **Against:** on our chip, the author of yoga-ai calls Intel's defaults "already optimal or close to it". That was tested with one token, another GPU program and much faster RAM.
 - **Open:** I found no measurement for several tokens on an Intel GPU. My chance that it reaches the limit of 3%: 40%. **This was written before the tests,** which are in section 6.
+- **Found on 25 December, after the tests:** two open pull requests propose more rows for newer Intel chips as well, both measured on an Arc Pro B60. 4 rows make single steps with 8 tokens 24-33% shorter under Windows ([PR #32470][pr-32470]), and 2 rows read 8 tokens at a time 16% faster under Linux ([PR #35836][pr-35836]). Neither changes the size of the groups.
 
 **Patch 3 and PR #27973**
 
@@ -137,6 +139,7 @@ All savings are calculated, per round of 244 ms, unless marked. The "before" sta
 | Patch 1, the limit of 8 tokens (P9), and yoga-ai patch 0004 | They only matter from 9 tokens on (`research\vulkan-small-batches.md`) |
 | `GGML_VK_FORCE_MMVQ=1` | Measured: 3% slower (E023) |
 | Memory and submission settings (`GGML_VK_PREFER_HOST_MEMORY`, `GGML_VK_MAX_NODES_PER_SUBMIT`) | I expect no difference, because RAM and graphics memory are the same here. Not tested |
+| A thread that sleeps until the GPU is done, to keep the chip cooler in long texts | By the source code, the engine's thread already sleeps until about a fifth of the steps is left. Then it asks again and again, without a pause, whether the GPU is done. Those last steps are long ones, so that is about a third of a pass (calculated). Sleeping all the time would take about 10 lines. It would save at most 0.5-1 W of the chip's 23 W and cost 0.1-1 ms per round (both estimated). **E110 shows without a build how much is in it:** it moves the same thread to the two low-power cores. The engine's own switch `GGML_VK_SERIALIZE_SUBMISSIONS` is no test for it: the thread then sleeps, but after every part of a pass, in the last fifth even after every single step, and all commands are recorded anew each time |
 
 ## 5. How short can a round get?
 
@@ -221,6 +224,19 @@ Test 10 needs more than 10 quiet minutes, so it comes after the official session
 - **Conditions:** one RAM stick, lid open, charger connected, TZS1 54-62 °C. The RAM had been filled once right before (E099). 20 passes per size and run, medians, each compared with the controls right before and after it. The verdicts were checked with a separate calculation from the raw files.
 - **The wide matrices of the helpers gain most:** 28% with 32,768 columns, 21% with 20,480 and 15% with 12,288.
 - **Data:** `results\patches\2026-12-25-0305-confirm\`, `-0307-helper\`, `-0308-state\` and `-0310-more\`.
+
+**The energy of a pass, from the same records** (worked out on 25 December, after 07:20). In long texts, heat probably slows the RAM down, so less energy per pass may count there. No limit was fixed for these values:
+
+| 8 tokens | Chip | Energy of a pass | Against the controls beside it |
+|---|---|---|---|
+| Default shape (test 4) | about 25.1 W | about 4.9 J | |
+| **Shape of test 4** | about 24.3 W | **about 4.3 J** | **-11%** (-15 to -6% in the four pairs) |
+| 4 rows (test 13), against the shape of test 4 | about 22.4 W | about 4.0 J | -7%, but only two runs |
+| State straight into the cache (test 5) | about 25.4 W | about 4.8 J | -1% (-3.5 to +1.5%), so no clear difference |
+
+- **How:** the median power of the chip while these passes ran, times the time of a pass. There is one reading per second, so each run has only 2-4 of them. The power of the RAM is not included.
+- **The shape of test 4 saves more energy than time.** 4 rows may save still more, although they take 0.9% longer. `many_tokens.py` measures both again, with more readings and up to 16 tokens.
+- **Each further token needs energy, too.** In the record of test 4, a pass of 1 token needed about 3.2 J (19.2 W for 168 ms). So each of the tokens 2 to 8 needed about 0.16 J with the shape of test 4, and about 0.24 J with the default shape.
 
 **How much of patch 3's gain is left in real writing? Nearly all of it: about 3.5-4 of the 3.9 ms per round.** This comes from logs, not from a test. Whole answers will show it (E091).
 
@@ -431,7 +447,7 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 - **Inputs of the matrices: nearly all, certain.** A pass of 8 tokens fetches 69 GB of them (section 6), about eight times what the RAM could deliver in that time. So they are not in the tables. At most about 15 MB come from the RAM a second time (estimate).
 - **States: the second copy finds at least part of the new state in the cache.** With 1 token, such a copy takes about 50 µs for 2.1 MB (average in the log). Just reading them from the RAM would need 42 GB/s, more than this RAM delivers. But both versions are probably written to the RAM later, because a cache cannot know that nobody needs the first one any more.
 - **Intermediate results: about half, only an estimate.** The next step usually finds them in the cache. Then a matrix of 10-40 MB pushes them out, which costs a write. If all of them or none stayed there, the 350 MB would be 230 or 530. No counter on this laptop shows it.
-- **Attention memory with 8 tokens: open.** The GPU splits this step into four groups, and each of them fetches the same memory. They start together, so the cache probably serves most of it. In a short text with 4 tokens, it does: 4.2 MB in 64 µs are 66 GB/s. At worst, a round reads 98 MB more for the 9B and 61-74 MB more for the helper, per 1,000 tokens of text. The logs hold no long texts, and with 8 tokens this step computes longer than it reads.
+- **Attention memory with 8 tokens: open.** The GPU splits this step into four groups, and each of them fetches the same memory. They start together, so the cache probably serves most of it. In a short text with 4 tokens, it does: 4.2 MB in 64 µs are 66 GB/s. At worst, a round reads 98 MB more for the 9B and 61-74 MB more for the helper, per 1,000 tokens of text. The logs hold no long texts, and with 8 tokens this step computes longer than it reads. From 9 tokens on, there are eight groups ([vulkan-small-batches.md](vulkan-small-batches.md#what-else-changes-above-8-tokens)).
 
 **`llama-bench` moves more than real writing.** Each of its passes starts a new text, so it also clears and moves all states. That adds 263 MB, or 5%, with 1, 4 and 8 tokens alike. The heat models in [stops.md](stops.md) are fitted partly to such passes.
 
@@ -464,7 +480,7 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 ## Sources
 
 - **Data of this project:** the four folders of 25 December in `results\patches\` (E036, E037, E084, E085), `results\patches\2026-12-24-2122-break\` (shapes, E036), `results\patches\2026-12-24-1136-ram-py\` (RAM test, E034), `results\first-session\perf-logger\` (time per step, E031), `results\first-session.md` (pass and round times, E019-E023), `results\drafting-ideas.md` (usable tokens), `research\word-table.md` (weights per second, N10). Sizes: file headers of the two model files
-- **Source code of b13683:** `mul_mat_vecq.comp`, `mul_mat_vec_base.glsl`, `gated_delta_net.comp`, `ggml-vulkan.cpp` and `ggml-vulkan-codegen.cpp`, in `engines\src\llama.cpp-b13683\src\ggml\src\ggml-vulkan\`, and the test program in `src\tests\test-backend-ops\`
+- **Source code of b13683:** `mul_mat_vecq.comp`, `mul_mat_vec_base.glsl`, `gated_delta_net.comp`, `ggml-vulkan.cpp` and `ggml-vulkan-codegen.cpp`, in `engines\src\llama.cpp-b13683\src\ggml\src\ggml-vulkan\`, and the test program in `src\tests\test-backend-ops\`. How the thread waits: `ggml-vulkan.cpp`, 386-430 and 19278, and with `GGML_VK_SERIALIZE_SUBMISSIONS` 6598, 17041-17048 and 18935-18956
 - **For section 9:** [stops.md](stops.md), the log `2-passes.log` of E031, and from the source code `qwen35.cpp`, `delta-net-base.cpp`, `dflash.cpp` and `dflash2.cpp` in `src\src\models\`, `build_rs` in `src\src\llama-graph.cpp`, `src\common\speculative.cpp` and `common.h`, and `flash_attn.comp`
 - **Others:** [yoga-ai, tuning notes for this chip][yoga-doc], [Chips and Cheese on this graphics chip][cc], [PR #27973][pr-27973], [ravel7524's branch][ravel], [issue #34152][i-34152], [PR #14903][pr-14903], [llama.cpp-bc250][bc250]
 - **numpy, for test 1:** documentation on [threads][np-threads], [reductions][np-reduce] and [when data is copied][np-iter]; source of version 2.5.5, `reduce_loop()` in [`ufunc_object.c`][np-ufunc] and `simd_reduce_c_...()` in [`loops_minmax.dispatch.c.src`][np-minmax]
@@ -474,6 +490,8 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 [ravel]: https://github.com/ravel7524/llama.cpp/tree/vulkan-gdn-cache-store
 [i-34152]: https://github.com/ggml-org/llama.cpp/issues/34152
 [pr-14903]: https://github.com/ggml-org/llama.cpp/pull/14903
+[pr-32470]: https://github.com/ggml-org/llama.cpp/pull/32470
+[pr-35836]: https://github.com/ggml-org/llama.cpp/pull/35836
 [cc]: https://chipsandcheese.com/2024/04/08/intels-ambitious-meteor-lake-igpu/
 [bc250]: https://github.com/TechMakesArt/llama.cpp-bc250
 [np-threads]: https://numpy.org/doc/stable/reference/thread_safety.html

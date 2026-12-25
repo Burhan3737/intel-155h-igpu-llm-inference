@@ -1,6 +1,6 @@
 # Is there a better helper than our DFlash for Qwen3.5-9B?
 
-**Yes: DFlux. It passed all limits on 24 December 2026, so it gets a timed run.** Our own results are in "Measured here". The section after it shows whether the planned engine changes also work with DFlux. Everything from "How I compare helpers" on is the web research from before the counts: other people's figures, measured on their hardware, and my predictions as they were.
+**Yes: DFlux. It passed all limits on 24 December 2026, so it gets a timed run.** Our own results are in "Measured here". The section after it shows whether the planned engine changes also work with DFlux. Everything from "How I compare helpers" on is the web research from before the counts: other people's figures, measured on their hardware, and my predictions as they were. Only section 5 is newer, from 25 December: it found no other helper worth a count.
 
 **DFlux has not been timed yet.** Unless marked as measured, every speed for this laptop (Core Ultra 7 155H, one 32 GB RAM stick) is calculated from counts.
 
@@ -113,7 +113,7 @@ Calculated for the cool laptop. The times of the single steps come from the GPU 
 3. **Before keeping a shape from P7:** the guessing time too. The planned test runs the 9B alone, but two of the switches also change the helper's matrices (`GGML_VK_MMVQ_SUBGROUP`, `GGML_VK_MMVQ_LARGE_M`). A third one, `GGML_VK_RM_STDQ_INT`, changes all matrices of the helper and the 48 tiny 8-bit ones of the 9B, which take about 3 ms per pass. No planned test covers it.
 4. **When building N10:** its second file (the further columns) must be used for the 9B only, like the first. DFlux has a word table of its own with fewer rows, so the file would not fit there.
 
-**From here on: the research from before the counts.**
+**From here on: the research from before the counts,** except for section 5.
 
 ## How I compare helpers
 
@@ -144,7 +144,7 @@ Usable tokens on ordinary text, measured by others unless marked. "Temp." is the
 | **Our DFlash** (z-lab, June), for comparison | z-lab with Modal, Apache-2.0 | Alpaca 3.05, MT-Bench 3.66. With 7 guesses 2.93 and 3.39 (calculated) | 15 guesses, temp. 0, thinking off (DForkTree paper) | Yes |
 | **[DFlux](https://huggingface.co/SJTU-DAI-Sys/Qwen3.5-9B-DFlux)**, 2.44 GB | Shanghai Jiao Tong University. Code Apache-2.0, **no licence stated for the weights** | Alpaca **3.61** at temp. 0 and 3.45 at temp. 1. MT-Bench **3.81** at temp. 1 | 7 guesses. Thinking not stated, off in the published test scripts | **Yes, tested here,** after renaming and converting. Made for SGLang |
 | **[DFlash2 by SpaceB-Lab](https://huggingface.co/SpaceB-Lab/Qwen3.5-9B-DFlash2)**, 2.94 GB | SpaceB-Lab, Melbourne, Apache-2.0 | About 3.2 over 104 prompts. Chat about 3.1, creative 2.4, long documents 2.3-2.8 (derived from speedups) | 7 guesses, temp. 0, [tested by FastFlowLM](https://huggingface.co/FastFlowLM/Qwen3.5-9B-DFlash2-NPU2) on an AMD NPU. Its maker gives no figures | **Yes, tested here,** after converting |
-| **[FoRE](https://huggingface.co/byadecha/Qwen3.5-9B-FoRE)**, 2.10 GB | UNC Charlotte, Apache-2.0 | MT-Bench 4.45, but only with 8 alternative chains checked at once, which is far too slow here. **Not measured as a normal helper** | Temp. 0, thinking not stated | Yes, after converting |
+| **[FoRE](https://huggingface.co/byadecha/Qwen3.5-9B-FoRE)**, 2.10 GB | UNC Charlotte, Apache-2.0 | MT-Bench 4.45, but only with 8 alternative chains checked at once, which is far too slow here. **Not measured as a normal helper** | 15 guesses, temp. 0, thinking not stated. More in section 5 | Yes, after converting |
 | [EAGLE-3 by yuyijiong](https://huggingface.co/yuyijiong/Qwen3.5-9B-Eagle3) | One person, Apache-2.0 | MT-Bench 2.45 with 3 guesses, 2.80 with 7 | Temp. 0, thinking not stated | Not checked, too weak |
 | [Flow-Drafter v2](https://huggingface.co/selimaktas/Flow-Drafter-9B-v2) | One person, Apache-2.0 | MT-Bench 2.05 | 5 guesses, temp. 0, thinking not stated | No, vLLM only |
 | [ChainFlow](https://arxiv.org/abs/2611.08669) | Research paper | 2.66 over all its text types | Tree of 32 guesses, temp. 0, thinking not stated | No, vLLM only |
@@ -152,7 +152,7 @@ Usable tokens on ordinary text, measured by others unless marked. "Temp." is the
 
 **Also checked**
 
-- **MTP heads:** every one I found is Qwen's original head again. I found no retrained one.
+- **MTP heads:** up to 24 December, every one I found was Qwen's original head again. One retrained head has turned up since, DLoop-MTP (section 5).
 - **Helpers that place branches** ([DForkTree](https://arxiv.org/abs/2611.12356), DDTree) get 4.1-4.3 usable tokens on Alpaca with thinking off, but they check 32 guesses per pass. Such a pass takes about 3-3.7 times as long as one token here, so at most about 1.3x would be left (calculated). Our own version with 7 places is idea N4.
 - **Copies of z-lab's draft:** modal-labs (the same June version), unieai and alhparsa (the older April version).
 - **A 2-bit copy of our draft** (MikhailSt, 0.57 GB) comes without results. Our own 2-bit test lost 12-18% of the tokens.
@@ -298,6 +298,46 @@ python -B results\feasibility\run_config.py run dflux-7-98k-thinking --work <wor
 ```
 
 **Deleted afterwards:** the renamed copy of DFlux and the two BF16 files, 7.8 GB together. Steps 2 and 3 make them again.
+
+## 5. Newer helpers, and branches with more places (25 December 2026)
+
+**Web research only: nothing was downloaded, counted or timed.** Figures come from the makers' own pages and papers unless marked as calculated or guessed. Most papers were read through automatic summaries. A rival has to promise more than DFlux: 3.17 usable tokens on the 12 ordinary prompts (E042), and 3.61 on Alpaca in its makers' own test, with 7 guesses.
+
+**Result: no published helper for this 9B is worth a count now.** These were missing above, or covered only in part:
+
+| Helper | Guesses, size, licence | Usable tokens, by its makers | Runs in b13683? (judged by its form, not tried) | Verdict |
+|---|---|---|---|---|
+| [FoRE](https://huggingface.co/byadecha/Qwen3.5-9B-FoRE), October | 15; 2.10 GB; Apache-2.0 | With 8 alternative chains per round: MT-Bench 3.46 (plain DFlash) → 4.45, average of 7 tests 5.78 → 6.87. With a second helper pass: 8.84. **For a single chain: no figure** | Yes, as DFlash, without renaming | Trying 8 chains explains about 21 of the 29% on MT-Bench, so its training brings perhaps 6-10% (rough calculation). DFlux brings 17% (E042). Under 5% that FoRE beats it (guess): only a free test of N5 |
+| [DLoop-MTP](https://huggingface.co/naver-ai/DLoop-MTP-Qwen3.5-9B) by NAVER, October ([paper](https://arxiv.org/abs/2610.07659)) | 3, or up to 51 while it is sure; 0.49 GB; none stated for the weights | Alpaca 2.78 (Qwen's own head) → 2.81 with 3 guesses, 3.41 with up to 51 | Yes, as MTP | The first retrained MTP head for this 9B, but behind DFlux on ordinary text |
+| [MMFlash](https://huggingface.co/FSCCS/Qwen3.5-9B-MMFlash), November ([paper](https://arxiv.org/abs/2611.18482)) | 15; 2.10 GB; Apache-2.0 | 4.95 (plain DFlash) → 5.60 in seven tests with images. None for text | Yes, as DFlash | Trained on questions about images |
+| [DLite](https://huggingface.co/SJTU-DAI-Sys/Qwen3.5-9B-DLite) by DFlux's makers, October | 7; 2.45 GB; none stated | None for the 9B. With Qwen3-4B, DFlux is ahead in all ten tests (Alpaca 4.03 against 3.56) | No | Weaker than DFlux |
+| [FuseSpec](https://huggingface.co/jyohukuchan/Qwen3.5-9B-FuseSpec), 24 December ([paper](https://arxiv.org/abs/2612.37709)) | Blocks of 8 in up to 8 branches; 0.40 GB; Apache-2.0 | 2.68 with 4 branches, 2.12 on chat | No | 22-39% behind a DFlash2 helper, by its own page |
+
+- **Known helpers in new packages:** FastFlowLM's file for AMD's AI chips is SpaceB's DFlash2 (E043). The EAGLE-3 files by BLR2 and dobriak come without figures; one of them was counted in E003 (1.98 usable tokens). The smaller and 4-bit files found are copies of z-lab's draft.
+- **Not found for this 9B:** DSpark, a DFlash2 by z-lab, Red Hat or vLLM, a second version of DFlux, a helper with 11 guesses, or one trained for branches. NVIDIA's SoloSpec and [LinearSpec](https://arxiv.org/abs/2612.02985) are only announced. Searched: Hugging Face's lists, and the newest 100 papers on drafting (back to 29 November).
+
+### Branches with more places (N25, E103)
+
+- **E103 already chooses its places by the newest published rule for this kind of helper:** the helper's odds multiplied along each path, the most likely places first ([PASTree](https://arxiv.org/abs/2612.38485), 23 December). DFlux's makers publish nothing about branches (paper, README and file list of their code).
+- **But little of such a gain arrived as speed elsewhere.** Two papers tested nearly the same combination, on much faster chips: a DFlash2 helper with 7 guesses, and Qwen3.8-27B, which carries the same kind of running state as the 9B (a summary that changes with every token).
+
+| Paper | Places | Usable tokens against 7 guesses in a row | Speed against 7 guesses in a row |
+|---|---|---|---|
+| PASTree | 24 | +22% | +5%, and slower without its own new GPU program for the running state |
+| [PlateauTree](https://arxiv.org/abs/2612.40521), 24 December | 15 | Chat +12%, questions about images +17 to +28%, school maths -8%, code -18% | **2-29% slower in every test with one user** |
+
+- **What this means for N25: E104 alone does not settle it.**
+  - With 8 more tokens per pass, PlateauTree's rounds got 16-37% longer (calculated from its tables). E103 allows about 10% here, 22 of 212 ms.
+  - E104 times 16 tokens in a row, so the cost of the branches themselves comes on top. E103 counts 5 ms for them, an estimate made for 7 places ([branching drafts](branching-drafts.md)). With 15 places, more updates of the running state repeat, so perhaps 7 ms (guess). Then each token above 8 may cost only 1.9 instead of 2.1 ms (calculated).
+  - **How many updates repeat can be counted on the recording,** in seconds and without an engine.
+  - In favour of this laptop: that step takes only 2.3 of 205 ms per pass here (E031), so the loss may be smaller than in the papers (guess).
+- **Small extras, none of which changes the plan:**
+  - Word statistics bring 0.7% beside the helper's own pair scores and 1.9% in their place ([DForkTree](https://arxiv.org/abs/2611.12356), appendix H, Qwen3.5-4B).
+  - A number of places that changes from round to round brought about as much as the best fixed one ([CaDDTree](https://arxiv.org/abs/2606.01813)).
+  - Sharper or flatter odds saved 10-14% of the passes, but with 256 places and other helpers ([paper](https://arxiv.org/abs/2612.04869)). Here, 0-2% are likely (guess). The recording can show that as well.
+- **Training a helper for branches** brought 6.4% with Qwen3-4B ([TreeSpark](https://arxiv.org/abs/2610.20175)).
+- **The best hint for N5 and N12 is [DASH](https://arxiv.org/abs/2612.38234)** (23 December, Qwen3.8-27B): branches, the states of rejected guesses and a second helper pass give 7.07 instead of 4.37 accepted guesses, but only 4-9% more speed on an H200. Leaving out one part at a time shows 13% for the branches and 5% for the rejected states. It names no weights or code.
+- **Not verified:** that any of these files converts, whether thinking was on in most of these tests, and which chip PASTree used for the 27B.
 
 ## Side finding: thinking on (C8, E044, E045)
 

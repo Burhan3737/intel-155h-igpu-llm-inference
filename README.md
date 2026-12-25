@@ -45,7 +45,7 @@ Here, the model wrote for 30 minutes without a pause, and everything after the f
 
 | Setup | Tokens per second | Speedup | Power of the chip |
 |---|---|---|---|
-| llama.cpp, default settings (two runs) | 4.8 and 4.7 | 1x | 18 W |
+| llama.cpp, default settings (three runs) | 4.8, 4.7 and 4.8 | 1x | 18 W |
 | llama.cpp on the processor only | 4.2 | 0.9x | 28 W |
 | With DFlash | 10.4 | 2.1x | 23 W |
 | **With DFlux, a newer helper** | **10.9** | **2.2x** | 23 W |
@@ -101,7 +101,7 @@ The last column shows how I know. *Timed* means whole answers, a *short test* on
 | DFlash2, a newer helper | One such file, on my own 5 prompts: no clear gain | Counted |
 | Accepting guesses that are almost right | Only 2-4% more tokens per check on facts, summaries and stories, and it changes the answers | Counted |
 | Several guesses for the same word, 7 in total | 9% faster on such texts with DFlux, 9.9% with DFlash. I had asked for 10%, because it needs a lot of new code | Calculated |
-| Several guesses for the same word, 15 in total | 22% more right guesses, but checking 16 words takes 259 instead of 174 milliseconds. I had expected 207. So writing would get slower, not faster | Counted and timed in a short test |
+| Several guesses for the same word, 15 in total | 22% more right guesses, but checking 16 words takes 208 instead of 174 milliseconds, even with the best setting. So short answers would hardly get faster. Long texts are still open | Counted and timed in a short test |
 | A coarser word list in the big model | 4% faster without a helper. I had asked for 5%, but I may still combine it with other changes | Short test |
 | A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. I had allowed none. A changed version passed, see above | Counted |
 | Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower | Short test |

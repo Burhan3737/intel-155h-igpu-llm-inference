@@ -19,13 +19,13 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 |---|---|---|
 | 1 | **The rest of the first night** ([plan](../results/e047-e048/plan.md)): DFlux's long run once more, between two runs of `server-default` (E047) | About 2 h |
 | 2 | **Without timing.** Done: a new recording of DFlux's rounds, which confirmed the count of branches with more places (E117, new idea N25). Still open: the check that the own engine changes alter no result (E038). Reading back the texts of the long runs and of the official session (E113). The usable tokens on about 100 more prompts (E112) | About 5 h |
-| 3 | **Does the heat of the chip slow the RAM in long texts?** (E108). Done before it: what more tokens in a pass cost (E104, E107). They cost far more than expected, so branches with more than 7 places (N25) do not pay on the cool laptop | About 1 h 20 min |
-| 4 | **If heat is the reason, ways to make less of it:** a shape of the GPU program that needs 9% less energy (E119), and settings of Windows (E110). E109, more tokens in a pass on the hot laptop, is on hold after E104 | About 45 min, and up to 2 h 20 min for E110 |
+| 3 | **Does the heat of the chip slow the RAM in long texts?** (E108). Done before it: what more tokens in a pass cost (E104, E107, E120, E121). Even with the best shape of the GPU program, branches with more than 7 places (N25) do not pay in short answers | About 1 h 20 min |
+| 4 | **If heat is the reason, ways to make less of it:** a shape of the GPU program that needs 9% less energy (E119), and settings of Windows (E110). **In the same program: do more tokens in a pass pay in long texts?** (E109) | About 65 min, and up to 2 h 20 min for E110 |
 | 5 | What limits a pass, the RAM or the graphics unit: files with 3 and 6 bits (E111), and the SYCL build (E115). Both belong to Phase 1 and need its new test scripts, see below | About 1 h 10 min |
 | 6 | **The own engine changes in whole answers, a night of its own** ([plan](../results/own-builds/plan.md)): all of them together twice, and once without N10 (E089, E092). The runs without P7, without P10 and with every change off wait, because one round cannot show the 1-8% expected there. A third round follows only if all changes together pass | About 4 h 25 min, and 35 min for reading the texts back. Up to 3 h of checks come before it, mostly E038 |
 | 7 | Row 13: MiniCPM5, a mixture-of-experts model, with one question (block 13a). All 20 prompts (13b) follow only if the result is close to the limit for row 14 | About 1 h |
 | 8 | **The rest of Phase 1,** as an unattended batch | About 20 h, and 2 h for checking the memory |
-| 9 | **The best of the new ideas,** earlier if it is ready. Candidates: one small word table for both models (N19). Branches with up to 15 places (N25) only if a changed GPU program makes the tokens above 8 much cheaper, which is being looked at. Each build needs an approval of its own | Depends on the idea |
+| 9 | **The best of the new ideas,** earlier if it is ready. Candidates: one small word table for both models (N19). Branches with up to 15 places (N25) if E109 shows that they pay in long texts, perhaps with a changed GPU program, which is being looked at. Each build needs an approval of its own | Depends on the idea |
 | 10 | Final check of the winner on the held-out prompts, with both quality checks | About 4 h (calculated) |
 | 11 | E101, at the very end, because it can leave the laptop slow | 2 min |
 
@@ -40,10 +40,10 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 | DFlash today | 2.39x, **measured** (three rounds) | 2.12x, **measured** (one round) |
 | DFlux today | 2.79x, **measured** (one round) | 2.20x, **measured** (one round) |
 | DFlux with P7, P10 and N10 | about 3.2x | about 2.5x |
-| DFlux with these three and branches with 15 places (N25) | Slower than without them (E104) | Hardly faster at today's price of a pass. The earlier 2.7-2.9x assumed 2-3.5 ms for each token above 8, and 10.6 were measured on the cool laptop |
+| DFlux with these three and branches with 15 places (N25) | About the same as without them (E120) | Open until E109. The earlier 2.7-2.9x assumed 2-3.5 ms for each token above 8 |
 
 - **So by calculation, 3x in long texts takes much more than the three changes,** for example a cooler laptop, one small word table for both models (N19) and a cheaper pass. At today's cost of a round, it takes about 4.8 usable tokens per round. DFlux gets 3.67.
-- **Branches with 15 places were the best candidate until 25 December, 12:15.** They still bring 22% more usable tokens (E117), but a pass of 16 tokens takes 259 instead of 174 ms (E104), not 207 as expected.
+- **Branches with 15 places were the best candidate until 25 December, 12:15.** They still bring 22% more usable tokens (E117), but a pass of 16 tokens took 259 instead of 174 ms (E104), not 207 as expected. **With another shape, it is 208 ms (E120).** So they are open again for long texts (E109).
 - **The earlier outlooks for long texts were too high.** Before the first result, they gave 2.95x and 3.05x for DFlux, and 3.4x and 3.6x with the three changes ([stops.md](../research/stops.md)).
 - **Likely reason, not proven:** with a helper, the chip draws 23 instead of 18 W, and the hotter the laptop, the less its RAM lets through, also for the processor alone. E108 tests it. If it is right, only fewer bytes per usable token (N10, N19, N25) and less heat (E110) help much in long texts.
 - **With thinking on,** 3.00x takes about 4.6 usable tokens per round with DFlash, and 4.2 are predicted. So the count comes first (E048).

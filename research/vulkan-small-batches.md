@@ -4,13 +4,14 @@
 
 **What changed:** on 24 December, the usable tokens with 11 guesses were counted with the real engine (E032), and the fix was built (patch 0001, `engines\VERSIONS.md`). **On 25 December, a [new section](#new-9-to-16-tokens-with-all-three-patches-25-december) was added** on passes of 9 to 16 tokens together with patches 0002 and 0003. It corrects the expected costs. The test for it is ready (E104). Later that morning, a part on [what else changes above 8 tokens](#what-else-changes-above-8-tokens) followed, and a second test, for the hot laptop (E109).
 
-**Measured since (25 December, 12:03 to 12:27; E104, E107 and E120): the costs calculated below for more than 8 tokens are too low.** On the cool laptop, with all three patches, in ms per pass:
+**Measured since (25 December, 12:03 to 12:40; E104, E107, E120 and E121): the costs calculated below for more than 8 tokens are too low.** On the cool laptop, with all three patches, in ms per pass:
 
 | Shape | 8 tokens | 12 | 16 | 16 tokens, as calculated below |
 |---|---|---|---|---|
 | 2 rows, large groups (confirmed with 8 tokens) | 174 | 211 | 259 | 194 |
 | 4 rows, large groups | 176 | 225 | 400 | 186 |
-| **2 rows, small groups** (one run) | 183 | 195 | **214** | about 211 |
+| 2 rows, small groups (four runs) | 183 | 194 | 214 | about 211 |
+| **2 rows, small groups, but large ones for matrices of up to 32 rows** (four pairs) | 182 | 192 | **208** | - |
 | 4 rows, small groups (one run) | 193 | 220 | 338 | about the same as large groups |
 
 So large groups are only the best choice up to 8 tokens. Above that, small groups with 2 rows are much faster, probably because the inputs of all tokens then still fit into the first cache. 4 rows run into a limit, probably the registers. **What still holds:** the cause of the jump at 9 tokens, and the way around it.

@@ -21,10 +21,11 @@ Every numbered test, what it changes and what to watch for. Last updated 2026-12
 | 2 | **New idea:** the smaller word table (N10). Its changed form passed on new texts (E046), and the build with it exists. Next: E086, whether this build makes the same choices with the 9B. It is part of the first night in step 3, or comes in a longer break before it | About 17 min, 28 at most |
 | 3 | The second merge of the harness, then **the first night** ([plan](../results/e047-e048/plan.md)): DFlux (N11) with quick quality check, first timed run, a recording of its rounds (E049-E052) and the first headline round (E047). Also the count for E048, E086 of step 2 and the check E038 of step 4 | About 8 h 10 min |
 | 4 | **Our own engine changes:** the second part of E036 (P7), its effect on the helper (E084), P10 (E037) and further shapes (E085), then the check that no result changes (E038). E053 (N17) only if E036 fails | About 9 min, then up to 100 min |
-| 5 | Thinking on (C8, E048), **a night of its own** ([plan](../results/e047-e048/plan.md)): both sides are measured for the same time, at least 160 minutes | About 9 h 15 min, and 65 min for reading the texts back |
-| 6 | Row 13: MiniCPM5, a mixture-of-experts model (blocks 13a and 13b) | About 2 h 45 min |
-| 7 | **The best of the new ideas** from the rounds that run beside all these steps | Depends on the idea |
-| 8 | Final check of the winner on the held-out prompts, with both quality checks | About 4 h (calculated) |
+| 5 | **The same engine changes in whole answers, a night of its own** ([plan](../results/own-builds/plan.md)): all of them together, and each one left out once (E089-E093). One round chooses the setup. What a single change brings gets confirmed with rounds 2 and 3, and only if all of them together pass | About 5 h 40 min |
+| 6 | Thinking on (C8, E048), **a night of its own** ([plan](../results/e047-e048/plan.md)): both sides are measured for the same time, at least 160 minutes | About 9 h 15 min, and 65 min for reading the texts back |
+| 7 | Row 13: MiniCPM5, a mixture-of-experts model (blocks 13a and 13b) | About 2 h 45 min |
+| 8 | **The best of the new ideas** from the rounds that run beside all these steps | Depends on the idea |
+| 9 | Final check of the winner on the held-out prompts, with both quality checks | About 4 h (calculated) |
 
 **The recording of DFlux's rounds** (`research\record_rounds.py`) runs right after DFlux's first timed run, which is part of E047, if DFlux passed the quick quality check and was faster than our DFlash in that run. Otherwise it waits for the result of the headline round. It counts guesses and times nothing, so this order changes no prediction and no limit. It starts with 11,500 MiB of free RAM, and its last part (E052) needs 13,500 MiB.
 

@@ -1,0 +1,53 @@
+# How much faster our own engine changes make whole answers (E089 to E093), for results\phase-1\session.py. Reasons, commands and rules:
+# plan.md. The words mean the same as in results\phase-1\blocks.toml and results\e047-e048\blocks.toml.
+#
+# This list assumes that DFlux has won E047, and that P7, P10 and N10 have passed their own tests. If not, or if N16 joins as a fourth change,
+# correct it as described at the top of new-entries.toml. test_own_builds.py finds what does not fit.
+
+title = "Our own engine changes in whole answers"
+task = "Our own engine changes, please keep the laptop quiet (results\\own-builds\\plan.md)"
+intro = """The plan: [plan.md](plan.md). The predictions and limits: rows E089 to E093 of the [ledger](../../experiments/LEDGER.md).
+
+**One RAM stick, one round.** It chooses the setup for the final check. It is no result to publish, and a difference under 10% says nothing about a \
+single change. "Change" is always better above 1.00x. A setup without one of the changes is compared with all of them together: 0.95x means that it \
+is 5% slower without this change. `compare` in the harness shows every comparison in full."""
+
+[[block]]
+id = "questions"
+title = "Our own engine answers the ten questions"
+ledger = ["E089"]
+quality = [
+    { run = "server-both-dflux-all", min = 5 },
+    { run = "server-both-dflux-no-p7", min = 5 },
+    { run = "server-both-dflux-no-p10", min = 5 },
+    { run = "server-both-dflux-no-n10", min = 5 },
+    # { run = "server-both-dflux-no-n16", min = 5 },
+]
+
+[[block]]
+id = "headline"
+title = "Continuous writing"
+ledger = ["E089", "E090", "E091", "E092", "E093"]
+kind = "headline"
+after = ["questions"]
+repeat_disturbed = true
+rule = "see plan.md"
+runs = [ # all changes together come in the middle of the setups that are compared with them
+    { run = "server-default", min = 35.5 },
+    { run = "server-igpu-dflux-blocktime1", min = 35.5 },
+    { run = "server-both-dflux", vs = "server-igpu-dflux-blocktime1", min = 35.5 },
+    { run = "server-both-dflux-no-p7", vs = "server-both-dflux-all", min = 35.5, passed = true },
+    { run = "server-both-dflux-all", min = 35.5, passed = true },
+    { run = "server-both-dflux-no-p10", vs = "server-both-dflux-all", min = 35.5, passed = true },
+    { run = "server-both-dflux-no-n10", vs = "server-both-dflux-all", min = 35.5, passed = true },
+    # { run = "server-both-dflux-no-n16", vs = "server-both-dflux-all", min = 35.5, passed = true },
+]
+
+[[block]]
+id = "read-back"
+title = "Reading the texts back"
+ledger = ["E089"]
+after = ["headline"]
+programs = [
+    { run = "-I -B research/read_back.py count", of = "headline", runs = ["server-default", "server-both-dflux", "server-both-dflux-all"], min = 35 },
+]

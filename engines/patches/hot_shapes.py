@@ -8,7 +8,7 @@ r"""Two questions for the hot laptop, where the RAM decides (E109 and E119). A d
 
 E119: on the cool laptop, a pass of 8 tokens with 4 rows per group needs 9% less energy than with the confirmed 2 rows and takes 1% longer (E107).
 In long texts, heat probably slows the RAM. Is the shape that makes less heat the faster one there?
-E109: with small groups of 2 rows, a pass of 16 tokens costs far less than with the large groups that are best for 8 tokens (E120). How much of the
+E109: with small groups of 2 rows for nearly everything, a pass of 16 tokens costs far less than with the large groups that are best for 8 tokens (E120, E121). How much of the
 rest disappears while the pass waits for the slow RAM? That decides whether branches with 15 places pay in long texts (E103).
 
 The passes run in blocks of about 10 minutes: the confirmed shape with 8 tokens as a warm-up, and then in turns with what is tested. Every block is a
@@ -28,7 +28,7 @@ from passes import bench, gpu_sensors
 
 FOUR = "4 rows, large"
 SHAPES = {**small_groups.SHAPES, FOUR: many_tokens.FOUR_ROWS}
-USUAL, LESS_HEAT, MORE_TOKENS = (small_groups.CONFIRMED, 8), (FOUR, 8), ("2 rows", 16)  # shape and tokens of a pass
+USUAL, LESS_HEAT, MORE_TOKENS = (small_groups.CONFIRMED, 8), (FOUR, 8), (small_groups.MIXED, 16)  # shape and tokens of a pass
 PLANS = {"both": (USUAL, USUAL, LESS_HEAT, USUAL, MORE_TOKENS, USUAL), "4-rows": (USUAL, USUAL, LESS_HEAT, USUAL),
          "16-tokens": (USUAL, USUAL, MORE_TOKENS, USUAL)}
 BLOCK, TRIAL, MINUTES = 2400, 60, 85  # passes in a block, and a limit for the whole test
@@ -104,7 +104,7 @@ def hot(s, plan, size):
         if tested == LESS_HEAT:
             s.save("E119: 4 rows instead of 2", judge_shape(blocks[i - 1:i + 2], trial))
         elif tested == MORE_TOKENS:
-            s.save("E109: what a token above 8 costs on the hot laptop, with small groups of 2 rows for 16 tokens",
+            s.save(f"E109: what a token above 8 costs on the hot laptop, with this shape for 16 tokens: {MORE_TOKENS[0]}",
                    many_tokens.judge_blocks(blocks[i - 1:i + 2], "this was only a trial" if trial else None))
 
 

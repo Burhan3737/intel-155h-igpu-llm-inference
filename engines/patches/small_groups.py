@@ -38,6 +38,7 @@ FIRST = tuple(SHAPES)  # what E120 compared
 BEST = "2 rows"
 PARTLY = {f"2 rows, large up to {n} rows": {**SHAPES[BEST], "GGML_VK_MMVQ_LARGE_M": str(n)} for n in (32, 1024, 4096)}
 SHAPES |= PARTLY
+MIXED = "2 rows, large up to 32 rows"  # what E121 chose
 PASSES, PAIRS, MINUTES = 12, 4, 20
 LIMIT_MS = 215  # E120: with 16 tokens, a shape has to be at least this fast
 SAVES_MS = 2    # E121: from here on, a mixture is used instead of small groups for everything

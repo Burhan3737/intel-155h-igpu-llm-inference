@@ -52,6 +52,13 @@ A helper gets around this. It guesses the next few tokens, and the big model che
 
 Only round 3 can show which of the two is faster overall.
 
+## Promising, but not proven yet
+
+These are two changes to llama.cpp itself. We have not timed whole answers with them yet.
+
+- **Checking guesses faster.** The graphics chip now works on two rows of the model's tables at a time, in larger groups. Checking 7 guesses then takes 177 instead of 193 milliseconds, 8% less. We measured this only once. It extends a patch from the yoga-ai project.
+- **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. In 14,113 cases, it never lost the best word. With a helper, writing should get about 6% faster (calculated).
+
 ## What did not work
 
 | What we tried | What happened on this laptop |
@@ -66,7 +73,7 @@ Only round 3 can show which of the two is faster overall.
 | Accepting guesses that are almost right | Only 2-4% more tokens per check on such texts, and it changes the answers |
 | Several guesses for the same word | 9.9% faster on such texts (calculated). We had asked for 10%, because it needs a lot of new code |
 | A coarser word list in the big model | 4% faster without a helper. We had asked for 5%, but may still combine it with other changes |
-| A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. We had allowed none. A changed version gets a new test |
+| A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. We had allowed none. A changed version passed, see above |
 | Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower |
 | Processor and graphics chip working on the same step | Together, they read RAM more slowly than the processor alone: 28.6 instead of 33.7 GB per second (to be repeated) |
 
@@ -83,16 +90,15 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 
 ## What comes next
 
-The target is 3x without breaks, with the same model file and equally good answers. If DFlux and all our planned changes work, we calculate about 2.8x, so we keep looking for new ideas.
+The target is 3x without breaks, with the same model file and equally good answers. If DFlux and all our planned changes work, we calculate about 2.9x, so we keep looking for new ideas.
 
 1. **Finish round 3.**
-2. **Test the changed rough copy of the word list.** We only time it if it no longer loses clearly better words.
-3. **Time DFlux, a newer helper.** In a count, it got 17% more tokens per check than DFlash on facts, summaries and stories, and 9% more on code and maths. We expect about 2.6x without breaks (calculated).
-4. **Test our own changes to llama.cpp.** We built a version with three small changes to its graphics code. It has not been tested yet, and we expect only a few percent. All speeds above come from official versions.
-5. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer. We expect about 2.9x (calculated).
-6. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
-7. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 6 and 7 is ready and takes about 40 hours.
-8. **Final check** of the best setup, with 20 new prompts and the full quality test.
+2. **Time DFlux, a newer helper.** In a count, it got 17% more tokens per check than DFlash on facts, summaries and stories, and 9% more on code and maths. We expect about 2.6x without breaks (calculated).
+3. **Check our changes to llama.cpp.** First we repeat the measurement and make sure that nothing is calculated wrongly. Then we time whole answers. All speeds in the tables above come from official versions.
+4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer. We expect about 2.9x (calculated).
+5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
+6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes about 40 hours.
+7. **Final check** of the best setup, with 20 new prompts and the full quality test.
 
 More: [plan](experiments/PLAN.md) and [open ideas](experiments/IDEAS.md).
 

@@ -14,8 +14,9 @@ Limits:  only for Qwen3.5 with its word table on the GPU. Helpers keep their own
          with this switch. Only 512 tokens per position get true scores, so grammars, logit biases and printed probabilities are not
          supported, and with normal randomness the choice can change slightly. A LoRA file for output.weight is ignored. In rare cases
          an answer changes: always say how many tokens differ. About 1.2 GB more RAM. Set KMP_BLOCKTIME=1 on both sides of a
-         comparison, or the processor's threads keep spinning through the next pass of the GPU. Never compiled so far.
-Build:   only llama.dll changes, which build.cmd does not build. That is why this patch has a folder of its own.
+         comparison, or the processor's threads keep spinning through the next pass of the GPU. No speed measured so far.
+Build:   only llama.dll changes: python -I -B engines\patches\llama\build.py (about 5 minutes, beside other work). build.cmd does not
+         build it. That is why this patch has a folder of its own.
 Details: research\word-table.md
 
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt

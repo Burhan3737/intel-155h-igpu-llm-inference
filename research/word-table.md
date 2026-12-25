@@ -1,19 +1,19 @@
 # A smaller copy of the word table (idea N10)
 
-**Fifth version, 24 December 2026, last change about 16:00.** The first test (E033) counts as failed. A changed form gets its own test on new texts (E046), which has not run yet. Its script has passed a dry run with made-up data. The patch is written but has never been compiled, so nobody has measured the speed of a whole engine with it.
+**Sixth version, 24 December 2026, last change about 22:30.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046). The patch for it is compiled and works with a small model. **It has not run with the 9B yet, so its speed is calculated, not measured.**
 
 Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core Ultra 7 155H, one 32 GB RAM stick.
 
 ## Answer first
 
-- **The planned form failed (E033).** With 1,024 columns and 256 candidates, the best token was lost in 21 of 13,599 test positions (0.15%), and 14 of these losses were serious. The limit allowed no serious one.
-- **A changed form may work:** many more candidates, which the processor sifts in two steps. It lost nothing in the same positions. **But I put it together after seeing them, so that is not a pass.** Its own test on new texts (E046) decides. I give it 57% to meet all limits.
-- **Expected gain, calculated from measured parts:** about 14 ms per plain token (+9%). Per round, 14 ms with DFlash, 13 with DFlux and 11.5 with MTP (+6% each). The limit is 13 ms per plain token, so it will be close.
-- **Correction:** the fourth version of this file gave 15 ms per plain token, 19 per DFlash round and 15 per MTP round. It took for granted that the engine fetches rows with a single thread, so that a patch could do it faster. The source code says otherwise. It also left out the time for waking the processor's threads.
-- **Nothing changes with DFlux, our new best helper by the counts.** The same patch works with it (read in the source code, not run).
+- **The changed form passed (E046).** On new texts, it never lost the best token in 14,113 positions. With 95% confidence, it loses at most 0.021% of all tokens, which is 1 in 4,700.
+- **Expected gain, calculated from measured parts:** 19.5 ms per plain token, so plain writing gets about 13% faster. Per round, 14 ms with DFlash and 13 ms with DFlux, about 6% each.
+- **Plain writing gains more than predicted** (14 ms), because the prediction rested on shaky times. [Details](#why-19-ms-instead-of-14)
+- **The patched engine exists:** `engines\llama.cpp-b13683-word-table\`. One command builds it in about 5 minutes. With Qwen3.5-0.8B, every step did what it should.
+- **Next:** [the patched engine with the 9B](#next-test-the-patched-engine-with-the-9b), with and without the small copy, on 30,000 tokens. That takes about 15 minutes (calculated), and nothing is timed. Only after that, its speed gets measured.
+- **The form planned first failed (E033):** 21 misses in 13,599 positions (0.15%), 14 of them serious.
 - **The texts used for fitting matter most.** Without real final states, as in the paper of 2017, 19 times as many tokens were lost. With more kinds of text, only half as many.
-- **Effort:** the patch is written, about 380 new lines. It needs its own build of `llama.dll`, but no new GPU programs, and about 1.2 GB more RAM. The model file stays unchanged.
-- **Next step:** run E046 with [one command](#how-to-run-it) in a break between benchmarks, about 12 minutes (calculated). Build only if it passes and we decide to build.
+- **It should work with DFlux, too,** our best helper by the counts. That is read in the source code, not run.
 
 **Words used here**
 
@@ -23,6 +23,185 @@ Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core 
 - **Small copy:** the same 248,320 rows with only K columns. **Rotation:** the matrix that turns the 4,096 numbers of the state into the K numbers that matter most. **Side file:** an extra file beside the model that holds both.
 - **Candidates:** the N tokens with the best rough scores. Only they are scored exactly, with the original rows.
 - **Miss:** the true best token is not among the candidates. **Hard miss:** its exact score is also more than 0.32 above the best one found. Smaller gaps are near-ties, which already flip today between passes of different size.
+
+## Result of the second test, E046 (measured)
+
+It ran on 24 December from 21:14 to 21:22. Form, texts, limits and predictions [had been fixed before](#e046-texts-and-conditions-fixed-before-the-run).
+
+| Limit, all needed | Result |
+|---|---|
+| No hard miss | Met: none |
+| At most 0.05% misses of any kind | Met: none |
+| At least 13 ms saved per plain token, all costs included | Met: 19.5 ms |
+| At least 13,000 positions | Met: 14,113 |
+
+- **Where:** 7,274 positions in prompts and other texts, 6,839 in answers of the 9B, half of them with thinking on.
+- **The closest call:** in a factual prompt, the best token came in place 2,857 of 8,192 with 1,024 columns, and in place 321 of 512 with 2,048. No other token came closer than places 1,243 and 90.
+- **The doubled number of candidates was needed.** With 4,096 and then 256, this token would have been lost. It was better by 0.30, just below a hard miss.
+- **All conditions for a valid result were met.** The calculated best token was the one that the engine wrote in 99.81% of 6,839 positions. The graphics unit picked 99.56% of the same candidates as the calculation. The library found the best token in 160 of 160 samples. One position was in danger. Other programs used 1% of the processor.
+- **Checked again afterwards** with a separate, simpler calculation: the same best token and the same place in all of 300 random positions.
+- **The answers are shorter than planned:** at most 173 tokens instead of 256, because the script limits the engine's time. So six texts from `extraction` and `rag` filled up the positions, as planned for this case.
+
+| Prediction, written before the run | | Result |
+|---|---|---|
+| Lost tokens in 13,000 positions | about 0.3 | 0 |
+| Chance that there is no hard miss | 75% | None |
+| Processor time per position | 3.4 ms (2.5-5) | 3.6 ms for the first one after a pass, 2.6 ms for each further one |
+| Saved per plain token | 14 ms (11.5-16), 75% that it reaches 13 | 19.5 ms, **above the range** |
+| Chance that it meets all limits | 57% | Met |
+
+### Why 19 ms instead of 14
+
+**The processor took as long as expected. What was off are the times of the graphics unit from E033, on which the prediction rested.** Extra time per pass with one token, as the difference of the medians:
+
+| Part | E033, 18 passes each | E046, 36 passes each |
+|---|---|---|
+| The full word table | 24.5 ms | 27.7 ms |
+| Rotation and small copy | 7.5 ms | 4.4 ms |
+| **Table minus copy** | **17 ms** | **23 ms** |
+
+- **One of E033's three turns was far off.** There, the full table seemed to take only 14 ms, in the other two 25-26. In E046, all six turns gave 25-29 ms.
+- **The new time for the table fits the RAM.** 834 MB in 27.7 ms are 30 GB/s, and that is how fast the graphics unit read while writing in E034. The old 24.5 ms would have needed 34 GB/s, which is all that this RAM delivers in practice.
+- **Still uncertain:** the passes of this one session allow 17-22 ms (95% range). My predicted range was too narrow, because it left out how much E033's times varied.
+- **The savings per round still rest on E033,** because passes with 8 tokens were not timed again. Those times look sound: medians and fastest passes agree within 0.4 ms.
+
+## The changed form
+
+| Step | Where | What |
+|---|---|---|
+| 1 | Graphics unit | Rough scores for all tokens with the small copy, 1,024 columns. They go to the processor as the full scores do today |
+| 2 | Processor | Pick the best 8,192 |
+| 3 | Processor | Add the scores of the next 1,024 columns for these, and keep the best 512 |
+| 4 | Processor | Score these 512 exactly with the original rows, and the best 16 once more without rounding the state |
+
+**Why this many candidates:** in E033, 4,096 and then 256 would have lost nothing. Both numbers were doubled as a reserve, which costs about 1.2 ms per position. E046 showed that this was needed.
+
+**When it loses a token:** only if the best token is not among the first 8,192 with 1,024 columns, or not among the first 512 with 2,048 columns.
+
+**Why the second look without rounding in step 4:** the processor library rounds the state to 8 bits. That alone changed the best token in 6 of 1,500 positions (0.4%), all near-ties. This also affects every run of the 9B on the processor, such as `server-cpu`.
+
+**Expected gain** (calculated from the measured parts, one RAM stick), in milliseconds:
+
+| | Plain, 1 position | MTP, 3 guesses | DFlash, 7 guesses | DFlux, 7 guesses |
+|---|---|---|---|---|
+| Word table today | 27.7 (E046) | 29 (in between) | 30.4 (E033) | 30.4 (E033) |
+| Small copy | 4.4 (E046) | 5.5 (in between) | 6.7 (E033) | 6.7 (E033) |
+| Positions that the server looks at | 1 | 2.73 | 3.27 | 3.59 |
+| Processor: 3.6 ms for the first of them, 2.6 for each further one (E046) | 3.6 | 8.0 | 9.4 | 10.2 |
+| Handing over the final states (assumed) | 0.3 | 0.3 | 0.3 | 0.3 |
+| **Saved** | **19.5** | **about 15** | **about 14** | **about 13** |
+| Pass or round, before → after | 168 → 149 | 210 → 195 | 237 → 223 | 236 → 223 |
+| **Gain** | **+13%** | **+8%** | **+6%** | **+6%** |
+
+- **Only positions that the server looks at cost processor time.** It compares one guess after another and stops at the first wrong one. So a DFlash round needs 3.27 positions at the median, not 8.
+- **Where the rounds come from:** DFlash and MTP from round 1 of the official session (E025 and E026, provisional). For DFlux, the positions are counted (E042) and the round is a prediction (E047).
+- **Predicted before E033:** +13%, +9% and +9% for the form planned then (plain, DFlash, MTP).
+- **Everything on the graphics unit would not work,** already with 4,096 candidates. It unpacks the rows to 32-bit numbers, 67 MB per position. With 8 positions that costs about 35 ms (calculated), more than the small copy saves.
+
+## Next test: the patched engine with the 9B
+
+**Question:** with the small copy, does the engine itself pick the same tokens as with the full table? E046 only calculated this, beside the official engine.
+
+```
+python -I -B research\word_table_engine.py full
+python -I -B research\word_table_engine.py stop
+```
+
+| | |
+|---|---|
+| **What it does** | Reads the same passes twice in the patched engine, without and with the switch, and compares the best token after every position |
+| **Texts** | All of E046 (14,113 positions). Then the answers to the 15 drawn tuning prompts from the official session (about 15,400), on which the small copy was also fitted. Then new texts from `extraction` and `rag`, until 30,000 are reached |
+| **It takes** | About 15 minutes, calculated from the reading speed in E046, and 25 at most |
+| **It needs** | An open lid, the charger, 12 GB of free RAM and the engine lock. **No quiet laptop,** because nothing is timed. But it keeps the graphics unit busy, so never beside a timed run |
+| **Early end** | Within seconds after `stop` |
+| **Result** | `results\word-table\engine.json`, without any text |
+
+**Limits, all needed:** at least 30,000 positions, no fault of the engine, no hard miss, and at most 0.05% misses. Each other best token gets one of three names:
+
+- **Near-tie:** the engine has scored both tokens exactly, and the full table rates them at most 0.32 apart. These are counted and reported.
+- **Miss:** a separate calculation of steps 1 to 3 loses this token as well. So the small copy is the reason, not the engine.
+- **Fault:** everything else, and also 512 candidates that do not fit this calculation. One in 100 positions is compared with it even if both ways agree.
+
+**Predictions, written on 24 December at about 22:30, before this engine has run with the 9B:** 0-2 misses, none of them hard, and no fault. Near-ties in 0.2% of the positions (0.1-0.4%), because the processor's exact scores differ a little from those of the graphics unit. 80% that it meets all limits at the first try.
+
+**For comparison,** the script also counts:
+
+- how often the engine without the switch picks what the official engine wrote in E046 (6,839 positions)
+- how many best tokens change without the small copy, only because a text is read in passes of 8 instead of 256 tokens
+
+**Tested without an engine:** `python -I -B research\word_table_engine_check.py --work DIR`, about a minute. With a pretend engine and the real texts, the script found all 14,113 positions of E046 again and gave the right name to five planted differences. This check also noticed ten faults that were put into the script on purpose, one at a time. **What it cannot show:** whether the calls of the real engine work with the 9B. **First step in the next break:** a dry run with Qwen3.5-0.8B and 1,500 tokens, about 2 minutes: `python -I -B research\word_table_engine.py full --work DIR`.
+
+**After that:** answers from the official server with a helper, with and without the switch. Then the speed, against the same `llama.dll` without the switch.
+
+**Idea N16 comes second.** It would sift the candidates faster, by scoring them where they lie instead of copying them first. Its condition is met: every further position costs 2.6 ms, and at least 2.0 were needed. But the first build should be exactly the form that E046 tested, so that a fault can be traced to one change.
+
+## The patch (for b13683)
+
+**File:** `engines\patches\llama\0004-llama-word-table.patch`. **Switch:** `LLAMA_WORD_TABLE=<side file>`. Without it, the engine works as before. With it, the log says once `small copy of the word table in use (LLAMA_WORD_TABLE=...)`.
+
+| File | Change |
+|---|---|
+| New: `src\llama-word-table.h` and `.cpp`, 334 lines | Loads the side file, copies the original rows from the graphics unit once at the start, and does steps 2 to 4 on the processor, with the same operations as in the test |
+| `src\models\qwen35.cpp` | The last step of the 9B uses the small copy instead of the word table |
+| `src\llama-context.h` and `.cpp` | Fetches the final states after each pass, and starts steps 2 to 4 when somebody asks for the scores of a position. Positions that nobody asks for cost nothing |
+| `src\llama-graph.h` and `.cpp`, `src\llama-cparams.h`, `src\CMakeLists.txt` | A few lines that connect the parts |
+
+- **One side file, 303 MB:** `word-table.gguf` with the rotation, the small copy, the further columns and 64 rows of the original table. The engine compares these rows with the loaded model and refuses to start if they differ. The older sketch needed two files and `--lora`. That is no longer so.
+- **RAM:** 151 MB on the graphics unit. In ordinary memory, 151 MB for the further columns, 834 MB for the original rows and up to 32 MB for final states. Together about 1.2 GB.
+- **Control:** the same DLL without the variable, so that both sides of a comparison come from the same compiler.
+- **Set `KMP_BLOCKTIME=1` on both sides of a comparison.** Without it, the processor's threads keep spinning for 200 ms after their work, so through the next pass of the graphics unit (`ggml-cpu.c`, lines 4117-4125).
+- **The processor works between two passes of the 9B, not beside one.** That matters, because just two threads that read RAM nearly halved the speed of the graphics unit (E034). One overlap remains: with DFlash or DFlux, the helper takes over the 9B's inner state on the graphics unit (3-4 ms) while steps 2 to 4 run. The two may slow each other down. That is not in the table of expected gains.
+
+### The build
+
+```
+python -I -B engines\patches\llama\build.py
+python -I -B engines\patches\llama\build.py stop
+```
+
+- **What it does:** it applies the patch to a copy of the files that it changes, compiles `llama.dll`, and puts it into a copy of the official Vulkan folder. The downloaded source and the official folders stay as they are. Neither the Vulkan SDK nor `build.cmd` is needed.
+- **Time:** 5.2 minutes on 24 December, beside other work, on the 8 efficiency cores at the lowest priority. It ends itself if free RAM falls below 4 GB.
+- **Hashes, compiler and warnings:** `engines\VERSIONS.md`
+
+| Check after the build, without the 9B | Result |
+|---|---|
+| All other files in the folder | The 52 files equal the official ones |
+| Functions in `llama.dll` | The same 286 names as in the official file. All 235 that other files need are there |
+| Official server with Qwen3.5-0.8B, without and with the switch | Starts and answers both times. The log confirms the switch |
+| 316 positions with the 0.8B, both ways | 308 times the same best token, 2 near-ties (0.002 and 0.004 apart). 6 tokens were lost, all of them in a separate calculation as well |
+| The 512 candidates that the engine picks | At least 98.4% the same as calculated. Without step 3, only 51-61% would be |
+
+**So no difference came from the engine.** The lost tokens come from the side file for the 0.8B. It was made from the table alone, without final states, and such copies lose far more (E033).
+
+### Risks
+
+1. Exact scores come from the processor instead of the graphics unit, so near-ties may flip.
+2. Only 512 tokens per position get true scores, all others get -1000. So grammars, logit biases and printed probabilities are not supported. With normal randomness, the choice can change slightly, and no test has looked at that.
+3. The start takes longer, because 834 MB are read back from the graphics unit. Not measured.
+4. The small helper Qwen3.5-0.8B does not start with this switch, because the engine takes it for the main model. We do not use it.
+5. Programs that fetch the scores of all positions at once (`llama_get_logits`) are not tested. The server does not do that, only `llama-perplexity` and `llama-imatrix` do.
+
+**How to report it:** the model file stays the same, but the last step becomes an approximation with exact re-scoring. Always give the number of differing tokens beside the speed, and never call the answers identical.
+
+## Does DFlux change anything?
+
+**No. The patch works with DFlux as it is.** I read this in the source code; nothing has been run. By the counts, DFlux is our new best helper, of the type `draft-dflash2` (`research\better-drafts.md`). It has not been timed yet.
+
+- **The saving on the graphics unit is the same,** because the 9B still scores 8 positions per pass. DFlux gets more tokens accepted, so the processor has about 0.3 positions more to do per round. That makes about 13 ms saved instead of 14.
+- **The two do not meet in the engine.** DFlux reads the inputs of some layers of the 9B, not its final states or its scores. And it has a word table of its own with 98,304 rows (`src\models\dflash.cpp`, lines 344-353). The patch leaves every helper of this type alone.
+- **`better-drafts.md` gives lower figures** (11 ms for DFlux, 13 for DFlash), because it charges the full time of the first position for every one. E046 measured both: 3.6 ms for the first, 2.6 for each further one. That file also still describes an older sketch with `--lora` and two files.
+
+### The helpers' own word tables (calculated, not tested)
+
+**Here a miss cannot change an answer,** because the 9B checks every guess. It only costs accepted guesses.
+
+| Helper | Table | Time today | Saved per round with 1,024 columns | Extra gain |
+|---|---|---|---|---|
+| DFlash or DFlux | 98,304 rows, 226 MB | about 8 ms per round | 4-6 ms | about 2% |
+| MTP, 3 guesses | 45,301 rows, 152 MB | about 5 ms per guess | about 9 ms | about 4% |
+
+- **Do this second, if at all.** Each helper needs its own final states, its own fit and extra code.
+- **For DFlux,** the small copy would have to find the best 16 tokens instead of only the best one, because its correcting step chooses among these 16 (`src\models\dflash2.cpp`, line 137).
 
 ## Result of the first test, E033 (measured)
 
@@ -55,7 +234,7 @@ Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core 
 | Rotation and small copy, 512 columns | 5.5 ms (1.9) | 3.7 (2.5-5) | 1.2 ms (1.5) | 4.3 (3-6.5) |
 | Picking the best 64 on the graphics unit | 2.7 ms (none) | 0.4 (0-1.5) | 0.6 ms (1.2) | 2 (0-9) |
 
-A whole pass with one token took 162 ms. Single values vary by 2-4 ms, so only the first two lines are reliable.
+A whole pass with one token took 162 ms. **For one token, these values were off by about 3 ms** ([E046](#why-19-ms-instead-of-14)). The last two lines are even less certain.
 
 **Times on the processor** (12:29, 6 threads, the engine's own library, per position). Another engine was probably running beside it, so these are rather too high than too low:
 
@@ -93,175 +272,6 @@ A whole pass with one token took 162 ms. Single values vary by 2-4 ms, so only t
 | Half of the fitting states, or another weighting | 1.14-1.25% instead of 0.99%, within the noise |
 | **A varying number of candidates:** all tokens close to the best rough score | **Worse than a fixed number:** 1,465 candidates on average, and still 31 misses. A fixed 1,024 loses 4. The copy underrates the best token most when the model is sure |
 
-## The changed form (E046)
-
-| Step | Where | What |
-|---|---|---|
-| 1 | Graphics unit | Rough scores for all tokens with the small copy, 1,024 columns. They go to the processor as the full scores do today |
-| 2 | Processor | Pick the best 8,192 |
-| 3 | Processor | Add the scores of the next 1,024 columns for these, and keep the best 512 |
-| 4 | Processor | Score these 512 exactly with the original rows, and the best 16 once more without rounding the state |
-
-**Why this many candidates:** in E033, 4,096 and then 256 would have lost nothing. Both numbers are doubled as a reserve, which costs about 1.2 ms per position.
-
-**When it loses a token:** only if the best token is not among the first 8,192 with 1,024 columns, or not among the first 512 with 2,048 columns.
-
-**Why the second look without rounding in step 4:** the processor library rounds the state to 8 bits. That alone changed the best token in 6 of 1,500 positions (0.4%), all near-ties. This also affects every run of the 9B on the processor, such as `server-cpu`.
-
-**Expected gain** (calculated from the measured parts, cool laptop, one RAM stick), in milliseconds:
-
-| | Plain, 1 position | MTP, 3 guesses | DFlash, 7 guesses | DFlux, 7 guesses |
-|---|---|---|---|---|
-| Word table today | 24.5 | 27 (in between) | 30.4 | 30.4 |
-| Small copy | 7.5 | 7 | 6.7 | 6.7 |
-| Positions that the server looks at | 1 | 2.73 | 3.27 | 3.59 |
-| Processor: 3.4 ms for the first of them, 2.7 for each further one | 3.4 | 8.1 | 9.5 | 10.4 |
-| Handing over the final states (assumed) | 0.3 | 0.3 | 0.3 | 0.3 |
-| **Saved** | **about 14** | **about 11.5** | **about 14** | **about 13** |
-| Pass or round, before → after | 168 → 154 | 210 → 198.5 | 237 → 223 | 236 → 223 |
-| **Gain** | **+9%** | **+6%** | **+6%** | **+6%** |
-
-- **Plain writing is close to the limit of 13 ms:** the median times give 13.3 ms, the fastest passes 16.3.
-- **The processor time is partly estimated:** 2.4 ms are measured parts, 0.3 for the rotation is calculated, and 0.7 for waking the threads after a pass is assumed. E046 measures the whole chain.
-- **Only positions that the server looks at cost processor time.** It compares one guess after another and stops at the first wrong one. So a DFlash round needs 3.27 positions at the median, not 8.
-- **Where the rounds come from:** DFlash and MTP from round 1 of the official session (E025 and E026, provisional). For DFlux, the positions are counted (E042) and the round is a prediction (E047).
-- **For the combined estimate in `CONTEXT.md`:** N10 saves about 14 ms per DFlash round, not the 24 ms used there. So 212 ms become about 222, and 2.20x becomes about 2.1x.
-- **Predicted before E033:** +13%, +9% and +9% for the form planned then (plain, DFlash, MTP).
-- **Everything on the graphics unit would not work,** already with 4,096 candidates. It unpacks the rows to 32-bit numbers, 67 MB per position. With 8 positions that costs about 35 ms (calculated), more than the small copy saves.
-
-## The new test (E046)
-
-**Form, texts, limits and predictions were fixed in `experiments\LEDGER.md` before any of the texts was read.** The test itself has not run yet.
-
-**Texts,** none of them used for fitting or in E033:
-
-1. The 20 reserve prompts of `prompt-selection.md` (places 7 to 10 of each type). The 9B reads each once and answers it twice, with thinking off and on, up to 256 tokens each.
-2. After that, texts from two categories of the same public set that no prompt of ours comes from (`extraction` and `rag`), one of each in turn, in the order of the same seed, until 14,000 positions are reached.
-
-The held-out prompts are never read. German texts (`translation`) are left out, because the fit holds none.
-
-**Fit:** on all 22,165 final states that were read for E033, so on more kinds of text than before.
-
-**Limits, all needed:** no hard miss, at most 0.05% misses of any kind, at least 13 ms saved per plain token with all costs, and at least 13,000 positions.
-
-| Prediction, written before the run | |
-|---|---|
-| Lost tokens in 13,000 positions | about 0.3 |
-| Chance that there is no hard miss | 75% |
-| Processor time per position | 3.4 ms (2.5-5) |
-| Saved per plain token | 14 ms (11.5-16), 75% that it reaches 13 |
-| Chance that it meets all limits | 57% |
-
-**The result is valid only if** all of these hold:
-
-- Our calculated best token is the one that the engine wrote, in at least 99.5% of the positions in answers.
-- The graphics unit itself picks at least 97% of the same 8,192 candidates as our calculation.
-- The engine's library finds the true best token in at least 99% of a sample.
-- At most 2,000 positions were in danger, because only so many are checked one by one.
-- Other programs use less than 5% of the processor while it is timed.
-
-### How to run it
-
-One command does the whole test. It asks nothing, so it fits into a break between benchmark runs:
-
-```
-python -I -B research\word_table_test2.py break --work DIR
-python -I -B research\word_table_test2.py stop
-```
-
-| | |
-|---|---|
-| **`DIR`** | Any folder for about 1.5 GB of temporary files |
-| **It needs** | An open lid, the charger, 12,000 MiB of free RAM, and nothing else running |
-| **It takes** | About 12 minutes, calculated from the times of E033. It ends by itself after 25 minutes at the latest, or after N with `--minutes N` |
-| **Engine lock** | Held from the first step to the last |
-| **Early end** | Within seconds after `stop`, Ctrl+C, closing the lid or unplugging the charger. Finished steps are kept: the same command with the same `DIR` goes on after them |
-
-| Step | What it does | Time, calculated |
-|---|---|---|
-| `fit` | Makes the small copy and the side file. Processor only, so it can also run before the break: `... word_table_test2.py fit --work DIR` | 1-2 minutes |
-| `engine` | Times the passes, then reads and answers the texts with the official engine | 5 minutes |
-| `count` | Counts the lost tokens. Processor only | 3-4 minutes |
-| `judge` | Times the processor's steps, compares everything with the limits and writes the result | Under a minute |
-
-- **Result:** `results\word-table\e046.json`. It holds no text of any prompt or answer.
-- **The first valid result stands.** After it, the command refuses to start. If a condition for a valid result is not met, the same command repeats only the last step.
-- **If the test passes, keep the side file:** move `word-table.gguf` from `DIR` to `models\gguf\` and list it in `models\MANIFEST.md` before `DIR` is deleted. The patched engine needs exactly this file, and `e046.json` holds its SHA-256.
-- **If it fails,** I suggest stopping: no third form on the same texts.
-
-### Dry run of the script
-
-On 24 December, 15:30 to 16:00, without the engine and with small made-up data for which the right answer is known: `python -I -B research\word_table_test2_check.py --work DIR`, 40 seconds, about 320 MiB of RAM.
-
-| Part | Compared with |
-|---|---|
-| Choosing 8,192, then 512, then 16 candidates | Sorting all tokens, also with the best token in exactly the last place that counts and one place behind it |
-| Reading and answering the real texts | A pretend engine. Every noted position has to be the right one, exactly once |
-| All steps and files, from the model to the verdict | A made-up model with 6,016 tokens. Of ten planted tokens, six have to get lost, three of them as hard misses. All other positions are compared with a plain calculation |
-| Limits, conditions, balance of the times | Values on both sides of each limit |
-| Lock, free RAM, lid, charger, stop, time limit, failing steps | Made-up steps and a lock file of its own |
-
-**Three faults found and corrected.** None of them touches the form, the texts or the limits:
-
-- **The timing of the processor's steps would have crashed** after about 85 of 165 positions. The library function that the script used takes new memory for every call, until none is left. The script now uses the same function as the patch, which uses its memory again.
-- **The old self-test could have replaced the states read by the engine,** because it wrote into the same folder.
-- **An early end at the wrong moment** could have left a half-written file that blocks every later start.
-
-**Mistakes put in on purpose:** 51, one at a time, such as a limit ten times too high or a forgotten column. The self-test first missed two of them. It was extended, and now it notices all 51.
-
-**What the dry run cannot show:** whether the calls of the real engine with 40 chats at once work, and the real times.
-
-## The patch (written for b13683, never compiled)
-
-**File:** `engines\patches\llama\0004-llama-word-table.patch`. **Switch:** `LLAMA_WORD_TABLE=<side file>`. Without it, the engine works as before. With it, the log says once `small copy of the word table in use (LLAMA_WORD_TABLE=...)`.
-
-| File | Change |
-|---|---|
-| New: `src\llama-word-table.h` and `.cpp`, 334 lines | Loads the side file, copies the original rows from the graphics unit once at the start, and does steps 2 to 4 on the processor, with the same operations as in the test |
-| `src\models\qwen35.cpp` | The last step of the 9B uses the small copy instead of the word table |
-| `src\llama-context.h` and `.cpp` | Fetches the final states after each pass, and starts steps 2 to 4 when somebody asks for the scores of a position. Positions that nobody asks for cost nothing |
-| `src\llama-graph.h` and `.cpp`, `src\llama-cparams.h`, `src\CMakeLists.txt` | A few lines that connect the parts |
-
-- **One side file, 303 MB:** `word-table.gguf` with the rotation, the small copy, the further columns and 64 rows of the original table. The engine compares these rows with the loaded model and refuses to start if they differ. The older sketch needed two files and `--lora`. That is no longer so.
-- **RAM:** 151 MB on the graphics unit. In ordinary memory, 151 MB for the further columns, 834 MB for the original rows and up to 32 MB for final states. Together about 1.2 GB.
-- **Build:** only `llama.dll` changes, so neither the Vulkan SDK nor its header files are needed, and the official `ggml-vulkan.dll` stays. `build.cmd` compiles only that Vulkan file, so this patch lies in a folder of its own and needs a build of its own. Nothing of this starts before that is decided.
-- **Control:** the same DLL without the variable, so that both sides of a comparison come from the same compiler.
-- **Set `KMP_BLOCKTIME=1` on both sides of a comparison.** Without it, the processor's threads keep spinning for 200 ms after their work, so through the next pass of the graphics unit (`ggml-cpu.c`, lines 4117-4125).
-- **The processor works between two passes of the 9B, not beside one.** That matters, because just two threads that read RAM nearly halved the speed of the graphics unit (E034). One overlap remains: with DFlash or DFlux, the helper takes over the 9B's inner state on the graphics unit (3-4 ms) while steps 2 to 4 run. The two may slow each other down. That is not in the table of expected gains.
-- **First check after the build:** score at least 30,000 tokens both ways and count the differing ones. The check "Reading the answers back" in `experiments\RULES.md` uses the same limit of 0.32, so it also finds hard misses.
-
-**Risks**
-
-1. Nobody has compiled it, so expect small errors at the first try.
-2. Exact scores come from the processor instead of the graphics unit, so near-ties may flip.
-3. Only 512 tokens per position get true scores, all others get -1000. So grammars, logit biases and printed probabilities are not supported. With normal randomness, the choice can change slightly, and the test does not look at that.
-4. The official program files take 14 functions with C++ names from `llama.dll` (`llama-common.dll`; the server 6 more). Our own `llama.dll` offers the same names only if it is built with a Microsoft-compatible compiler in release mode. If they differ, the server has to be built as well.
-5. The start takes longer, because 834 MB are read back from the graphics unit. Not measured.
-6. The small helper Qwen3.5-0.8B does not start with this switch, because the engine takes it for the main model. We do not use it.
-
-**How to report it:** the model file stays the same, but the last step becomes an approximation with exact re-scoring. Always give the number of differing tokens beside the speed, and never call the answers identical.
-
-## Does DFlux change anything?
-
-**No. The patch works with DFlux as it is.** I read this in the source code; nothing has been run. By the counts, DFlux is our new best helper, of the type `draft-dflash2` (`research\better-drafts.md`). It has not been timed yet.
-
-- **The saving on the graphics unit is the same,** because the 9B still scores 8 positions per pass. DFlux gets more tokens accepted, so the processor has about 0.3 positions more to do per round. That makes about 13 ms saved instead of 14.
-- **The two do not meet in the engine.** DFlux reads the inputs of some layers of the 9B, not its final states or its scores. And it has a word table of its own with 98,304 rows (`src\models\dflash.cpp`, lines 344-353). The patch leaves every helper of this type alone.
-- **The better helper does not make the test less important.** E046 looks only at the 9B, so its result holds for every helper.
-- **Two figures in `better-drafts.md` are lower** (11 ms for DFlux, 13 for DFlash), because that file charges the full 3.4 ms for every position. I charge 2.7 ms from the second position on, because the threads are awake by then. E046 measures both values. That file also still describes the older sketch with `--lora` and two files.
-
-### The helpers' own word tables (calculated, not tested)
-
-**Here a miss cannot change an answer,** because the 9B checks every guess. It only costs accepted guesses.
-
-| Helper | Table | Time today | Saved per round with 1,024 columns | Extra gain |
-|---|---|---|---|---|
-| DFlash or DFlux | 98,304 rows, 226 MB | about 8 ms per round | 4-6 ms | about 2% |
-| MTP, 3 guesses | 45,301 rows, 152 MB | about 5 ms per guess | about 9 ms | about 4% |
-
-- **Do this second, if at all.** Each helper needs its own final states, its own fit and extra code.
-- **For DFlux,** the small copy would have to find the best 16 tokens instead of only the best one, because its correcting step chooses among these 16 (`src\models\dflash2.cpp`, line 137).
-
 ## Why the 2-bit copy saved so little
 
 **The graphics unit is limited by the number of weights, not only by bytes.** From the GPU log of the first session and the measured pass times:
@@ -272,7 +282,7 @@ On 24 December, 15:30 to 16:00, without the engine and with small made-up data f
 | 2-bit copy, Q2_K | 1,017 million | 334 MB | about 20 ms (26.5 minus the 6.5 ms that it saved) | 17 GB/s | 51 billion |
 | For comparison: a 4-bit matrix of the 9B | 50 million | 28 MB | 0.92 ms | 31 GB/s | 54 billion |
 
-At about 52 billion weights per second the graphics unit is busy computing, however few bits a weight has. **Fewer columns cut weights and bytes alike,** so this copy does not have the same problem. The measured 6-7 ms for 1,024 columns confirm that.
+At about 52 billion weights per second the graphics unit is busy computing, however few bits a weight has. **Fewer columns cut weights and bytes alike,** so this copy does not have the same problem. The time measured in E046 fits that: 254 million weights in 4.4 ms.
 
 ## What others found
 
@@ -294,6 +304,53 @@ At about 52 billion weights per second the graphics unit is busy computing, howe
 - **A strict upper bound for the skipped part.** It has to assume the worst direction, about 55-62 times the usual size, so nearly every token would stay a candidate. A [similar attempt with 8-bit scores][tenyak] was given up. Another project does use [bounds with a 4-bit copy][zinc], but that saves little here, because all weights are still computed.
 - **More columns for frequent tokens** would save only about 1 ms more and make rare tokens worse.
 - **8 bits with half the columns** take the same time as 4 bits and lose more.
+
+## E046: texts and conditions (fixed before the run)
+
+**Texts,** none of them used for fitting or in E033:
+
+1. The 20 reserve prompts of `prompt-selection.md` (places 7 to 10 of each type). The 9B reads each once and answers it twice, with thinking off and on, up to 256 tokens each.
+2. After that, texts from two categories of the same public set that no prompt of ours comes from (`extraction` and `rag`), one of each in turn, in the order of the same seed, until 14,000 positions are reached.
+
+The held-out prompts are never read. German texts (`translation`) are left out, because the fit holds none.
+
+**Fit:** on all 22,165 final states that were read for E033, so on more kinds of text than before.
+
+**The result is valid only if** all of these hold:
+
+- Our calculated best token is the one that the engine wrote, in at least 99.5% of the positions in answers.
+- The graphics unit itself picks at least 97% of the same 8,192 candidates as our calculation.
+- The engine's library finds the true best token in at least 99% of a sample.
+- At most 2,000 positions were in danger, because only so many are checked one by one.
+- Other programs use less than 5% of the processor while it is timed.
+
+### How to repeat it
+
+One command does the whole test and asks nothing:
+
+```
+python -I -B research\word_table_test2.py break --work DIR
+python -I -B research\word_table_test2.py stop
+```
+
+| | |
+|---|---|
+| **`DIR`** | Any folder for about 1.5 GB of temporary files |
+| **It needs** | An open lid, the charger, 12,000 MiB of free RAM, and nothing else running |
+| **It takes** | About 8 minutes. It ends by itself after 25 minutes at the latest, or after N with `--minutes N` |
+| **Engine lock** | Held from the first step to the last |
+| **Early end** | Within seconds after `stop`, Ctrl+C, closing the lid or unplugging the charger. Finished steps are kept: the same command with the same `DIR` goes on after them |
+
+| Step | What it does | Time |
+|---|---|---|
+| `fit` | Makes the small copy and the side file. Processor only | 43 seconds |
+| `engine` | Times the passes, then reads and answers the texts with the official engine | 4.5 minutes |
+| `count` | Counts the lost tokens. Processor only | 2.4 minutes |
+| `judge` | Times the processor's steps, compares everything with the limits and writes the result | 12 seconds |
+
+- **The first valid result stands.** `results\word-table\e046.json` exists, so the command refuses to start. To repeat the test, move that file away first.
+- **What was kept:** the side file `models\gguf\word-table.gguf` (`models\MANIFEST.md`), and in `results\word-table\` the final states of all 14,113 positions with their notes (`e046-states.npy`, `e046-about.npy`, `e046-places.npz`). The last three are not in the repository, because git leaves out number files. The limits of N16 and N18 need them.
+- **Tested beforehand** with made-up data and a pretend engine: `python -I -B research\word_table_test2_check.py --work DIR`, 40 seconds. That found three faults in the script, all corrected before the run. None of them touched the form, the texts or the limits. Of 51 mistakes put in on purpose, it noticed all, two of them only after it had been extended.
 
 ## E033: predictions and pass limit (written before any test, unchanged)
 
@@ -363,19 +420,19 @@ If it passes, a patched engine must still show it on at least 30,000 tokens, by 
 
 ## Not verified
 
-- **No patched engine exists.** All gains are put together from parts.
-- **The patch has only been read through,** never compiled. The script for E046 has passed a dry run, but its calls of the real engine with many chats at once have never run.
-- The changed form on new texts. It was put together after the result of E033 was known.
-- How often names, numbers, other languages and long texts miss. E033 holds English and code only, short texts, thinking off. Many of its positions come from different answers to the same 15 prompts, so they are not independent. E046 adds thinking and new prompts, but no other language.
-- On the processor: the rotation for the further columns (0.3 ms, calculated), waking the threads (0.7 ms, assumed) and handing over the final states (0.3 ms, assumed). E046 measures the first two.
-- Whether the better fit with more kinds of text also holds for the largest ranks. There, only a handful of tokens count.
+- **No speed of the patched engine has been measured,** neither with the 9B nor with a helper. All gains are put together from parts, from two different sessions.
+- **That the patched engine makes the same choices with the 9B.** So far, that is shown only outside the engine (E046), and inside it with the 0.8B.
+- **How often other languages, very long texts and long answers miss.** E033 and E046 hold English and code only, and no text was longer than about 1,500 tokens.
+- **Handing over the final states** (0.3 ms, assumed).
+- **Whether the helper's takeover on the graphics unit and steps 2 to 4 on the processor slow each other down.** They run at the same time.
+- **Whether the better fit with more kinds of text also holds for the largest ranks.** There, only a handful of tokens count.
 
 ## Sources
 
 - **Papers:** [SVD-softmax][svd], [FlashHead][flash], [HiRE][hire], [ARCHead][archead], [SpecVocab][specvocab], [HiDRA][hidra]
 - **Code:** [lowrank-logit-draft][lowrank], [fork of llama.cpp][sage], [tenyak][tenyak], [zinc][zinc]
 - **llama.cpp b13683, read locally:** `src\llama-adapter.cpp` (lines 151-430, LoRA files), `src\llama-graph.cpp` (1627-1707, 1919-1951), `src\models\qwen35.cpp` (241-267), `src\models\dflash.cpp` (344-353, 668-709) and `dflash2.cpp` (116-209), `src\llama-context.cpp` (573-586, 1399-1549, 1745-1761, 2714-2948, 3192-3289), `common\sampling.cpp` (134-166, 698-730), `ggml\src\ggml-cpu\ggml-cpu.c` (2568-2572, threads for fetching rows; 4117-4125, `KMP_BLOCKTIME`) and `ops.cpp` (5416-5581), `ggml\src\ggml-backend.cpp` (94-159), `ggml\src\ggml-vulkan\ggml-vulkan.cpp` (20585-20597, picking the best N)
-- **Our data:** `results\word-table\`, `results\first-session.md`, `results\first-session\perf-logger\`, `results\drafting-ideas.md`, and the headers of the model files
+- **Our data:** `results\word-table\` (E033 and E046), `engines\build\b13683-llama\build.json` and its logs (not in the repository), `results\first-session.md`, `results\first-session\perf-logger\`, `results\drafting-ideas.md`, and the headers of the model files
 
 [svd]: https://papers.nips.cc/paper_files/paper/2017/file/4e2a6330465c8ffcaa696a5a16639176-Paper.pdf
 [flash]: https://arxiv.org/abs/2603.14591

@@ -209,6 +209,15 @@ $R/engines/ov-export/venv/Scripts/python.exe -I -m optimum.commands.optimum_cli 
 - **Tested on 2026-12-24:** all three load in b13683 with `--spec-type draft-dflash2`. Results: E042 and E043 in `experiments/LEDGER.md`.
 - **Deleted after the counts:** the steps in between, which were the renamed copy of DFlux and two uncompressed files, 7.8 GB together. How to make everything again: `research/better-drafts.md`, section 4.
 
+**q: the side file for our own engine patch 0004 (idea N10).** A small copy of the word table of (a). The patched engine uses it to find the best tokens faster. Made on 2026-12-24, 21:14, and tested in E046. License as (a): Apache 2.0.
+
+| # | File | Made from | Bytes | SHA-256 |
+|---|---|---|---:|---|
+| q | `word-table.gguf` | `output.weight` of (a), and 22,165 of its final states | 303,057,312 | `1dad030115c8e582d3587ca230345aa5fadd40e9b2696be302c44d01128c1a12` |
+
+- **It fits only (a).** It also holds 64 original rows. The patched engine compares them with the loaded model and refuses to start if they differ.
+- **How to make one again** (under a minute, processor only): `python -I -B research\word_table_test2.py fit --work DIR`. That needs `results\word-table\states-square-all.npy`, which is not in the repository, because git leaves out number files. **The result of E046 holds only for the file with this hash.**
+
 ## Notes
 
 - Licenses are the ones declared on each repo. For the limits of the LFM license, see `research/models.md`.

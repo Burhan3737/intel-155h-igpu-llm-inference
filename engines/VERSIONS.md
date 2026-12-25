@@ -1,6 +1,6 @@
 # Engine versions
 
-Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), one with our own Vulkan DLL, and one other engine, OpenVINO Model Server.
+Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), two copies of the Vulkan build with one DLL of our own each, and one other engine, OpenVINO Model Server.
 
 | Build | Directory | Used for | Run on this laptop? |
 |---|---|---|---|
@@ -8,6 +8,7 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | **Unfinished:** still warming up after 7 minutes on the clamped CPU (`results\feasibility.md`) |
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
 | Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for the first timing (E036). **Its results are not checked yet** (E038) |
+| Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | **Only with a small model,** where it did what it should. No speed measured |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
 **Vulkan**
@@ -74,9 +75,27 @@ Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\
 - **Disk space:** `engines\build\` takes 945 MB. Keep it until E038 is done, because the test program lies there.
 - **Checked so far:** the DLL loads, finds the graphics chip and contains all three switches. Every function that the DLL and the test program need from `ggml.dll` and `ggml-base.dll` exists in the official files.
 
+## Our own llama.dll
+
+Built on 24 December 2026 from 21:40:00 to 21:45:10 (5.2 minutes, 4.3 of them compiling) with `engines\patches\llama\build.py`, after E046 had passed. It contains patch 0004: with the switch `LLAMA_WORD_TABLE`, a small copy of the word table finds the best tokens (`research\word-table.md`). **Its speed is unknown, and it has not run with the 9B yet.**
+
+| File in `engines\` | Bytes | SHA-256 |
+|---|---|---|
+| `llama.cpp-b13683-word-table\llama.dll` | 3,847,168 | `b1fa3557f052f225d918666f4d5561119f9378476df9297933ee59b801fd8586` |
+| `patches\llama\0004-llama-word-table.patch` | 22,724 | `54bf57b49746301b8aa7e5f7f51e649781483c154b1bf348f91316ce17911ecc` |
+
+- **What is ours:** the folder is a copy of the official Vulkan folder, and only `llama.dll` differs. The other 52 files have the same hashes. **Patches 0001-0003 are not in it,** because they change `ggml-vulkan.dll`.
+- **Compiler:** Microsoft C++ 19.44.35227, as for our Vulkan DLL. **So compare a run with the switch only with this same DLL without it,** and set `KMP_BLOCKTIME=1` on both sides.
+- **Built beside other work:** lowest priority, only the 8 efficiency cores (mask 0x3FC), 6 compilers at once. The script does not start with less than 6 GB of free RAM and ends itself below 4 GB. `build.py stop` ends it within seconds.
+- **Compiler warnings:** five, all in lines of llama.cpp that the patch does not touch.
+- **After the build,** only remarks in the header of the patch were changed. Its code is the same.
+- **Disk space:** `engines\build\b13683-llama\` takes 113 MB. It can be deleted; the next build then takes 5 minutes again.
+- **Checked:** it offers the same 286 functions as the official file, and all 235 that the other files take from it exist. `llama-server --version` works.
+- **Checked with Qwen3.5-0.8B** and a side file made for it (`research\word_table_engine.py tiny`, 21:54-21:56): the official server starts and answers with and without the switch, and its log confirms the switch. In 316 positions, 308 best tokens were the same both ways. Two were near-ties, and six were lost by that side file, in a separate calculation as well. **None was a fault of the engine.**
+
 ## Source code for our own builds
 
-This is the source of our own `ggml-vulkan.dll`, downloaded on 24 December 2026 at 09:07 into `engines\src\`. Each archive lies in its own folder. Nothing was installed. In total 54.2 MB of downloads and 393 MB on disk.
+This is the source of our own `ggml-vulkan.dll` and `llama.dll`, downloaded on 24 December 2026 at 09:07 into `engines\src\`. Each archive lies in its own folder. Nothing was installed. In total 54.2 MB of downloads and 393 MB on disk.
 
 | Package | Archive in `engines\src\` | Commit | Bytes | SHA-256 |
 |---|---|---|---|---|
@@ -92,5 +111,5 @@ This is the source of our own `ggml-vulkan.dll`, downloaded on 24 December 2026 
 - **Checked, first two:** GitHub publishes no hash for these archives. Instead, every unpacked file was compared with the commit in the GitHub API: all 5,328 files of llama.cpp and all 89 of the headers are identical. It is the commit that the three official builds above report.
 - **Unpacked, ready for a build without internet:** `llama.cpp-b13683\src\`, `vulkan-headers-1.4.357\src\` and `shaderc-2026.4\src\`. The last three packages are unpacked in its `third_party\` folder, where `-DGGML_VULKAN_SHADERC_SOURCE_DIR=<path>\shaderc-2026.4\src` expects them.
 - **Keep these folders unchanged.** Apply patches from `engines\patches\` to a copy.
-- **Our own files:** `engines\patches\` holds three patches, the build script `build.cmd`, the test runner `passes.py` with its own tests in `test_passes.py`, and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. A fourth patch, `engines\patches\llama\0004-llama-word-table.patch`, changes `llama.dll` instead (idea N10). `build.cmd` neither applies nor builds it.
+- **Our own files:** `engines\patches\` holds three patches, the build script `build.cmd`, the test runner `passes.py` with its own tests in `test_passes.py`, and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. A fourth patch, `engines\patches\llama\0004-llama-word-table.patch`, changes `llama.dll` instead (idea N10). It has its own script, `engines\patches\llama\build.py`; `build.cmd` neither applies nor builds it.
 - **After another build,** replace the hash of the DLL above. `build.cmd` prints the new one.

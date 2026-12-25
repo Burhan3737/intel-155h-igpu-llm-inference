@@ -16,7 +16,7 @@ The same two nights also hold what fits in between: a recording of DFlux's round
 1. The official session is over, and the second merge of the harness is done.
 2. `engine_checks.py`, in the folder of the harness, has passed. In about 18 minutes, it tries continuous writing, thinking on, the near-tie check, the exam and a stopped run with the tiny model.
 3. `python -B results\phase-1\test_session.py NightList Night` passes with the merged harness. It starts no real engine.
-4. E036, E037 and E053 are done. They choose the settings for E038 and save them in `results\patches\`. Without that file, block `e038` is left out.
+4. E036, E037 and E084 are done, and E053 if E036 has failed. They choose the settings for E038 and save them in `results\patches\`. Without that file, block `e038` is left out.
 5. The ledger rows, the rules, this plan and `blocks.toml` are committed and pushed.
 6. 13,500 MiB of RAM are free. The recording needs 11,500, and its last part 13,500.
 7. The lid is open, the original charger is connected, and nobody uses the laptop.

@@ -45,7 +45,7 @@ Basis: 17 series of 300 passes without a pause ([first session](../results/first
 - **Where the extra heat of 8-token passes comes from.** They behave as if they heated the RAM 8% more than their weights explain (5-11%). That can be more traffic or heat from the chip nearby. Both fit equally well, but by the source code, their traffic grows by less than 4% ([round-anatomy.md](round-anatomy.md), section 9).
 - **Whether the processor sees the same slots.**
 
-The RAM's clock and temperature cannot be read here without administrator rights. The monitoring library of the graphics driver lists only the clocks of the graphics and media units, and Windows' counter for the RAM's power always shows 0 W. So only timing can decide.
+The RAM's temperature cannot be read here. **Corrected on 25 December at 04:05: its clock can,** through a driver from Intel that is already installed ([new-angles-cooler-ram.md](new-angles-cooler-ram.md)). At rest, it switches between 5200 and 3200 MT/s, which is 61.5%. Whether it does so in the slow slots is test E100 in the [ledger](../experiments/LEDGER.md). When this page was written, timing seemed to be the only way: the monitoring library of the graphics driver lists only the clocks of the graphics and media units, and Windows' counter for the RAM's power always shows 0 W.
 
 **Same work, hotter board: more slow slots (measured, added at 03:31).** The default wrote answers of up to 256 tokens with pauses of about 5 s in all these runs. The table shows the last ten long answers of each. TZS1 is a sensor on the board, not in the RAM, so the two do not rise exactly together.
 
@@ -225,7 +225,7 @@ These passes show it well because each prompt ends with one of them: the engine 
 - **Filling still makes sense.** The short slowdown was gone after it, and stayed away in the next 29 loads of the model within eight minutes. It takes seven seconds. And if the free memory is broken up, it should help there too.
 - **The time to hand out the memory did not follow:** 0.47, 0.52 and 0.54 s before, 0.71, 0.48 and 0.47 s after.
 
-**The rule since then:** before every run whose speed counts, the RAM is filled once, the laptop cools down, and a probe with the official `llama-bench -p 4 -n 0 -r 40` has to show at most 176 ms at the median of its last 20 passes, three tries at most.
+**The rule since then:** before every run whose speed counts, the RAM is filled once, the laptop cools down, and a probe with the official `llama-bench -p 4 -n 0 -r 40` has to show at most 176 ms, three tries at most. Since 03:51, that is the time that only one in eight of its last 20 passes stays below, no longer their median ([rules](../experiments/RULES.md#the-state-of-the-memory)).
 
 **One thing is missing, because the probe tests its own load of the model, not that of the run.** Suggested on 25 December at 03:31, before the first run of E047, and [adopted](../experiments/RULES.md#the-state-of-the-memory) at 03:35: right after each run on the graphics unit, `python -B research\stops_model.py level RUN` compares the passes of 4 tokens in the run's own log with rounds 1 and 2. **If they take over 2% longer, the run is repeated once, whatever its result.** All ten normal runs were within 0.6%, all eight slow ones at least 4.4% above. Without it, a single run per setup (E047, E089-E093) can be off by 4-16%, which is more than most of the differences it is to show. An engine with other programs for the graphics unit (P7) needs a normal value of its own.
 

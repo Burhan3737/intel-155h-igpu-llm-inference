@@ -9,7 +9,7 @@
 - **DFlux gets 17% more usable tokens per round on ordinary text:** 3.17 instead of 2.71 on 12 prompts. It is a helper made for exactly our 9B by a group at Shanghai Jiao Tong University (30 November 2026). It runs in llama.cpp b13683 once its tables are renamed; nothing has to be compiled.
 - **That would raise the median of the 20 prompts from 2.15x to 2.41x** (calculated for the cool laptop, with the short word table). The official session measured more for our DFlash, 2.39x (round 1, provisional), partly because the engine without a helper slows down within its answers there. On that scale, DFlux would reach about 2.75x, and about 2.6x in continuous writing (predictions for the timed run: E047).
 - **Better guesses alone still do not bring 3x at the median.** That takes 4.46 usable tokens per round, and DFlux gets 3.59 there. But it leaves more time per round: 3x would be reached at 196 ms, with our DFlash only at 174. Today, a round takes about 244 ms.
-- **The planned engine changes P7, P10 and N10 work with DFlux too,** as far as the source code shows. Together they would shorten a round to about 226 ms, which makes 2.60x (calculated). None of them has been built.
+- **The planned engine changes P7, P10 and N10 work with DFlux too,** as far as the source code shows. Together they would shorten a round to about 226 ms, which makes 2.60x (calculated). **Newer, from the evening of 24 December:** all three are built, and after the first tests (E036, E046) the outlook is 2.77x ([plan](../experiments/PLAN.md)).
 - **With thinking on, our present DFlash already gets 47% more on ordinary text** (E044), about 2.9x at the median of our five prompts (calculated). DFlux adds only 5% to that (E045), so our DFlash stays the helper for that comparison. For all 20 prompts with whole answers, I predict 2.9x in continuous writing (2.5-3.3, E048).
 - **DFlash2 by SpaceB gets only 5% more** than our DFlash, so we do not pursue it. DFlash2 by oneiron-dev is no step up either, according to its maker's own test.
 - **Training our own helper (N5): I still advise against renting a GPU now.** The attempt closest to our idea gained nothing on general answers. And DFlux is the free result of a far larger training run than we could pay for.
@@ -54,6 +54,8 @@ Counted on 24 December 2026 in the break after round 1 of the official session (
 **Flags for the timed run:** `-md models/gguf/qwen3.5-9b-dflux-Q4_0-d2t98k.gguf -ngld all --spec-type draft-dflash2 --spec-draft-n-max 7 --spec-draft-p-min 0`
 
 ## Do the planned engine changes work with DFlux?
+
+**Written before the first tests of these changes.** The figures below are the older ones: P7 seems to save more than assumed here (E036, not confirmed), and N10's changed form has passed (E046). The current outlook is in the [plan](../experiments/PLAN.md).
 
 **Yes, all three.** For this section, I read the source code of b13683 and calculated with logs that we already had. **Nothing was built or run for it.** Our own build was approved later for patches 0001-0003 and finished at 14:34 the same day, but nothing has been measured with it yet.
 
@@ -353,7 +355,7 @@ python -B results\feasibility\run_config.py run dflux-7-98k-thinking --work <wor
 - **The thinking mode in DFlux's paper.** It is not stated. For our choice it no longer matters, because DFlux also leads in our own count with thinking off.
 - **DFlux's licence.** None is stated for the weights. So use them only for our own measurements, never pass on a copy, and name the authors with any result.
 - **Which version of z-lab's draft the DForkTree paper tested.** I assume the June version, which is the one we use.
-- **That P7, P10 and N10 work with DFlux.** This comes from reading the source code. None of the three has been built, and nobody has started the server with `--lora` and a helper together.
+- **That P7, P10 and N10 work with DFlux.** This comes from reading the source code. All three have been built since, but none has run with DFlux yet, and nobody has started the server with `--lora` and a helper together.
 - **Guessing times,** except for our DFlash. In sections 1-4, I assumed that they grow with the data read per round, plus a few ms for extra steps. The split in "Where the guessing time goes" uses step times of the 9B, logged on the hot laptop. Its 4-bit format (Q4_K) stands in for that of the helpers (Q4_0).
 - **That `read_back.py` works with the real engine.** Its self-test uses made-up data. Its step `trial` will show it.
 - **FoRE as a normal helper.** Its maker says that it "has not been tested in other DFlash integrations".

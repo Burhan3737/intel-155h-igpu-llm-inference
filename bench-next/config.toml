@@ -238,11 +238,13 @@ smoke = true             # results go to results/smoke/, never to the real resul
 # One change each, and both sides of a comparison need the same one, for example: run server-default+random WINNER+random --rerun-first
 # thinking: a second full comparison with all 20 prompts, always reported beside the main figure with thinking off, never instead of it:
 # headline server-default+thinking NAME+thinking. The limit covers the thoughts and the answer together. An answer that reaches it is kept
-# in the record, but does not count, see "Thinking on" in README.md.
+# in the record, but does not count, see "Thinking on" in README.md. Its headline runs are measured for at least 160 minutes on both sides
+# (experiments/RULES.md, "DFlux and thinking on"): the baseline needs that long for the 20 prompts, and a faster side that stops earlier
+# would only be measured while the laptop is cooler. Raise this number if the count shows longer answers, never lower it.
 # random: the model card's settings for answers without thinking, except its presence penalty of 1.5.
 
 [variations]
-thinking = { prompt_set = "standard", thinking = true, context = 8192, max_tokens = 4096 }
+thinking = { prompt_set = "standard", thinking = true, context = 8192, max_tokens = 4096, headline_minutes = 160 }
 random = { prompt_set = "five", temperature = 0.7, top_p = 0.8, top_k = 20, min_p = 0, repetitions = 4 }
 long = { prompt_set = "five", max_tokens = 1024, repetitions = 1 }
 

@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
         n, new = len(written), len(read) - cached
         timings = {"cache_n": cached, "prompt_n": new, "prompt_ms": (t1 - t0) * 1e3, "prompt_per_second": new / (t1 - t0),
                    "predicted_n": n, "predicted_ms": (t2 - t1) * 1e3, "predicted_per_second": (n - 1) / (t2 - t1)}
-        if "--spec-type" in sys.argv:
+        if "--spec-type" in sys.argv and n > 1 and FAULT != "no-guesses":  # the first token comes from reading the prompt
             timings.update(draft_n=n, draft_n_accepted=n // 2)
         if chat:  # the reason and the timings in separate messages, the less convenient of the two possible forms
             self.event({"choices": [{"delta": {}, "finish_reason": "length" if stop == "limit" else "stop"}]})
@@ -218,7 +218,7 @@ class OpenVino(Handler):
             for text in written[sent:free]:
                 piece(text)
             sent = free
-        if DRAFTS:
+        if DRAFTS and FAULT != "no-guesses":
             n = len(written)
             log(f"Generated tokens by draft model: {n}\nAccepted token rate, %: {100 * (n // 2) / n:.4f}")
         piece("", stop)

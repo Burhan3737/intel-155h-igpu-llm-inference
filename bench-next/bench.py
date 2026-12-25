@@ -61,6 +61,7 @@ HELD_OUT = "held-out"
 WARMUP_TEXT = "Write the numbers from 1 to 40, separated by commas."
 WARMUP_TOKENS = 256  # at most, so that runs with longer answers warm up in the same way
 END_OF_THINKING = "</think>"  # with thinking on, the model writes this between its thoughts and its answer
+DRAFTED_FROM = 8  # with a draft model, an answer of this many tokens must hold guesses. In the first real runs, one of only 4 did
 STALL_S = 1.0  # a silence within an answer that is longer than this, and than STALL_TIMES the usual one, gets a warning
 STALL_TIMES = 5
 GPU_MHZ = 1950  # normal under load with an open lid: 366 of 372 readings on 2026-12-24, although Intel's library names a limit even then
@@ -324,8 +325,8 @@ def learns(run):
         "--spec-default" in run["args"]
 
 
-def config_problem(cfg, run):
-    """Why this run may not be used, or None."""
+def config_problem(cfg, run, change=None):
+    """Why this run may not be used, or None. change: the variation it has."""
     server, ovms = run["engine"] == "llama-server", run["engine"] == "ovms"
     unknown = set(run) - set(cfg["defaults"]) - set(FIELDS) - set(OWN) - OPTIONAL - {"name"}
     if unknown:
@@ -357,8 +358,11 @@ def config_problem(cfg, run):
         return "a draft model without --spec-type is silently ignored by the engine"
     if (run["guesses"] is not None) != bool(ovms and run["draft_model"]):
         return "guesses is for ovms with a draft model, and needed there; llama-server has --spec-draft-n-max"
+    usual, longer = dict(cfg["defaults"]), (change or {}).get("headline_minutes", 0)
+    if longer > usual.get("headline_minutes", 0):  # only a variation may do that: both sides of a comparison have it
+        usual["headline_minutes"] = longer
     for key in ("warmup", "rep_delay_s", "start_temp_c", "start_load_pct", "headline_warmup_minutes", "headline_minutes"):
-        if run.get(key) != cfg["defaults"].get(key) and not cfg["models"][run["model"]].get("smoke"):
+        if run.get(key) != usual.get(key) and not cfg["models"][run["model"]].get("smoke"):
             return f"{key} has to be the same for every run, or they cannot be compared"
     if not run.get("request_limit_s", 1) > 0:
         return "request_limit_s must be above 0"
@@ -429,7 +433,7 @@ def find_run(cfg, name):
     if change is None or run["engine"] != "llama-server" or run["mode"] != "standard":
         return None
     run = {**run, **change, "name": name, "base": base, "note": None}
-    problem = config_problem(cfg, run)
+    problem = config_problem(cfg, run, change)
     if problem:
         raise SystemExit(f"{name}: {problem}")
     return run
@@ -574,6 +578,7 @@ class Engine:
     image = "llama-server.exe"  # the process that does the inference
     metrics = staticmethod(llama_metrics)
     held_back = 0  # tokens whose text a server keeps back until more are written
+    guesses_in_log = False  # does only its log say how many guesses it made?
 
     def __init__(self, cfg, run, model, draft, tag):
         self.cfg, self.run, self.model, self.draft = cfg, run, model, draft
@@ -906,6 +911,7 @@ class OpenVinoServer(Engine):
     image = "ovms.exe"
     metrics = staticmethod(ovms_metrics)
     held_back = 2  # the text of a token leaves the server when two more are written, or when a line ends
+    guesses_in_log = True
     drafted = re.compile(r"Generated tokens by draft model: (\d+)\s+Accepted token rate, %: ([\d.]+)")
 
     def env(self):
@@ -1212,6 +1218,8 @@ def check_rep(m, run, speed=True, counted=True):
         raise RunError("prompt and answer do not fit in the context")
     if m.get("thinking_text") and run.get("mode") != "answer":
         raise RunError("the model was thinking, although thinking is off in this test")
+    if run["draft_model"] and not m["draft_tokens"] and m["gen_tokens"] >= DRAFTED_FROM:
+        raise RunError(f"the draft model made no guesses in an answer of {m['gen_tokens']} tokens, so this run would only show the plain model")
     if not speed:
         return warnings
     timed = run["engine"] not in compare.OWN_CLOCK  # does the engine report times of its own?
@@ -1223,8 +1231,8 @@ def check_rep(m, run, speed=True, counted=True):
         raise RunError(f"generation speed {m['gen_tps']:.2f} does not match the printed {m['printed_gen_tps']:.2f}")
     if m["gen_tps_client"] and differs(m["gen_tps"], m["gen_tps_client"], 0.05):
         warnings.append(f"client-side speed {m['gen_tps_client']:.2f} differs from {m['gen_tps']:.2f} by over 5%")
-    if (run["draft_model"] or "--spec-type" in run["args"]) and not m["draft_tokens"]:
-        warnings.append("speculative decoding was requested, but the server reported no drafted tokens")
+    if not run["draft_model"] and drafts(run) and not m["draft_tokens"]:  # these only guess when text repeats itself
+        warnings.append("drafting without a draft model is on, but nothing was guessed")
     if counted and (m.get("longest_wait_s") or 0) > max(STALL_S, STALL_TIMES * (m.get("usual_wait_s") or 0)):
         warnings.append(f"nothing was written for {m['longest_wait_s']:.1f} s in the middle of the answer, against "
                         f"{m['usual_wait_s']:.2f} s usually. Was the engine compiling, or another program busy?")
@@ -1359,7 +1367,7 @@ class Recorder:
             m, event = send()
         except AnswerTimeout as e:
             raise self.timed_out(e, name, phase, num, started, self.now(), **more) from e
-        if speed:
+        if speed or self.engine.guesses_in_log and m["gen_tokens"] >= DRAFTED_FROM:
             self.engine.add_printed([(m, event)], offset)
         return self.keep(name, phase, num, started, self.now(), m, event, speed, **more)
 
@@ -1552,7 +1560,7 @@ def together(k, jobs, workers, phase, speed=True):
             k.note(name, phase, num, a - t0, b - t0, m)  # unchecked, because the run has failed anyway
         late = [k.timed_out(e, name, phase, num, a - t0, b - t0) for e, name, num, a, b in errors if isinstance(e, AnswerTimeout)]
         raise (late or [e for e, *_ in errors])[0]  # a timeout also ends the engine for the other chats
-    if speed:
+    if speed or engine.guesses_in_log:
         engine.add_printed([(m, event) for *_, m, event in done], offset)
     reps = [k.keep(name, phase, num, a - t0, b - t0, m, event, speed, slot=event.get("id_slot"))
             for name, num, a, b, m, event in done]
@@ -1755,8 +1763,8 @@ def harness():
     return {name: sha256_file(BENCH / name) for name in CODE}
 
 
-def join_problem(cfg, runs, session, raw, final):
-    """Why these runs cannot be added to an earlier session, or None."""
+def join_problem(cfg, runs, session, raw, final, kind=None):
+    """Why these runs cannot be added to an earlier session, or None. kind: as in execute()."""
     records = (json.loads(p.read_text(encoding="utf-8")) for p in raw.glob("*.json") if compare.FILE.fullmatch(p.name))
     old = [r for r in records if r["session"] == session]
     if not old:
@@ -1769,6 +1777,10 @@ def join_problem(cfg, runs, session, raw, final):
         now = compare.settings(Sanitizer()(dict(run, repetitions=repetitions(cfg, run))))
         if any(r["config"]["name"] == run["name"] and compare.settings(r["config"]) != now for r in old):
             return f"{run['name']} had other settings in session {session}"
+        other = next((r["config"] for r in old if r["kind"] == kind == "headline" and r["config"]["headline_minutes"] != run["headline_minutes"]), None)
+        if other:
+            return (f"{other['name']} was measured for {other['headline_minutes']:g} minutes in session {session}, and {run['name']} would get "
+                    f"{run['headline_minutes']:g}. Both sides need the same time")
     return None
 
 
@@ -1897,6 +1909,8 @@ def execute(cfg, run, session, kind=None, final=False, against=None):
                 measure_ties(k, dict(against))
             else:
                 MEASURE[kind](k)
+            if run["draft_model"] and not any(r.get("draft_tokens") for r in rec["repetitions"]):  # if every answer was very short
+                raise RunError("the draft model made no guesses in the whole run")
             if kind in ("standard", "headline"):
                 rec["totals"] = totals(rec["results"], KIND_METRICS[kind])
         check_laptop(sampler)
@@ -2436,7 +2450,7 @@ def main(argv=None):
             missing = [p for p in cfg["prompt_sets"][r["prompt_set"]] if not (BENCH / "prompts" / HELD_OUT / f"{p}.txt").is_file()]
             if a.final and (r["engine"] != "llama-server" or r["mode"] not in ("standard", "parallel") or missing):
                 ap.error(f"--final: there are no held-out prompts for {r['name']}")
-        problem = a.session and join_problem(cfg, runs, a.session, raw_folder(cfg["models"][runs[0]["model"]].get("smoke")), a.final)
+        problem = a.session and join_problem(cfg, runs, a.session, raw_folder(cfg["models"][runs[0]["model"]].get("smoke")), a.final, kind)
         if problem:
             ap.error(f"--session: {problem}")
         jobs = [(r, None) for r in runs] * a.rounds

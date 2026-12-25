@@ -33,6 +33,7 @@ from unittest import mock
 import bench
 import clock_probe
 import compare
+import engine_checks
 import exam
 import gpu_sensors
 import quality
@@ -235,6 +236,16 @@ class RepChecks(unittest.TestCase):
                     {"thinking_text": "hm"}):
             with self.assertRaises(bench.RunError, msg=str(bad)):
                 bench.check_rep({**self.good, **bad}, self.run_)
+
+    def test_a_draft_model_has_to_make_guesses(self):
+        """Otherwise a run would show the speed of the plain model and call it that of the helper. A very short answer may hold none."""
+        drafted = {**self.run_, "draft_model": "d", "args": ["--spec-type", "draft-dflash"]}
+        for speed in (True, False):
+            for counted in (True, False):
+                with self.assertRaisesRegex(bench.RunError, "the draft model made no guesses in an answer of 100 tokens"):
+                    bench.check_rep(self.good, drafted, speed, counted)
+                self.assertEqual(bench.check_rep({**self.good, "draft_tokens": 7}, drafted, speed, counted), [])
+            self.assertEqual(bench.check_rep({**self.good, "gen_tokens": 1}, drafted, speed=False), [], "a warm-up of one token")
 
     def test_an_engine_without_times_of_its_own(self):
         rep = {**self.good, "prompt_tps": None, "printed_gen_tps": None}
@@ -449,6 +460,13 @@ class Configuration(Folder):
             run = bench.find_run(CONFIG, f"{name}+thinking")
             self.assertEqual((run["thinking"], run["prompt_set"], run["context"], run["max_tokens"]), (True, "standard", 8192, 4096))
             self.assertIsNone(bench.headline_problem(run))
+            # The rule of RULES.md: both sides for the same time, at least 160 minutes. Without thinking, it stays at 25.
+            self.assertGreaterEqual(run["headline_minutes"], 160)
+            self.assertEqual(run["headline_minutes"], CONFIG["variations"]["thinking"]["headline_minutes"])
+            self.assertEqual({bench.find_run(CONFIG, f"{name}{x}")["headline_minutes"] for x in ("", "+long", "+random")}, {25})
+            for change, fine in ({"headline_minutes": 200}, True), ({"headline_minutes": 10}, False), ({}, False):
+                problem = bench.config_problem(CONFIG, {**run, "headline_minutes": 200, **change}, change)
+                self.assertEqual(problem is None, fine, (change, problem))
         self.assertEqual(bench.smoke_version(CONFIG, bench.find_run(CONFIG, "server-default+thinking"))["max_tokens"], 1024)
 
     def test_time_limit_never_cuts_off_a_normal_slow_answer(self):
@@ -1485,6 +1503,32 @@ class Comparing(Folder):
         with self.assertRaisesRegex(compare.CompareError, "run a b --rounds 3"):
             compare.compare(self.dir / "raw", "a", "b")
 
+    def test_every_warning_of_the_compared_runs_is_shown(self):
+        runs = [record("ab"[i % 2], i) for i in range(3)]
+        self.compare(runs)
+        self.assertIn("\nwarnings of the harness in these runs: none\n", self.report)
+        for r, texts in zip(runs, (["CPU was 38.5% busy before the run", "started warm"], ["code measured 1: a silence"], [])):
+            r["warnings"] = texts
+        self.compare(runs)
+        ids = [r["run_id"] for r in runs]
+        self.assertIn(f"\nwarnings of the harness in these runs:\n  {ids[0]}: CPU was 38.5% busy before the run\n  {ids[0]}: started warm\n"
+                      f"  {ids[1]}: code measured 1: a silence\n", self.report)
+
+    def test_both_sides_of_a_headline_need_the_same_time(self):
+        def run(i, minutes, measured):
+            r = record("ab"[i % 2], i, kind="headline", headline={"measured_s": 60 * measured}, results={
+                p: {"gen_tps": bench.stats([20.0 if i % 2 else 10.0]), "answer_tps": bench.stats([5.0])} for p in ("code", "factual")})
+            r["config"]["headline_minutes"] = minutes
+            return r
+        self.compare([run(i, 160, 171 if i % 2 == 0 else 161) for i in range(3)], headline=True)
+        self.assertIn("\nnote: measured without pauses: A 171, 171 minutes | B 161 minutes\n", self.report)
+        self.assertNotIn("measured for longer", self.report)
+        self.compare([run(i, 160, 180 if i % 2 == 0 else 161) for i in range(3)], headline=True)
+        self.assertIn("\nnote: WARNING: one side was measured for longer.", self.report)
+        for times, text in (((160, 25, 160), "a 160 minutes, b 25 minutes"), ((25, 160, 160), "a 25 and 160 minutes, b 160 minutes")):
+            with self.assertRaisesRegex(compare.CompareError, f"did not all have the same time: {text}"):
+                self.compare([run(i, t, t) for i, t in enumerate(times)], headline=True)
+
     def thinking(self, name, order, speed, cut=()):
         """A run with thinking on. Its answers to the prompts in cut reached the token limit, at the speed of a helper that guesses circles."""
         r = record(f"{name}+thinking", order, {p: 99.0 if p in cut else speed for p in ("code", "factual", "summary")})
@@ -1736,12 +1780,18 @@ class EngineLog(unittest.TestCase):
 
 class Processes(unittest.TestCase):
     def test_stop_also_ends_grandchildren(self):
-        code = "import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);time.sleep(60)"
-        p = winsys.Proc([sys.executable, "-c", code], subprocess.DEVNULL, subprocess.DEVNULL, None, None)
-        end = time.time() + 10
-        while len(p.pids()) < 2 and time.time() < end:
+        wait = "import time;time.sleep(60)"
+        p = winsys.Proc([PYTHON, "-c", f"import subprocess;subprocess.Popen([{PYTHON!r},'-c','{wait}']);{wait}"], subprocess.DEVNULL, subprocess.DEVNULL,
+                        None, None)
+
+        def both():
+            """Windows also starts a helper for the console, and that one ends by itself."""
+            names = winsys.processes()
+            return sum(names[pid][0].lower() == Standin.image for pid in p.pids() if pid in names) == 2
+        end = time.time() + 30  # a busy laptop needs longer
+        while not both() and time.time() < end:
             time.sleep(0.1)
-        self.assertGreaterEqual(len(p.pids()), 2)
+        self.assertTrue(both())
         self.assertEqual(p.stop(), [])
         self.assertIsNotNone(p.popen.poll())
 
@@ -1804,6 +1854,12 @@ class Lab(Folder):
         self.cfg = {**raw, "defaults": {**raw["defaults"], **quick}, "engines": {k: {**v, "port": port} for k, v in raw["engines"].items()},
                     "models": {k: {**v, "path": f"{k}.gguf", "sha256": hashlib.sha256(k.encode()).hexdigest()} for k, v in raw["models"].items()},
                     "runs": {k: {**v, **quick, "env": dict(v["env"])} for k, v in CONFIG["runs"].items()}}
+        # At full speed, the stand-in finishes an answer in 80 ms, and a busy laptop may hold up the harness for longer. That does no harm
+        # except in two cases, so there it writes slowly. OpenVINO's server reports no times, and its speed would be unknown if all pieces
+        # arrived at once. And with several chats, the printed times are matched in the order in which the answers end.
+        for r in self.cfg["runs"].values():
+            if r["engine"] == "ovms" or r["mode"] == "parallel":
+                r["env"]["LLAMA_FAKE_TPS"] = "50" if r["engine"] == "ovms" else "100"
         for k in raw["models"]:
             (self.dir / f"{k}.gguf").write_text(k, encoding="utf-8")
         for folder in ("work", "experiments"):
@@ -1845,6 +1901,28 @@ class Lab(Folder):
         self.assertRegex(rec["error"], reason)
         return rec
 
+    def arrivals(self):
+        """A list that gets one entry per answer from now on: when each of its pieces came. How fast the stand-in writes depends on
+        what else the laptop is doing. But speed times time gives the tokens that the harness counted, however busy it is."""
+        came, real = [], bench.silences
+        patch = mock.patch.object(bench, "silences", lambda arrived, drafted: (came.append(arrived), real(arrived, drafted))[1])
+        patch.start()
+        self.addCleanup(patch.stop)
+        return came
+
+    def in_the_middle(self):
+        """A function that returns True from one second after the next start of an engine. For something that happens during a run: a
+        fixed time after the beginning of the test may come before the run has started, if the laptop is busy."""
+        starts, real = [], Standin.launch
+
+        def launch(engine, cmd):
+            real(engine, cmd)
+            starts.append(time.monotonic())
+        patch = mock.patch.object(Standin, "launch", launch)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return lambda: bool(starts) and time.monotonic() > starts[0] + 1
+
     def main(self, *args):
         self.out = io.StringIO()
         with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.out):
@@ -1862,6 +1940,7 @@ class RunStandard(Lab):
     def test_prompts_take_turns(self):
         for r in self.cfg["runs"].values():
             r["rep_delay_s"] = 0.3
+        came = self.arrivals()
         rec = self.ok("server-default")
         reps = rec["repetitions"]
         # Every length once, so that the engine has compiled everything; then a full answer per type; then all prompts, once each.
@@ -1872,14 +1951,16 @@ class RunStandard(Lab):
         self.assertEqual([r["number"] for r in reps[20:]], [i * 1000 + 1 for i in range(1, 21)])
         self.assertEqual([r["started_utc"] for r in reps], sorted(r["started_utc"] for r in reps))
         self.assertIsNone(reps[0]["idle_before_s"])
+        pauses = [r["idle_before_s"] for r in reps[20:]]  # a busy laptop can only make them longer
+        self.assertGreaterEqual(min(pauses), 0.29, "a pause before every answer")
+        self.assertLess(statistics.median(pauses), 0.55, "but not two")
         for r in reps[20:]:
-            self.assertAlmostEqual(r["idle_before_s"], 0.3, delta=0.25)
             self.assertEqual(len(r["output_token_ids"].split()), 40)
-        for r in reps[15:]:
+        for r, at in zip(reps[15:], came[15:], strict=True):
             self.assertGreater(min(r["temp_start_c"], r["temp_end_c"]), 10)
             self.assertAlmostEqual(r["gen_tps"], r["printed_gen_tps"], places=1)
-        # A busy laptop may delay a single answer, so only the usual one is judged.
-        self.assertAlmostEqual(statistics.median(r["first_quarter_tps"] / r["gen_tps"] for r in reps[15:]), 1, delta=0.5)
+            self.assertAlmostEqual(r["first_quarter_tps"] * (at[10] - at[0]), 10, msg="tokens in the first quarter of 40")
+            self.assertAlmostEqual(r["last_quarter_tps"] * (at[-1] - at[-11]), 10, msg="and in the last")
         self.assertEqual((rec["order"], rec["kind"], rec["start"]["warm"], rec["config"]["repetitions"]), ("interleaved", "standard", False, 1))
         self.assertEqual(len(rec["drift"]["gen_tps"]["all prompts"]), 4)
         self.assertGreater(rec["sampler_cost"]["ms_per_sample"], 0)
@@ -1932,9 +2013,9 @@ class RunStandard(Lab):
             self.assertEqual(next(csv.DictReader(f))["started_warm"], "True")
 
     def test_lost_charger_fails_the_run(self):
-        t0 = time.time()
-        with mock.patch.object(winsys, "on_ac", side_effect=lambda: time.time() - t0 < 6):
-            self.fails("server-default", "AC power was lost", tps=50)
+        lost = self.in_the_middle()
+        with mock.patch.object(winsys, "on_ac", side_effect=lambda: not lost()):
+            self.fails("server-default", "^AC power was lost during the run$", tps=50)
 
     def test_power_plan_reset_is_a_warning(self):
         event = {"time_utc": "x", "event": 12, "meaning": "m", "data": {"ProcessPath": r"C:\Windows\System32\Some.exe"}}
@@ -1945,11 +2026,6 @@ class RunStandard(Lab):
 
 class RunRules(Lab):
     """When a run may start, and what ends it."""
-
-    def lid_after(self, seconds):
-        start = time.time()
-        return mock.patch.object(winsys, "laptop", lambda: {**OPEN, "changes": []} if time.time() - start < seconds else {
-            "lid": "closed", "user": "away", "changes": [{"time_utc": "t", "lid": "closed"}]})
 
     def test_closed_lid_refuses_real_runs_only(self):
         self.laptop["lid"] = "closed"
@@ -1965,7 +2041,9 @@ class RunRules(Lab):
 
     def test_closing_the_lid_ends_the_run(self):
         for name in ("server-default", "bench-default"):
-            with self.lid_after(4):
+            closed = self.in_the_middle()
+            with mock.patch.object(winsys, "laptop", lambda: {**OPEN, "changes": []} if not closed() else {
+                    "lid": "closed", "user": "away", "changes": [{"time_utc": "t", "lid": "closed"}]}):
                 rec = self.fails(name, "the lid was closed during the run", tps=50)
             self.assertEqual((rec["laptop"]["lid"], rec["laptop"]["changes"]), ("open", [{"time_utc": "t", "lid": "closed"}]))
             self.assertEqual(rec["results"], {})
@@ -2058,9 +2136,14 @@ class RunRules(Lab):
     def test_compile_time_within_an_answer_is_a_warning(self):
         self.cfg["runs"]["server-default"]["env"].update(LLAMA_FAKE="pause", LLAMA_FAKE_ON="[Request 003001]")
         rec = self.ok("server-default", tps=50)
-        self.assertEqual([re.sub(r"1\.[5-7] s", "1.5 s", w) for w in rec["warnings"] if "nothing was written" in w],
-                         ["summary measured 3001: nothing was written for 1.5 s in the middle of the answer, against 0.02 s usually. "
-                          "Was the engine compiling, or another program busy?"])
+        waits = {f"{r['prompt']} measured {r['number']}": (r["longest_wait_s"], r["usual_wait_s"]) for r in rec["repetitions"] if r["phase"] == "measured"}
+        longest, usual = waits["summary measured 3001"]
+        self.assertGreater(longest, 1.2, "the stand-in stops for 1.5 s")
+        self.assertLess(usual, 0.1, "about 0.02 s at 50 tok/s")
+        # On a very busy laptop, another answer may really stop for over a second. Then it gets the warning, too, but no other one does.
+        self.assertEqual([w for w in rec["warnings"] if "nothing was written" in w],
+                         [f"{answer}: nothing was written for {a:.1f} s in the middle of the answer, against {b:.2f} s usually. "
+                          "Was the engine compiling, or another program busy?" for answer, (a, b) in waits.items() if a > max(1, 5 * b)])
 
 
 class RunFinal(Lab):
@@ -2069,15 +2152,20 @@ class RunFinal(Lab):
     def minutes(self, warmup, measured):
         for settings in (self.cfg["defaults"], *self.cfg["runs"].values()):
             settings.update(headline_warmup_minutes=warmup, headline_minutes=measured)
+        self.cfg["variations"]["thinking"]["headline_minutes"] = measured
 
     def records(self):
         return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((self.dir / "results" / "raw").glob("*.json"))]
 
     def test_headline_run(self):
-        self.minutes(0.05, 0.12)
+        self.minutes(0.05, 0.2)
+        # So fast that some prompts get a second answer on a busy laptop, too. The pause of normal runs is set, because it must not show here.
+        self.cfg["runs"]["server-default"]["rep_delay_s"] = 1
+        self.cfg["runs"]["server-default"]["env"]["LLAMA_FAKE_TPS"] = "5000"
         self.assertEqual(self.main("headline", "server-default"), 0, self.out.getvalue())
         rec = self.records()[0]
         warm, measured = ([r for r in rec["repetitions"] if r["phase"] == p] for p in ("warmup", "measured"))
+        self.assertLess(statistics.median(r["idle_before_s"] for r in measured), 0.3, "no pauses")
         self.assertEqual(([r["prompt"] for r in warm[:20]], {r["gen_tokens"] for r in warm[:20]}), (STANDARD, {1}))
         self.assertGreater(len(warm), 20)
         self.assertEqual({r["gen_tokens"] for r in warm[20:]}, {40})
@@ -2086,10 +2174,9 @@ class RunFinal(Lab):
         self.assertEqual(len({r["prompt_sha256"] for r in rec["repetitions"]}), len(rec["repetitions"]), "no request twice")
         h = rec["headline"]
         self.assertGreaterEqual(h["warmup_s"], 2.9)
-        self.assertGreaterEqual(h["measured_s"], 7.1)
+        self.assertGreaterEqual(h["measured_s"], 11.9)
         self.assertEqual(h["answers"], len(measured))
         self.assertIsNotNone(h["change_pct"])
-        self.assertLess(statistics.median(r["idle_before_s"] for r in measured), 0.3, "no pauses")
         # One figure per prompt: all its tokens divided by all their time.
         self.assertEqual(rec["results"]["code"]["answers"], -(-len(measured) // 20))
         for p in ("code", "reasoning-4"):
@@ -2106,7 +2193,7 @@ class RunFinal(Lab):
 
     def test_headline_run_lasts_until_every_prompt_was_answered(self):
         self.minutes(0, 0)
-        self.cfg["runs"]["server-cpu"]["env"]["LLAMA_FAKE_TPS"] = "200"
+        self.cfg["runs"]["server-cpu"]["env"]["LLAMA_FAKE_TPS"] = "50"  # against 500. On a busy laptop, a delay of 0.3 s turns those into 100
         self.assertEqual(self.main("headline", "server-default", "server-cpu", "--rounds", "3", "--rerun-first"), 0, self.out.getvalue())
         for rec in self.records():
             self.assertEqual([r["prompt"] for r in rec["repetitions"] if r["phase"] == "measured"], STANDARD)
@@ -2253,6 +2340,11 @@ class RunFinal(Lab):
         self.assertEqual(self.main("compare", *names, "--headline"), 0, self.out.getvalue())
         for text in ("Time to a finished answer, s", "Whole answers, reading the prompt included", "It needs finished headline runs of server-default and server-cpu "):
             self.assertIn(text, self.out.getvalue())
+        # Nobody can add a run with another time to this session, not even one of another setup.
+        self.cfg["variations"]["thinking"]["headline_minutes"] = 200
+        self.assertEqual(self.main("headline", "server-gpu+thinking", "--session", rec["session"]), 2)
+        self.assertIn("server-default+thinking was measured for 0 minutes in session", self.out.getvalue())
+        self.assertIn("and server-gpu+thinking would get 200. Both sides need the same time", self.out.getvalue())
 
     def test_reports_name_the_makers_of_the_helper(self):
         names = ("server-default", "server-igpu-dflux")
@@ -2263,8 +2355,35 @@ class RunFinal(Lab):
 
 
 class RunModes(Lab):
+    def test_a_helper_that_makes_no_guesses_fails_the_run_in_every_mode(self):
+        silent = "^the draft model made no guesses in an answer of "
+        for mode, more in (("standard", {"prompt_set": "short"}), ("chat", {"prompt_set": "conversation"}), ("load", {"prompt_set": "short"}),
+                           ("parallel", {"prompt_set": "parallel", "parallel": 2}), ("answer", {"prompt_set": "answers"})):
+            self.cfg["runs"][mode] = {**self.cfg["runs"]["server-igpu-dflash"], "name": mode, "mode": mode, **more}
+            tps = 100 if mode == "parallel" else None  # see setUp()
+            with self.subTest(mode=mode):
+                self.ok(mode, tps=tps)
+                self.fails(mode, silent, fault="no-guesses", tps=tps)
+        for settings in self.cfg["runs"].values():
+            settings.update(headline_warmup_minutes=0, headline_minutes=0)
+        for kind, against in (("headline", None), ("quality", None), ("exam", {"name": exam.FIRST, "references": [{"run_id": "r", "exam": {"right": 40}}] * 2})):
+            with self.subTest(kind=kind):
+                self.fails("server-igpu-dflash", silent, fault="no-guesses", kind=kind, against=against)
+        self.cfg["runs"]["ovms-gpu-dflash"]["prompt_set"] = "short"
+        for kind in (None, "quality"):  # here, only the log names the guesses
+            with self.subTest(engine="ovms", kind=kind):
+                self.ok("ovms-gpu-dflash", kind=kind)
+                self.fails("ovms-gpu-dflash", silent, fault="no-guesses", kind=kind)
+        with mock.patch.object(bench, "DRAFTED_FROM", 1000):  # as if every answer were too short to tell
+            self.fails("server-igpu-dflash", "^the draft model made no guesses in the whole run$", fault="no-guesses", kind="quality")
+        # Without a draft model, finding nothing to repeat is normal.
+        self.assertTrue([w for w in self.ok("copying-ngram-simple", fault="no-guesses")["warnings"] if "nothing was guessed" in w])
+
     def test_new_server_for_drafting_that_remembers(self):
-        self.cfg["runs"]["copying-ngram-mod"]["env"]["LLAMA_FAKE_TPS"] = "100"
+        # Long answers: a quarter has 20 rounds in 0.4 s. On a busy laptop, many of them may arrive together, but 4 are enough.
+        (self.dir / "long.json").write_text(json.dumps({"[Request": " ".join(f"w{i}" for i in range(160))}), encoding="utf-8")
+        env = self.cfg["runs"]["copying-ngram-mod"]["env"]
+        env.update(LLAMA_FAKE_ANSWERS="long.json", LLAMA_FAKE_TPS="100")
         starts, real = [], FakeServer.start
         with mock.patch.object(FakeServer, "start", lambda e: (starts.append(1), real(e))):
             rec = self.ok("copying-ngram-mod")
@@ -2272,10 +2391,12 @@ class RunModes(Lab):
         self.assertEqual(([r["prompt"] for r in measured], len(starts)), (["copy-edit", "factual"] * 5, 10))
         self.assertTrue(all(r["gen_tokens"] == 1 for r in rec["repetitions"] if r["phase"] == "warmup" and r["prompt"] != "warmup-text"))
         self.assertAlmostEqual(rec["results"]["copy-edit"]["draft_acceptance"], 0.5, delta=0.05)
-        for r in measured:
-            self.assertIsNone(r["quarter_note"])
-            self.assertAlmostEqual(r["first_quarter_tps"] / r["gen_tps"], 1, delta=0.5)
-        self.cfg["runs"]["copying-ngram-mod"]["env"]["LLAMA_FAKE_ROUND"] = "10"
+        self.assertEqual({r["gen_tokens"] for r in measured}, {160})
+        whole = [r for r in measured if r["quarter_note"] is None]
+        self.assertGreater(len(whole), 5, "a very busy laptop may spoil an answer, but not most of them")
+        self.assertAlmostEqual(statistics.median(r["first_quarter_tps"] / r["gen_tps"] for r in whole), 1, delta=0.3)
+        del env["LLAMA_FAKE_ANSWERS"], env["LLAMA_FAKE_TPS"]
+        env["LLAMA_FAKE_ROUND"] = "10"  # a quarter of the usual 40 tokens is a single round
         rec = self.ok("copying-ngram-mod")
         self.assertIsNone(rec["results"]["copy-edit"]["first_quarter_tps"])
         self.assertEqual([w for w in rec["warnings"] if "start and end" in w],
@@ -2309,10 +2430,11 @@ class RunModes(Lab):
         self.assertGreater(r["first_answer_s"]["median"], r["load_s"]["median"])
 
     def test_time_to_a_finished_answer(self):
-        on, off, capped = (self.ok(f"thinking-{x}") for x in ("on", "off", "512"))
-        texts = [[r.get("thinking_text", "") for r in rec["repetitions"] if r["phase"] == "measured"] for rec in (on, off, capped)]
-        self.assertEqual([bool(any(t)) for t in texts], [True, False, True])
-        self.assertGreater(on["results"]["factual"]["answer_s"]["median"], off["results"]["factual"]["answer_s"]["median"])
+        answers = [[r for r in self.ok(f"thinking-{x}")["repetitions"] if r["phase"] == "measured"] for x in ("on", "off", "512")]
+        self.assertEqual([any(r.get("thinking_text") for r in reps) for reps in answers], [True, False, True])
+        self.assertEqual([{r["gen_tokens"] for r in reps} for reps in answers], [{80}, {40}, {552}])
+        for r in sum(answers, []):  # the engine's own time, which includes the thinking, is a part of the whole wait
+            self.assertGreaterEqual(r["answer_s"] * 1e3, r["prompt_ms"] + r["gen_ms"])
         self.cfg["runs"]["thinking-on"]["max_tokens"] = 10
         self.assertIsNone(self.ok("thinking-on")["results"]["factual"]["answer_s"], "a cut-off answer has no finishing time")
 
@@ -2328,18 +2450,26 @@ class RunModes(Lab):
 
 
 class RunOtherEngines(Lab):
+    def timed_tokens(self, name):
+        """Runs this setup. Returns its record, and for each answer how many tokens the harness set against the time from the first to
+        the last piece of text."""
+        came = self.arrivals()
+        rec = self.ok(name)
+        return rec, [round(r["gen_tps"] * (at[-1] - at[0]), 3) for r, at in zip(rec["repetitions"], came, strict=True) if r["phase"] == "measured"]
+
     def test_openvinos_own_server(self):
-        rec = self.ok("ovms-gpu", tps=200)
+        rec, timed = self.timed_tokens("ovms-gpu")
         reps = rec["repetitions"][20:]
         self.assertEqual([r["prompt"] for r in reps], STANDARD)
         for r in reps:
             self.assertEqual((r["gen_tokens"], r["prompt_tokens_cached"], r["stop_reason"], r["prompt_tps"], r["gen_tps"]), (40, 0, "stop", None, r["gen_tps_client"]))
-        # Its first text comes with the third token, so 37 tokens are timed. Counting 39 would give 211 instead of 200.
-        self.assertAlmostEqual(statistics.median(r["gen_tps"] for r in reps), 200, delta=6)
+        # Its first text comes with the third of 40 tokens, so 37 are timed. If a busy laptop delays the first piece until the next ones
+        # are there, those are left out, too, as with a drafting round. So the largest number counts.
+        self.assertEqual(max(timed), 37)
         self.assertEqual((rec["chat_memory"], [w for w in rec["warnings"] if "timing" in w]), (["u4"], []))
         row = self.summary("standard")[-1]
         self.assertEqual((row["test"], row["engine"], row["context"], row["prompt_tps_median"]), ("all prompts", "ovms", "as needed", ""))
-        self.assertAlmostEqual(float(row["gen_tps_median"]), 200, delta=6)
+        self.assertAlmostEqual(float(row["gen_tps_median"]), statistics.median(r["gen_tps"] for r in reps), places=2)
         self.assertEqual([r["prompt_sha256"] for r in rec["repetitions"]], [r["prompt_sha256"] for r in self.ok("server-default")["repetitions"]],
                          "the same requests as for llama-server")
         self.fails("ovms-gpu", "prompt cache was used: 5", fault="cache")
@@ -2348,10 +2478,12 @@ class RunOtherEngines(Lab):
         self.assertIn("there is no tiny model", str(self.main("run", "ovms-gpu", "--smoke")))
 
     def test_drafting_with_openvinos_own_server(self):
-        rec = self.ok("ovms-gpu-mtp-n2", tps=200)
+        self.cfg["runs"]["ovms-gpu-mtp-n2"]["env"]["LLAMA_FAKE_ROUND"] = "4"
+        rec, timed = self.timed_tokens("ovms-gpu-mtp-n2")
         self.assertEqual({(r["draft_tokens"], r["draft_accepted"]) for r in rec["repetitions"][20:]}, {(40, 20)})
         self.assertEqual((rec["results"]["code"]["tokens_per_round"], rec["totals"]["all prompts"]["tokens_per_round"]), (2.053, 2.053))
-        self.assertAlmostEqual(statistics.median(r["gen_tps"] for r in rec["repetitions"][20:]), 200, delta=15)
+        # The first text comes with a whole round, tokens 2 to 5, so 35 of 40 are timed. A busy laptop may join or split rounds in a few answers.
+        self.assertEqual(statistics.mode(timed), 35)
         self.assertEqual(rec["draft_model"], rec["model"], "the helper is in the folder of the main model")
         log = next((self.dir / "results" / "raw").glob("*.engine.log")).read_text(encoding="utf-8")
         self.assertEqual(set(re.findall("guesses asked for: (.*)", log)), {"2"})
@@ -2431,7 +2563,8 @@ class RunTimeLimit(Lab):
         self.assertEqual((last["prompt"], last["number"], last["stop_reason"]), ("factual-2", 7001, "timeout"))
         self.assertGreater(last["gen_tokens"], 40)
         self.assertTrue(last["output_text"].startswith("w0 w1 ") and last["output_text"].endswith(" again"))
-        self.assertAlmostEqual(last["wall_ms"], 3000, delta=1500)
+        self.assertGreater(last["wall_ms"], 2900)
+        self.assertLess(last["wall_ms"], 20000, "a busy laptop may need longer to end the engine")
         self.assertNotIn("gen_tps", last)
         self.assertEqual(({r["stop_reason"] for r in before[15:]}, len(before)), ({"eos"}, 26))
         self.assertEqual(bad["started_pids_left_running"], [])
@@ -2451,7 +2584,7 @@ class RunTimeLimit(Lab):
         self.assertEqual(rec["repetitions"][-1]["output_text"], "w0 w1 w2")
 
     def test_one_of_several_chats_never_ends(self):
-        self.stuck("parallel-2", "[Request 002001]", request_limit_s=3)
+        self.stuck("parallel-2", "[Request 002001]", request_limit_s=6)  # the other three questions take 2 seconds
         rec = self.fails("parallel-2", "^factual measured 2001: timeout")
         reasons = {r["prompt"]: r["stop_reason"] for r in rec["repetitions"] if r["phase"] == "measured"}
         self.assertEqual(reasons.pop("factual"), "timeout")
@@ -2490,7 +2623,8 @@ class RunExam(Lab):
         self.cfg["runs"]["server-default"].update(start_temp_c={"TZS0": -50}, cooldown_limit_s=60)
         self.assertEqual(self.main("exam", *self.NAMES), 0, self.out.getvalue())
         total, near = len(QUESTIONS), "first difference at token 2: ',' or ' other', the two likeliest are 0.5 points apart\n"
-        for text in (f"  exam: {total - 2} of {total} questions right, in 0.", "  planets: WRONG, the list is 'i do not know'\n", "  capitals: right, correct\n",
+        self.assertRegex(self.out.getvalue(), rf"  exam: {total - 2} of {total} questions right, in \d+\.\d minutes\n")
+        for text in ("  planets: WRONG, the list is 'i do not know'\n", "  capitals: right, correct\n",
                      f"  exam: PASSED: 2 of {total - 2} counted questions wrong, up to 2 allowed (server-cpu has 1, plus 1). This exam catches a setup",
                      f"  exam: NOT PASSED YET: 3 of {total - 2} counted questions wrong, up to 2 allowed (server-cpu has 1, plus 1). One second exam with new",
                      f"  exam/leap-years: {near}", "1 of 3 differences were between these two words. A small distance between the two likeliest words explains a "
@@ -2547,7 +2681,8 @@ class RunExam(Lab):
         for name, wrong in zip(self.NAMES, (("planets",), ("chunks",), (), ("leap-years",))):
             self.knows(name, *wrong, questions=self.SECOND)
         self.assertEqual(self.main("exam", *self.NAMES, "--second"), 1)
-        for text in ("  exam-2: 47 of 48 questions right, in 0.", "3 ok, 1 failed",
+        self.assertRegex(self.out.getvalue(), r"  exam-2: 47 of 48 questions right, in \d+\.\d minutes\n")
+        for text in ("3 ok, 1 failed",
                      "refused: the second exam is only for a setup whose first one ended with NOT PASSED YET. Here: PASSED",
                      "  exam-2: PASSED: 1 of 47 counted questions of the second exam wrong, up to 1 allowed (server-cpu has 1). Both exams together catch"):
             self.assertIn(text, self.out.getvalue())
@@ -2650,7 +2785,7 @@ class RunCommands(Lab):
         self.assertEqual([(r["test"], r["answers"]) for r in self.summary("standard")], [(f"long/{n}k", "5") for n in (1, 4, 8)])
 
     def test_alternating_rounds_and_comparison(self):
-        for name, tps in (("server-default", "100"), ("server-cpu", "40")):  # slow enough for samples of clock and GPU
+        for name, tps in (("server-default", "100"), ("server-cpu", "25")):  # slow enough for samples of clock and GPU, and far apart
             self.cfg["runs"][name]["env"]["LLAMA_FAKE_TPS"] = tps
         self.assertEqual(self.main("run", "server-default", "server-cpu", "--rounds", "3", "--rerun-first", "--set", "short",
                                    "--cooldown-limit", "1"), 0, self.out.getvalue())
@@ -2758,6 +2893,107 @@ class RunCommands(Lab):
 
 
 # ---------------------------------------------------------------- everything, side by side
+
+class RunEngineChecks(Lab):
+    """engine_checks.py: one command for the open checks with the tiny model, here with the stand-in engine."""
+
+    def setUp(self):
+        super().setUp()
+        usual, quick = bench.smoke_version, {"cooldown_limit_s": 0, "headline_warmup_minutes": 0, "headline_minutes": 0.05}
+        for p in (mock.patch.object(bench, "smoke_version", lambda cfg, run: {**usual(cfg, run), **quick}), mock.patch.object(engine_checks, "LIMIT_MIN", 10)):
+            p.start()
+            self.addCleanup(p.stop)
+        for name, run in self.cfg["runs"].items():
+            run["env"]["LLAMA_FAKE_TPS"] = "50" if name == "smoke-server-default" else "2000"
+        self.cfg["runs"]["server-cpu"]["env"]["LLAMA_FAKE"] = "other-word"
+        self.usual = bench.ENGINES, bench.engine_lock
+
+    def check(self, *args):
+        """Calls the program. Returns its exit code and what became of each check."""
+        self.out = io.StringIO()
+        with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.out):
+            code = engine_checks.main(list(args))
+        self.assertFalse((self.dir / bench.LOCK).exists(), "the engine lock is free again")
+        self.assertEqual((bench.ENGINES, bench.engine_lock), self.usual)
+        self.assertEqual(list((self.dir / "results").glob("summary*")), [], "nothing among the real results")
+        saved = sorted((self.dir / "results" / "smoke").glob("engine-checks-*.txt"))
+        self.table = saved[-1].read_text(encoding="utf-8") if saved else ""
+        return code, dict(re.findall(r"^(\w+) +(PASSED|FAILED|NOT SHOWN|NOT RUN)", self.table, re.M))
+
+    def test_all_checks(self):
+        code, found = self.check()
+        self.assertEqual((code, found), (0, dict.fromkeys(engine_checks.CHECKS, "PASSED")), self.out.getvalue())
+        self.assertRegex(self.table, r"\nheadline +PASSED +\d+ answers in \d+ s and \d+ answers in \d+ s, longest pause 0\.\d\d s ")
+        for text in ("guesses in 5 of 5 answers, 2.053 usable tokens per round", "10 of 10 answers differ. Where they first do",
+                     "20 of 20 answers hold the mark, 20 were finished", "the record says: the engine was ended from outside (exit code 4294967295)",
+                     "Then: server-gpu NO VERDICT with 0 wrong, server-split NO VERDICT with 0 wrong"):
+            self.assertIn(text, self.table)
+        self.assertNotIn("ENDED EARLY", self.table)
+
+    def test_what_a_failed_check_looks_like(self):
+        for faults, check, status, text in (
+                ({"smoke-server-draft": "no-guesses"}, "drafting", "FAILED", "failed: the draft model made no guesses in an answer of 40 tokens"),
+                ({"server-default": "speed"}, "headline", "FAILED", "does not match the printed"),
+                ({"server-default": "muse", "server-gpu": "muse"}, "thinking", "NOT SHOWN", "one side finished no answer within 1024 tokens. 0 of 20"),
+                ({"server-cpu": ""}, "ties", "NOT SHOWN", "all 10 answers are identical, so there was nothing to explain"),
+                ({"smoke-server-default": "cache"}, "stopped", "FAILED", "the record says failed, 'prompt cache was used: 5")):
+            with self.subTest(check=check):
+                for name, fault in faults.items():
+                    self.cfg["runs"][name]["env"]["LLAMA_FAKE"] = fault
+                code, found = self.check(check, "stopped") if check == "drafting" else self.check(check)
+                self.assertEqual((code, found[check]), (int(status == "FAILED"), status), self.out.getvalue())
+                self.assertIn(text, self.table)
+                self.assertEqual(found.get("stopped") if check == "drafting" else "PASSED", "PASSED", "the others go on")
+
+    def test_it_ends_in_time_and_when_somebody_asks(self):
+        self.cfg["runs"]["smoke-server-default"]["env"]["LLAMA_FAKE_TPS"] = "2"  # an answer takes 20 seconds, and the first run over two minutes
+        engines, kind = [], self.usual[0]["llama-server"]
+
+        def launch(engine, cmd, usual=kind.launch):
+            usual(engine, cmd)
+            engines.append(engine)
+        began = time.monotonic()
+        with mock.patch.object(kind, "launch", launch):
+            code, found = self.check("drafting", "ties", "--minutes", "0.15")  # on a busy laptop, the engine may need some seconds to start
+            self.assertLess(time.monotonic() - began, 60)
+            self.assertEqual((code, found, len(engines)), (1, {"drafting": "NOT RUN", "ties": "NOT RUN"}, 1), "no other engine starts after the end")
+            self.assertIn("ENDED EARLY: the 0.15 minutes are over", self.table)
+            answers = []
+
+            def ask():
+                while len(engines) < 2:
+                    time.sleep(0.1)
+                answers.append(engine_checks.stop())
+            other = threading.Thread(target=ask)
+            other.start()
+            code, found = self.check("drafting")
+            other.join()
+        self.assertEqual((code, found, answers), (1, {"drafting": "NOT RUN"}, [0]))
+        self.assertIn("ENDED EARLY: somebody asked for it", self.table)
+        self.assertTrue(all(e.proc.popen.poll() is not None for e in engines))
+        self.assertFalse(engine_checks.stop_file().exists())
+
+    def test_when_nothing_starts(self):
+        self.laptop["lid"] = "closed"
+        self.assertEqual(self.check(), (1, {}))
+        self.assertIn("refused: the lid is closed", self.out.getvalue())
+        self.laptop["lid"] = "open"
+        with mock.patch.object(winsys, "on_ac", return_value=False):
+            self.assertEqual(self.check(), (1, {}))
+        self.assertIn("refused: the charger is not connected", self.out.getvalue())
+        with bench.engine_lock("somebody else"):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(engine_checks.main([]), 1)
+                self.assertEqual(engine_checks.main(["stop"]), 0)
+            self.assertIn("refused: an engine is in use: somebody else", out.getvalue())
+            self.assertIn("nothing to stop", out.getvalue(), "it never touches the call of somebody else")
+        engine_checks.stop_file().parent.mkdir(parents=True)
+        engine_checks.stop_file().touch()
+        self.assertEqual(self.check(), (1, {}))
+        self.assertIn("STOP is left over", self.out.getvalue())
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            engine_checks.main(["nonsense"])
+
 
 def side_by_side(workers=6):
     """Every test of a whole run gets a process of its own, the small tests one per group. Counts them, so that none is lost."""

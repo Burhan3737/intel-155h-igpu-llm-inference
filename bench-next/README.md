@@ -19,7 +19,10 @@ python bench\bench.py quality server-igpu-dflash                               #
 
 python bench\watched_run.py <new log.csv> python bench\bench.py run server-cpu # also logs what other programs use
 python bench\test_bench.py                                                     # checks the harness; no engine, a few minutes
+python bench\engine_checks.py                                                  # checks it with the real engine and the tiny model, 18 minutes
 ```
+
+`check` returns 1 as long as the optional file `main-q4-0` is missing, also if everything else is ready. So never chain another command to it with `&&`.
 
 | Option | Effect |
 |---|---|
@@ -48,7 +51,7 @@ python bench\bench.py run server-default+long WINNER+long --rerun-first         
 python bench\bench.py headline server-default+thinking WINNER+thinking --rounds 1 --rerun-first   # thinking on, see below
 ```
 
-- **`headline`** first writes for 5 minutes without counting. Then it goes through the 20 prompts for at least 25 minutes, until each was answered at least once. The speed of a prompt is its tokens divided by their writing time, over all its answers. The headline figure is the median of the 20 speedups. Drafting that remembers earlier answers cannot be measured this way, because it needs a new server for each answer.
+- **`headline`** first writes for 5 minutes without counting. Then it goes through the 20 prompts for at least 25 minutes, or 160 with thinking on, until each was answered at least once. The laptop gets slower with time, so `compare` refuses headline runs with different times, and nobody can add such a run to a session. The speed of a prompt is its tokens divided by their writing time, over all its answers. The headline figure is the median of the 20 speedups. Drafting that remembers earlier answers cannot be measured this way, because it needs a new server for each answer.
 - **`exam`** shows whether the setup still answers as well as `server-default`; see "The exam" below. The final confirmation needs it.
 - **`ties`:** drafting shifts the last decimals of the engine's arithmetic. If two words are almost equally likely, that is enough to pick the other one, and the rest of the answer differs, too. This check asks the plain setup how close its two likeliest words were where the answers first differ. A small gap is harmless. After an exam, it runs by itself for every wrong answer.
 - **The variations `random` and `long`** use our own five prompts, and one round counts as "indicative only". `random` uses the model card's settings, but without its presence penalty. `thinking` is a comparison of its own:
@@ -68,7 +71,9 @@ python bench\bench.py compare server-default+thinking server-igpu-dflash+thinkin
 - **Limit:** 4,096 tokens, thoughts and answer together. This is an estimate: in E044, all 512 tokens of every answer were still thinking. The makers of DFlash used the same limit in their own test with thinking on.
 - **An answer that reaches the limit does not count,** neither its speed nor its time. It is saved, marked NOT FINISHED and named by `compare`. A model that goes round in circles is easy to guess, and that would flatter drafting. A prompt without a finished answer in every run is left out on both sides. If fewer than three quarters of the prompts were finished on both sides, the report warns.
 - **If more than 2 of the 20 answers of the count reach the limit,** raise it before the first timed comparison, for both sides: `max_tokens = 8192`, `context = 12288` and `request_limit_s = 7200` in the line `thinking` of `config.toml`.
-- **It starts with one round,** and the baseline runs once more at the end. **Time (calculated):** under 3 hours if answers have 1,000 tokens on average, about 5 at 2,000. Three rounds would take about 6 or 11 hours. A normal `run` would take nearly as long as a `headline`, so it is only good for counting.
+- **Both sides are measured for the same time, at least 160 minutes** (`headline_minutes` in the same line). `server-default` needs about that long for the 20 prompts, our DFlash about an hour. If each side stopped once it had answered them all, the faster one would be measured only while the laptop is still cooler, and that alone would add 4-7% (simulated).
+- **If the count shows longer answers, raise that number before the first timed run:** all tokens of its 20 answers divided by 4.6 tok/s, rounded up to the next ten minutes. 4.6 is the least that `server-default` is expected to write without pauses (E047). An answer that reached the limit counts with the limit of the headline. `compare` warns if one side was still measured over 10% longer.
+- **It starts with one round,** and the baseline runs once more at the end: about 9 hours (calculated), so it needs a night of its own. Three rounds with a baseline rerun would take about 21 hours. A normal `run` is only good for counting.
 - **The ten questions and the exam** are taken with thinking off, so they say nothing about these answers.
 
 ## What is measured
@@ -115,10 +120,11 @@ At rest the clocks look normal even then, and a cool start does not help. So run
 - a prompt token came from a cache, except in the caching test
 - the engine's speed differs from the one it printed in its log by over 1%, or `llama-bench` samples do not match their average
 - the port is taken, or answered by a process the harness did not start
+- **the draft model makes no guesses.** In every mode, each answer of 8 or more tokens has to hold some. Otherwise the run would show the speed of the plain model under the name of the helper. N-gram drafting only guesses when text repeats itself, so there it is just a warning
 - the engine stops, reports an error or loses the GPU. If somebody ended it, for example with `Stop-Process`, its exit code shows that: the record then says "ended from outside" and `"stopped": true`, and a crash does not
 - **one answer takes longer than `request_limit_s`:** 1 hour, 10 minutes for n-gram drafting (row 7), or what the run sets in `config.toml`. The unfinished answer is kept with its text, token count and `stop_reason: timeout`. The engine is stopped, and the session goes on with the next run
 
-Other warnings: free RAM below model size + 1 GiB, battery saver, short answers, client-side speed over 5% off, drafting requested but not used, and **a silence within a measured answer** of over 1 second and five times the usual one. Then something other than writing took place, such as compiling GPU code.
+Other warnings: free RAM below model size + 1 GiB, battery saver, short answers, client-side speed over 5% off, n-gram drafting that guessed nothing, and **a silence within a measured answer** of over 1 second and five times the usual one. Then something other than writing took place, such as compiling GPU code.
 
 ## Quality checks
 
@@ -176,6 +182,7 @@ By the rules in `experiments/RULES.md`:
 
 - **Confirmed** needs three alternating rounds, ranges that do not overlap, and a gap larger than identical baseline runs were apart in the same session.
 - **A round** is a finished run of the other setup with at least one finished baseline run since that setup's finished run before. So a failed run that is repeated later, or an extra baseline before a break, costs no other round. Every finished run counts for the speeds, the spread and the drift.
+- **Warnings:** the report lists every warning of the compared runs, with the name of the run. They do not change the verdict, so read them.
 - **Skipped** are only runs that the harness itself marked as failed or invalid. The report names each with its reason, including runs that somebody stopped. On the held-out prompts, a stopped run blocks the comparison: the final figure must not rest on an interrupted session. If a run was taken out by hand, so that its record is gone or its status differs from the summary table, nothing in that comparison is confirmed.
 - **From 1.5x on,** the other side is compared with the fastest baseline run instead of the usual one, so a baseline that moved can only make the gain look smaller. The report shows the speedup against both.
 - **Drift:** beside every verdict stands how much the baseline changed from its first to its last run. Nothing is discarded for it.

@@ -16,6 +16,7 @@ WARMER = 3.0        # °C between the usual start temperatures of the two sides 
 BOARD = "TZS1"      # the thermal zone that is probably on the board. A hot laptop writes more slowly, but this zone is only a
 SIMILAR = 2.0       # rough sign of it (results/first-session.md). This many °C between the two sides call for a warning
 PAUSE = 1.0         # seconds between the usual pauses before a request that call for a warning
+LONGER = 0.10       # a headline run that lasted this much longer than those of the other side calls for a warning
 FINISHED = 0.75     # with thinking on, this share of the prompts needs finished answers on both sides
 FILE = re.compile(r"\d{8}T\d{6}Z_(.+)_[0-9a-f]{4}\.(json|running)")  # .running: begun, but no end was recorded
 TYPES = ("code", "factual", "summary", "creative", "reasoning")
@@ -561,6 +562,11 @@ def checks(a_runs, b_runs):
     pause = [typical(r, "idle_before_s") for r in (a, b)]
     if None not in pause and abs(pause[0] - pause[1]) > PAUSE:
         out.append(f"WARNING: the usual pause before a request was {pause[0]:.1f} s for A and {pause[1]:.1f} s for B")
+    times = [[r["headline"]["measured_s"] / 60 for r in side if r.get("headline")] for side in (a_runs, b_runs)]
+    if all(times):
+        out.append("measured without pauses: " + " | ".join(f"{side} {', '.join(f'{t:.0f}' for t in x)} minutes" for side, x in zip("AB", times)))
+        if spread([statistics.median(x) for x in times]) > LONGER:
+            out.append("WARNING: one side was measured for longer. The laptop gets hotter and slower with time, so that alone changes the speedup")
     parts = [[typical(r, f"{x}_quarter_tps") for x in ("first", "last")] for r in (a, b)]
     if None not in [*parts[0], *parts[1]]:
         out.append("speed from the first to the last quarter of an answer: " + ", ".join(
@@ -642,6 +648,12 @@ def compare(raw, name_a, name_b, session=None, headline=False, alone=False):
     on = [bool(side[0]["config"].get("thinking")) for side in (a, b)]
     if on[0] != on[1]:
         raise CompareError(f"only {names[on[1]]} was thinking, so the two sides did not do the same work. Compare NAME+thinking with NAME+thinking")
+    if a[0]["kind"] == "headline":
+        lengths = [sorted({r["config"].get("headline_minutes") or 0 for r in side}) for side in (a, b)]
+        if len({*lengths[0], *lengths[1]}) > 1:
+            raise CompareError("the headline runs did not all have the same time: " + ", ".join(
+                f"{n} {' and '.join(f'{t:g}' for t in x)} minutes" for n, x in zip(names, lengths)) + ". The laptop gets slower with time, so repeat them "
+                "with the same one")
     own_clock = any(side[0]["config"]["engine"] in OWN_CLOCK for side in (a, b))
     if own_clock:
         notes.append("OpenVINO's own server reports no times, so both sides are timed by the harness. Its first text comes two tokens "
@@ -662,6 +674,7 @@ def compare(raw, name_a, name_b, session=None, headline=False, alone=False):
             "helpers": [helper_of(a[0]), helper_of(b[0])], "thinking": thinking_of(a, b),
             "other_half": None if alone else other_half(raw, a[0], b[0], headline),
             "differences": differences(a[0], b[0]), "checks": [*checks(a, b), *chip_lines((a, b))],
+            "warnings": [f"{r['run_id']}: {w}" for r in [*a, *b] for w in r.get("warnings", [])],
             "temperatures": temperatures(a, b), "quality": quality_of(raw, b[0]), "exam": exam_of(raw, b[0]), "ties": ties_of(raw, a[0], b[0])}
 
 
@@ -733,6 +746,7 @@ def report(c):
     sides = [", ".join(f"{zone} {t:.0f} C" for zone, t in side.items()) or "not recorded" for side in c["temperatures"]["usual"]]
     lines.append(f"temperature during the answers: A {sides[0]} | B {sides[1]}")
     lines += [f"note: {n}" for n in [*c["checks"], *c["temperatures"]["notes"], *c["notes"]]]
+    lines += ["warnings of the harness in these runs:" + ("" if c["warnings"] else " none"), *(f"  {w}" for w in c["warnings"])]
     for m, r in c["metrics"].items():
         title, lower = METRICS[m]
         rows = sorted(r["rows"], key=lambda x: in_order(x["test"]))

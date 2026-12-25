@@ -1,0 +1,299 @@
+llama: let a DFlash2 helper find its candidates with the small copy of patch 0004, too
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b), on top of patches 0004, 0005 and 0006. Apply after them with:
+git apply -p1 <this file>
+
+A DFlash2 helper such as DFlux has a word table of its own: 98,304 of the 248,320 rows of the 9B's table, in 4 bits (226 MB). Every round
+reads all of it, only to find the best 16 tokens for each guess. With this patch, the graphics unit first gives these tokens rough scores,
+with their rows of the small copy that patch 0004 made (57 MB) and the same rotation. Then it gives the best n of them their exact
+scores, from the helper's own table. All of this happens on the graphics unit, and the 9B's part stays exactly as with 0004.
+
+Switch:  LLAMA_WORD_TABLE_HELPER=<n>, for example 256, together with LLAMA_WORD_TABLE=<side file>. Not set or 0: as before.
+Proof:   the log says "the helper finds its candidates with the small copy (LLAMA_WORD_TABLE_HELPER=<n>)" once, as a warning.
+Status:  written on 25 December 2026, not compiled yet and not measured. Expected with DFlux: 3.5-5.5 ms less per round and about 165 MB
+         less to read, minus what lost guesses cost (all calculated, for one RAM stick).
+         Leave the switch off until the count has passed: python -I -B research\word_table_more.py count
+Credit:  sifting a helper's own tokens with a smaller product and then scoring few of them exactly is known from SpecVocab
+         (arXiv 2602.13836). DFlux and its selector: SJTU-DAI-Sys (arXiv 2611.33004). The code is new.
+Limits:  the guesses can change, because a token that is missing among the best n can no longer be guessed. The answers cannot: the 9B
+         checks every guess as before. Only for DFlash2 helpers with a table of their own on the graphics unit and a list of their tokens
+         (d2t). Other helpers ignore the switch, and then the line above is missing. If the helper does not fit, the start ends with an
+         error. 57 MB more RAM. A LoRA file for the helper's output.weight is ignored.
+Build:   python -I -B engines\patches\llama\build.py 0007
+Test:    python -I -B research\word_table_more.py
+Details: research\word-table.md
+
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -576,6 +576,9 @@ llama_context::llama_context(
+         word_table = llama_word_table::create(model, cparams);
+         cparams.word_table = word_table.get();
+
++        word_table_helper = llama_word_table_helper::create(model, cparams);
++        cparams.word_table_helper = word_table_helper.get();
++
+         // graph outputs buffer
+         {
+             if (output_reserve(params.n_seq_max) < params.n_seq_max) {
+diff --git a/src/llama-context.h b/src/llama-context.h
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -381,6 +381,9 @@ private:
+     // env: LLAMA_WORD_TABLE, makes the exact logits of the best tokens from rough ones
+     std::unique_ptr<llama_word_table> word_table;
+
++    // env: LLAMA_WORD_TABLE_HELPER, finds the candidates of a DFlash2 draft context
++    std::unique_ptr<llama_word_table_helper> word_table_helper;
++
+     // embeddings output (2-dimensional array: [n_outputs][n_embd])
+     // populated only when pooling_type == LLAMA_POOLING_TYPE_NONE
+     buffer_view<float> embd = {nullptr, 0};
+diff --git a/src/llama-cparams.h b/src/llama-cparams.h
+--- a/src/llama-cparams.h
++++ b/src/llama-cparams.h
+@@ -9,6 +9,7 @@
+ #define LLAMA_MAX_SEQ 256
+
+ struct llama_word_table;
++struct llama_word_table_helper;
+
+ struct llama_cparams {
+     uint32_t n_ctx;           // context size used during inference
+@@ -87,4 +88,6 @@ struct llama_cparams {
+     llama_context * ctx_state_src;
+
+     const llama_word_table * word_table = nullptr; // env: LLAMA_WORD_TABLE
++
++    const llama_word_table_helper * word_table_helper = nullptr; // env: LLAMA_WORD_TABLE_HELPER
+ };
+diff --git a/src/llama-word-table.cpp b/src/llama-word-table.cpp
+--- a/src/llama-word-table.cpp
++++ b/src/llama-word-table.cpp
+@@ -1,5 +1,6 @@
+ #include "llama-word-table.h"
+
++#include "llama-context.h"
+ #include "llama-cparams.h"
+ #include "llama-impl.h"
+ #include "llama-mmap.h"
+@@ -546,3 +547,112 @@ llama_word_table_list llama_word_table::list(int64_t row, float * logits, bool w
+
+     return { list_ids.data() + row*N_EXACT, list_logits.data() + row*N_EXACT, (uint32_t) N_EXACT };
+ }
++
++std::unique_ptr<llama_word_table_helper> llama_word_table_helper::create(const llama_model & model, const llama_cparams & cparams) {
++    const char * value = getenv("LLAMA_WORD_TABLE_HELPER");
++    if (!value || !value[0] || strcmp(value, "0") == 0) {
++        return nullptr;
++    }
++
++    // other contexts have no use for it, and while llama.cpp only measures memory, there are no weights
++    if (model.arch != LLM_ARCH_DFLASH || !model.dflash_selector_hidden || model.no_alloc()) {
++        return nullptr;
++    }
++
++    return std::make_unique<llama_word_table_helper>(model, cparams, value);
++}
++
++llama_word_table_helper::llama_word_table_helper(const llama_model & model, const llama_cparams & cparams, const char * value) :
++        table(cparams.ctx_other ? cparams.ctx_other->get_cparams().word_table : nullptr), output(model.output), n_exact(atoi(value)) {
++    const auto check = [&](bool ok, const char * what) {
++        if (!ok) {
++            throw std::runtime_error(format("LLAMA_WORD_TABLE_HELPER=%s: %s", value, what));
++        }
++    };
++    check(table != nullptr, "the main model does not use LLAMA_WORD_TABLE");
++
++    auto * buft = output && output->buffer ? ggml_backend_buffer_get_type(output->buffer) : nullptr;
++    auto * dev  = buft ? ggml_backend_buft_get_device(buft) : nullptr;
++    check(dev && ggml_backend_dev_type(dev) != GGML_BACKEND_DEVICE_TYPE_CPU, "the draft model has no output matrix of its own on a GPU");
++
++    const ggml_tensor * d2t     = model.d2t;
++    const int64_t       n_vocab = table->copy_first->ne[1];
++    const int64_t       n_draft = output->ne[1];
++    check(d2t && d2t->type == GGML_TYPE_I64 && d2t->ne[0] == n_draft && output->ne[0] == table->turn_first->ne[0],
++          "the draft model does not fit the main model");
++    check(model.hparams.f_logit_scale == 0.0f && model.hparams.f_final_logit_softcapping == 0.0f,
++          "the draft model changes its logits once more");
++    check(n_exact >= (int64_t) model.hparams.dflash_selector_top_k && n_exact <= n_draft,
++          "the value is the number of tokens that get exact logits, for example 256");
++
++    const ggml_init_params params = {
++        /*.mem_size   =*/ 8*ggml_tensor_overhead(),
++        /*.mem_buffer =*/ nullptr,
++        /*.no_alloc   =*/ true,
++    };
++    ctx_dev.reset(ggml_init(params));
++    copy     = ggml_new_tensor_2d(ctx_dev.get(), table->copy_first->type, N_COLUMNS, n_draft);
++    to_token = ggml_new_tensor_2d(ctx_dev.get(), GGML_TYPE_I32, 1, n_draft);
++    raw      = alias(ctx_dev.get(), output, GGML_TYPE_I32, output->nb[1]/sizeof(int32_t));
++    buf_dev.reset(ggml_backend_alloc_ctx_tensors_from_buft(ctx_dev.get(), buft));
++    check(buf_dev != nullptr, "not enough memory");
++    ggml_backend_buffer_set_usage(buf_dev.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++
++    std::vector<int64_t> tokens(n_draft);
++    ggml_backend_tensor_get(d2t, tokens.data(), 0, ggml_nbytes(d2t));
++
++    std::vector<int32_t> ids(n_draft);
++    std::vector<int32_t> place(n_vocab, -1); // the row of a token in the matrix of the draft model
++    for (int64_t i = 0; i < n_draft; ++i) {
++        const int64_t token = tokens[i];
++        check(token >= 0 && token < n_vocab && place[token] < 0, "the draft model has an unexpected list of tokens");
++        ids[i]       = (int32_t) token;
++        place[token] = (int32_t) i;
++    }
++    ggml_backend_tensor_set(to_token, ids.data(), 0, ggml_nbytes(to_token));
++
++    const size_t  size  = copy->nb[1];
++    const int64_t chunk = 16384; // rows that are read at once
++    std::vector<uint8_t> all(chunk*size);
++    std::vector<uint8_t> own(ggml_nbytes(copy));
++    for (int64_t first = 0; first < n_vocab; first += chunk) {
++        const int64_t n = std::min(chunk, n_vocab - first);
++        ggml_backend_tensor_get(table->copy_first, all.data(), first*size, n*size);
++        for (int64_t i = 0; i < n; ++i) {
++            if (place[first + i] >= 0) {
++                memcpy(own.data() + place[first + i]*size, all.data() + i*size, size);
++            }
++        }
++    }
++    ggml_backend_tensor_set(copy, own.data(), 0, own.size());
++
++    LLAMA_LOG_WARN("%s: the helper finds its candidates with the small copy (LLAMA_WORD_TABLE_HELPER=%s)\n", __func__, value);
++}
++
++std::pair<ggml_tensor *, ggml_tensor *> llama_word_table_helper::build_best(ggml_context * ctx, ggml_tensor * cur, int64_t n) const {
++    const int64_t n_embd   = cur->ne[0];
++    const int64_t n_tokens = cur->ne[1];
++
++    // 1. rough logits, and the rows of the best n_exact tokens of each position: [n_exact, n_tokens]
++    ggml_tensor * rough = ggml_mul_mat(ctx, copy, ggml_mul_mat(ctx, table->turn_first, cur));
++    ggml_tensor * few   = ggml_top_k(ctx, rough, n_exact);
++
++    // 2. these rows as they are, next to each other. ggml has no operation that only changes a type, so this one is made by hand
++    ggml_tensor * fetched = ggml_get_rows(ctx, raw, ggml_reshape_1d(ctx, few, n_exact*n_tokens));
++    ggml_tensor * rows    = ggml_new_tensor_3d(ctx, output->type, n_embd, n_exact, n_tokens);
++    GGML_ASSERT(ggml_nbytes(rows) == ggml_nbytes(fetched));
++    rows->op       = GGML_OP_RESHAPE;
++    rows->src[0]   = fetched;
++    rows->view_src = fetched;
++
++    // each position has its own rows, so it is a batch of its own
++    ggml_tensor * exact = ggml_mul_mat(ctx, rows, ggml_reshape_3d(ctx, cur, n_embd, 1, n_tokens));
++    ggml_tensor * order = ggml_top_k(ctx, ggml_reshape_2d(ctx, exact, n_exact, n_tokens), n);
++
++    // the logits of the best n, their rows, and the tokens of these rows
++    ggml_tensor * logits = ggml_get_rows(ctx, ggml_reshape_3d(ctx, exact, 1, n_exact, n_tokens), order);
++    ggml_tensor * picked = ggml_get_rows(ctx, ggml_reshape_3d(ctx, few,   1, n_exact, n_tokens), order);
++    ggml_tensor * ids    = ggml_get_rows(ctx, to_token, ggml_reshape_1d(ctx, picked, n*n_tokens));
++
++    return { ggml_reshape_2d(ctx, ids, n, n_tokens), ggml_reshape_2d(ctx, logits, n, n_tokens) };
++}
+diff --git a/src/llama-word-table.h b/src/llama-word-table.h
+--- a/src/llama-word-table.h
++++ b/src/llama-word-table.h
+@@ -5,6 +5,7 @@
+ #include <cstdint>
+ #include <functional>
+ #include <memory>
++#include <utility>
+ #include <vector>
+
+ struct ggml_type_traits_cpu;
+@@ -62,6 +63,8 @@ struct llama_word_table {
+     llama_word_table_list list(int64_t row, float * logits, bool wanted);
+
+ private:
++    friend struct llama_word_table_helper;
++
+     void compute(ggml_cgraph * gf);
+
+     // steps 2 and 3, into the whole row or into its list
+@@ -137,3 +140,32 @@ private:
+     std::vector<int32_t> list_ids;    // [512, n_rows]
+     std::vector<float>   list_logits; // [512, n_rows]
+ };
++
++// env: LLAMA_WORD_TABLE_HELPER=<n>, together with LLAMA_WORD_TABLE
++//
++// The same idea for the context of a DFlash2 draft model with a matrix of its own. Its selector needs only the best tokens of each
++// position, so the device finds them in two steps instead of multiplying the whole matrix:
++//   1. rough logits of all tokens of the draft model, from their rows of the main model's small copy
++//   2. the best n of these get their exact logits, from the matrix of the draft model
++struct llama_word_table_helper {
++    // nullptr if the variable is not set or this context has no selector, throws if the draft model does not fit
++    static std::unique_ptr<llama_word_table_helper> create(const llama_model & model, const llama_cparams & cparams);
++
++    llama_word_table_helper(const llama_model & model, const llama_cparams & cparams, const char * value);
++
++    // the best n tokens of each position of cur [n_embd, n_tokens]: their ids and their logits, both [n, n_tokens]
++    std::pair<ggml_tensor *, ggml_tensor *> build_best(ggml_context * ctx, ggml_tensor * cur, int64_t n) const;
++
++private:
++    const llama_word_table * table; // of the main model
++
++    ggml_tensor * output; // the matrix of the draft model
++    int64_t       n_exact;
++
++    ggml_context_ptr        ctx_dev;
++    ggml_backend_buffer_ptr buf_dev;
++
++    ggml_tensor * copy     = nullptr; // [1024, n_draft] the rows of copy_first that belong to the tokens of the draft model
++    ggml_tensor * to_token = nullptr; // [1, n_draft] the ids of these tokens
++    ggml_tensor * raw      = nullptr; // output, seen as rows of whole numbers
++};
+diff --git a/src/models/dflash2.cpp b/src/models/dflash2.cpp
+--- a/src/models/dflash2.cpp
++++ b/src/models/dflash2.cpp
+@@ -1,6 +1,7 @@
+ #include "models.h"
+
+ #include "llama-impl.h"
++#include "llama-word-table.h"
+
+ void llama_model_dflash::load_tensors_dflash2() {
+     LLAMA_LOAD_LOCALS;
+@@ -125,7 +126,8 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t rank     = hparams.dflash_selector_rank;
+     const int64_t n_blocks = g.ubatch.n_seqs_unq;
+     GGML_ASSERT(n_blocks > 0 && n_tokens % n_blocks == 0);
+-    GGML_ASSERT(res->t_logits->ne[1] == n_tokens);
++    const auto * table = g.cparams.word_table_helper;
++    GGML_ASSERT(table || res->t_logits->ne[1] == n_tokens);
+     if (!tokens) {
+         return;
+     }
+@@ -134,10 +136,17 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t block_size = std::min<int64_t>(tokens_per_block, hparams.dflash_block_size);
+     const int64_t row_used   = top_k + top_k * top_k;
+
+-    ggml_tensor * candidates  = ggml_top_k(ctx0, res->t_logits, top_k);
+-    ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], n_tokens);
+-    ggml_tensor * unary       = ggml_reshape_2d(ctx0,
+-            ggml_get_rows(ctx0, logits_rows, candidates), top_k, n_tokens);
++    ggml_tensor * candidates = nullptr;
++    ggml_tensor * unary      = nullptr;
++    if (table) {
++        const auto best = table->build_best(ctx0, res->t_embd, top_k);
++        candidates = best.first;
++        unary      = best.second;
++    } else {
++        candidates = ggml_top_k(ctx0, res->t_logits, top_k);
++        ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], n_tokens);
++        unary = ggml_reshape_2d(ctx0, ggml_get_rows(ctx0, logits_rows, candidates), top_k, n_tokens);
++    }
+     ggml_tensor * gate        = g.build_lora_mm(model.dflash_selector_hidden, res->t_embd);
+
+     // Everything below indexes [.., tokens_per_block, n_blocks]: the block
+@@ -218,7 +227,9 @@ llama_model_dflash::graph_dflash2::graph_dflash2(const llm_graph_params & params
+     ggml_tensor * inp_tokens = build_inp_tokens();
+     ggml_tensor * cur        = build_layers(inp_tokens);
+
+-    build_logits(cur);
++    if (!cparams.word_table_helper) {
++        build_logits(cur);
++    }
+
+     build_dflash2_selector(*this, model, inp_tokens);
+ }

@@ -1,17 +1,24 @@
-r"""Builds llama.dll of llama.cpp b13683 with our own patches, quietly beside other work.
+r"""Builds llama.dll of llama.cpp b13683 with a chosen set of the patches in this folder, quietly beside other work.
 
-    python -I -B engines\patches\llama\build.py          with patch 0004 (N10, the small copy of the word table)
-    python -I -B engines\patches\llama\build.py 0005     with patches 0004 and 0005 (N16, its candidates are sifted without copies)
+    python -I -B engines\patches\llama\build.py          with patch 0004 (idea N10, the small copy of the word table)
+    python -I -B engines\patches\llama\build.py 0005     with 0004 and 0005 (N16, its candidates are sifted without copies)
+    python -I -B engines\patches\llama\build.py 0006     also with 0006 (N20, the samplers get a list of 512 tokens)
+    python -I -B engines\patches\llama\build.py 0007     also with 0007 (N19, the helper DFlux uses the small copy, too)
+    python -I -B engines\patches\llama\build.py 0008     also with 0008 (N21, the guess of a helper always gets its exact score)
     python -I -B engines\patches\llama\build.py stop     ends it within seconds, from anywhere
+
+One number means this patch and all before it. Several numbers mean exactly these, for example 0004 0005 0006 0008. Every patch has a switch
+of its own, without which it changes nothing, so one build with 0008 can run them alone or together. If a patch does not compile, build
+without it. 0005 needs 0004, 0006 needs 0005, and 0007 and 0008 both need 0006.
 
 Quiet means: lowest priority, only the 8 efficiency cores, at most 6 compilers at once. It starts only with 6 GB of free RAM and ends by
 itself if less than 4 GB are left. It holds the engine lock, so no benchmark can start beside it, and it refuses to start beside one.
 
 It needs git and the Microsoft C++ Build Tools 2022 with their CMake. It downloads and installs nothing, and writes only here:
-    engines\build\b13683-llama\             a copy of the source with the patches and the compiled parts, for each choice also a folder
-                                            logs-0004 or logs-0004-0005 and the file build-0004.json or build-0004-0005.json
-    engines\llama.cpp-b13683-0004\          the official Vulkan folder, in which only llama.dll is ours
-    engines\llama.cpp-b13683-0004-0005\     the same with both patches
+    engines\build\b13683-llama\             a copy of the source with the patches and the compiled parts. For each set of patches also a
+                                            folder such as logs-0004-0005 and a file such as build-0004-0005.json
+    engines\llama.cpp-b13683-0004\          the official Vulkan folder, in which only llama.dll is another one
+    engines\llama.cpp-b13683-0004-0005\     the same for a set of patches. The name lists all of them
 Another call compiles only what has changed. The build of 24 December, engines\llama.cpp-b13683-word-table\ with patch 0004, was made by
 an earlier version of this script. It is never written to again, because the tests have used it. Its records are logs\ and build.json.
 """
@@ -32,7 +39,9 @@ sys.path.insert(0, str(ROOT / "bench"))
 import bench  # noqa: E402
 import winsys  # noqa: E402
 
-PATCHES = [Path(__file__).with_name(name) for name in ("0004-llama-word-table.patch", "0005-llama-word-table-in-place.patch")]
+PATCHES = [Path(__file__).with_name(f"{name}.patch") for name in (
+    "0004-llama-word-table", "0005-llama-word-table-in-place", "0006-llama-word-table-short-list", "0007-llama-word-table-helper",
+    "0008-llama-word-table-guess")]
 SOURCE = ROOT / "engines/src/llama.cpp-b13683/src"
 OFFICIAL = ROOT / "engines/llama.cpp-b13683-vulkan"
 OFFICIAL_DLL = "5c335293754cb6cbbc011e2bab6b978e4d57a446a952356bf7c5ce98e1e6d08a"  # its llama.dll
@@ -277,13 +286,15 @@ def stop():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    args, numbers = sys.argv[1:] or ["0004"], [patch.name[:4] for patch in PATCHES]
     try:
-        if sys.argv[1:] == ["stop"]:
+        if args == ["stop"]:
             print(stop())
-        elif sys.argv[1:] not in ([], ["0004"], ["0005"]):
+        elif not set(args) <= set(numbers):
             raise SystemExit(__doc__)
         else:
+            chosen = [patch for patch, number in zip(PATCHES, numbers) if number in args or len(args) == 1 and number < args[0]]
             with bench.engine_lock(TASK):
-                build(PATCHES if sys.argv[1:] == ["0005"] else PATCHES[:1])
+                build(chosen)
     except (Ended, bench.RunError, KeyboardInterrupt) as e:
         raise SystemExit(f"Ended: {str(e) or 'Ctrl+C'}")

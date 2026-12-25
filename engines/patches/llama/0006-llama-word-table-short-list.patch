@@ -1,0 +1,273 @@
+llama: give samplers only the tokens that patch 0004 scored exactly
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b), on top of patches 0004 and 0005. Apply after them with:
+git apply -p1 <this file>
+
+With 0004, 512 of the 248,320 tokens of a position have true scores, and all others get -1000. The engine still writes out the whole row,
+and the server turns it into a list of 248,320 entries (3 MB), searches it for the best 40 and copies the last list in every round of
+guesses. With this patch, the server gets a list of the 512 tokens instead. It already asks for such a list first, because llama.cpp can
+also choose tokens on the graphics unit (llama_get_sampled_logits_ith). So only llama.dll changes, not the server.
+
+Switch:  LLAMA_WORD_TABLE_SHORT_LIST=1, together with LLAMA_WORD_TABLE=<side file>. Not set or 0: whole rows, as before.
+Proof:   the log says "samplers get only the tokens with exact logits (LLAMA_WORD_TABLE_SHORT_LIST=1)" once, as a warning.
+Status:  written on 25 December 2026, not compiled yet and not measured. Expected: about 2 ms less per round with the helper DFlux
+         (1.5-2.5, calculated for one RAM stick), and at most 40 MB less traffic, most of it inside the processor's cache.
+Credit:  the functions are llama.cpp's own, made for samplers on the graphics unit. The list itself is new code.
+Limits:  those of 0004. The list holds the same 512 scores as the row, so with temperature 0 the same token wins, unless two best scores
+         are exactly equal. A token that a grammar, a thinking budget or a positive logit bias wants to force may be missing in the list,
+         where 0004 still has it with -1000. So never use the switch with JSON output, tools or a thinking budget. Programs that ask
+         llama_get_logits or llama_get_logits_ith still get whole rows. 4 KB more RAM per row of scores.
+Build:   python -I -B engines\patches\llama\build.py 0006
+Test:    python -I -B research\word_table_more.py
+Details: research\word-table.md
+
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -1702,6 +1702,19 @@ size_t llama_context::get_sampled_probs_count(int32_t idx) {
+     }
+ }
+
++llama_word_table_list llama_context::get_short_list(int32_t i, bool wanted) {
++    if (!word_table || logits.data == nullptr) {
++        return {};
++    }
++    output_reorder();
++
++    try {
++        const int64_t j = output_resolve_row(i);
++        return word_table->list(j, logits.data + j*model.vocab.n_tokens(), wanted);
++    } catch (const std::exception &) {
++        return {}; // the caller goes on with llama_get_logits_ith, which reports the error
++    }
++}
+
+ void llama_context::attach_threadpool(
+            ggml_threadpool_t threadpool,
+@@ -5352,24 +5365,44 @@ float * llama_get_sampled_probs_ith(llama_context * ctx, int32_t i) {
+ float * llama_get_sampled_logits_ith(llama_context * ctx, int32_t i) {
+     ctx->synchronize();
+
++    const auto list = ctx->get_short_list(i, /*.wanted =*/ true);
++    if (list.size > 0) {
++        return list.logits;
++    }
++
+     return ctx->get_sampled_logits_ith(i);
+ }
+
+ llama_token * llama_get_sampled_candidates_ith(llama_context * ctx, int32_t i) {
+     ctx->synchronize();
+
++    const auto list = ctx->get_short_list(i, /*.wanted =*/ false);
++    if (list.size > 0) {
++        return list.ids;
++    }
++
+     return const_cast<llama_token *>(ctx->get_sampled_candidates_ith(i));
+ }
+
+ uint32_t llama_get_sampled_candidates_count_ith(llama_context * ctx, int32_t i) {
+     ctx->synchronize();
+
++    const auto list = ctx->get_short_list(i, /*.wanted =*/ false);
++    if (list.size > 0) {
++        return list.size;
++    }
++
+     return static_cast<uint32_t>(ctx->get_sampled_candidates_count(i));
+ }
+
+ uint32_t llama_get_sampled_logits_count_ith(llama_context * ctx, int32_t i) {
+     ctx->synchronize();
+
++    const auto list = ctx->get_short_list(i, /*.wanted =*/ false);
++    if (list.size > 0) {
++        return list.size;
++    }
++
+     return static_cast<uint32_t>(ctx->get_sampled_logits_count(i));
+ }
+
+diff --git a/src/llama-context.h b/src/llama-context.h
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -112,6 +112,9 @@ struct llama_context {
+     const llama_token * get_sampled_candidates_ith(int32_t idx);
+     size_t get_sampled_candidates_count(int32_t idx);
+
++    // env: LLAMA_WORD_TABLE_SHORT_LIST, the tokens with exact logits, see llama_word_table::list()
++    llama_word_table_list get_short_list(int32_t i, bool wanted);
++
+     bool get_causal_attn() const;
+
+     void attach_threadpool(
+diff --git a/src/llama-word-table.cpp b/src/llama-word-table.cpp
+--- a/src/llama-word-table.cpp
++++ b/src/llama-word-table.cpp
+@@ -257,6 +257,16 @@ llama_word_table::llama_word_table(const llama_model & model, const char * path,
+         picked.resize(n_vocab);
+         LLAMA_LOG_WARN("%s: rows of the word table are multiplied in place (LLAMA_WORD_TABLE_IN_PLACE=%s)\n", __func__, direct);
+     }
++
++    const char * brief = getenv("LLAMA_WORD_TABLE_SHORT_LIST");
++    short_list = brief && brief[0] && strcmp(brief, "0") != 0;
++    if (short_list) {
++        listed.resize(n_rows);
++        as_list.resize(n_rows);
++        list_ids.resize(n_rows*N_EXACT);
++        list_logits.resize(n_rows*N_EXACT);
++        LLAMA_LOG_WARN("%s: samplers get only the tokens with exact logits (LLAMA_WORD_TABLE_SHORT_LIST=%s)\n", __func__, brief);
++    }
+ }
+
+ ggml_tensor * llama_word_table::build_rough(ggml_context * ctx, ggml_tensor * cur) const {
+@@ -266,6 +276,8 @@ ggml_tensor * llama_word_table::build_rough(ggml_context * ctx, ggml_tensor * cu
+ void llama_word_table::begin() {
+     std::fill(waiting.begin(), waiting.end(), (uint8_t) 0);
+     std::fill(ready.begin(), ready.end(), (uint8_t) 0);
++    std::fill(listed.begin(), listed.end(), (uint8_t) 0);
++    std::fill(as_list.begin(), as_list.end(), (uint8_t) 0);
+ }
+
+ float * llama_word_table::expect(int64_t first, int64_t n) {
+@@ -281,6 +293,8 @@ void llama_word_table::swap(int64_t a, int64_t b) {
+     if (in_place) {
+         ready[a/N_GROUP] = ready[b/N_GROUP] = 0;
+     }
++    // rows change places before anybody can ask for them, so there are no lists yet
++    GGML_ASSERT(!short_list || (!listed[a] && !listed[b]));
+ }
+
+ void llama_word_table::compute(ggml_cgraph * gf) {
+@@ -420,14 +434,13 @@ void llama_word_table::pick(const float * x, int64_t size, int64_t n, int32_t *
+     }
+ }
+
+-void llama_word_table::finish(int64_t row, float * logits) {
++void llama_word_table::sift(int64_t row, float * logits) {
+     if (!waiting[row]) {
+         return;
+     }
+     if (in_place && !ready[row/N_GROUP]) {
+         turn(row);
+     }
+-    waiting[row] = 0;
+
+     const int64_t n_vocab = copy_first->ne[1];
+
+@@ -474,6 +487,19 @@ void llama_word_table::finish(int64_t row, float * logits) {
+         sure[i] = exact[sure[i]];
+     }
+     compute(gf_sure);
++    waiting[row] = 0; // only now: after an error, the next caller tries again instead of getting rough logits
++
++    if (short_list) {
++        int32_t * ids = list_ids.data()    + row*N_EXACT;
++        float *   x   = list_logits.data() + row*N_EXACT;
++        std::copy_n(exact,   N_EXACT, ids);
++        std::copy_n(x_exact, N_EXACT, x);
++        for (int64_t i = 0; i < N_SURE; ++i) {
++            x[std::lower_bound(exact, exact + N_EXACT, sure[i]) - exact] = x_sure[i];
++        }
++        listed[row] = 1;
++        return;
++    }
+
+     if (in_place) {
+         parallel([&](int ith, int nth) {
+@@ -489,3 +515,34 @@ void llama_word_table::finish(int64_t row, float * logits) {
+         logits[sure[i]] = x_sure[i];
+     }
+ }
++
++void llama_word_table::finish(int64_t row, float * logits) {
++    sift(row, logits);
++
++    if (short_list && listed[row]) {
++        as_list[row] = 0;
++        if (listed[row] == 1) { // the whole row, which nobody has needed so far
++            std::fill(logits, logits + copy_first->ne[1], -1000.0f);
++            for (int64_t i = row*N_EXACT; i < (row + 1)*N_EXACT; ++i) {
++                logits[list_ids[i]] = list_logits[i];
++            }
++            listed[row] = 2;
++        }
++    }
++}
++
++llama_word_table_list llama_word_table::list(int64_t row, float * logits, bool wanted) {
++    if (!short_list) {
++        return {};
++    }
++
++    if (wanted) {
++        sift(row, logits);
++        as_list[row] = listed[row] != 0;
++    }
++    if (!as_list[row]) {
++        return {};
++    }
++
++    return { list_ids.data() + row*N_EXACT, list_logits.data() + row*N_EXACT, (uint32_t) N_EXACT };
++}
+diff --git a/src/llama-word-table.h b/src/llama-word-table.h
+--- a/src/llama-word-table.h
++++ b/src/llama-word-table.h
+@@ -11,6 +11,13 @@ struct ggml_type_traits_cpu;
+ struct llama_cparams;
+ struct llama_model;
+
++// the tokens of one row that have exact logits
++struct llama_word_table_list {
++    int32_t * ids    = nullptr; // in rising order
++    float *   logits = nullptr;
++    uint32_t  size   = 0;       // 0: there is no list
++};
++
+ // env: LLAMA_WORD_TABLE=<side file>
+ //
+ // The product of the final state and the whole output matrix is only needed to find the best tokens. With a side file, three steps
+@@ -24,6 +31,11 @@ struct llama_model;
+ //
+ // Steps 2 and 3 with the same products, only faster: the rows of the matrices are multiplied where they lie, instead of being copied
+ // next to each other first. The second rotation is read once for up to 8 rows of logits, and the best tokens are found without sorting.
++//
++// env: LLAMA_WORD_TABLE_SHORT_LIST=1, together with LLAMA_WORD_TABLE
++//
++// Samplers ask llama_get_sampled_logits_ith first. With this, they get a list of the tokens with exact logits there, and the row with all
++// tokens is never written out. Callers of llama_get_logits_ith still get the whole row.
+ struct llama_word_table {
+     // nullptr if the variable is not set or this context does not need the file, throws if the file does not fit the model
+     static std::unique_ptr<llama_word_table> create(const llama_model & model, const llama_cparams & cparams);
+@@ -44,9 +56,17 @@ struct llama_word_table {
+     // steps 2 and 3, if this row still waits for them
+     void finish(int64_t row, float * logits);
+
++    // the same for samplers, but returns a list. Empty without LLAMA_WORD_TABLE_SHORT_LIST
++    // whoever asked last decides how a row is seen: as a list after this call with wanted, as a whole row after finish().
++    // without wanted, it returns the list only if the row is seen as one
++    llama_word_table_list list(int64_t row, float * logits, bool wanted);
++
+ private:
+     void compute(ggml_cgraph * gf);
+
++    // steps 2 and 3, into the whole row or into its list
++    void sift(int64_t row, float * logits);
++
+     // the next four are only used with LLAMA_WORD_TABLE_IN_PLACE
+
+     // runs this on all threads of the CPU backend
+@@ -108,4 +128,12 @@ private:
+     std::vector<int32_t> left;    // [n_vocab] the tokens that reach a limit
+     std::vector<float>   picked;  // [n_vocab] their values
+     std::vector<float>   few;     // values to find a limit
++
++    // LLAMA_WORD_TABLE_SHORT_LIST
++    bool short_list = false;
++
++    std::vector<uint8_t> listed;      // [n_rows] 1: the row has a list, 2: the whole row is written, too
++    std::vector<uint8_t> as_list;     // [n_rows] the list was asked for last
++    std::vector<int32_t> list_ids;    // [512, n_rows]
++    std::vector<float>   list_logits; // [512, n_rows]
+ };

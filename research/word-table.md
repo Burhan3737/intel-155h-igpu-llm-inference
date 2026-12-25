@@ -1,6 +1,6 @@
 # A smaller copy of the word table (idea N10)
 
-**Seventh version, 24 December 2026, last change about 23:35.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046). The patch for it is compiled and works with a small model. **It has not run with the 9B yet, so its speed is calculated, not measured.** A second patch, which should make it faster, is written but not compiled.
+**Eighth version, 25 December 2026, last change about 03:30.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046). The patch for it is compiled and works with a small model. **It has not run with the 9B yet, so its speed is calculated, not measured.** Four more patches are written, but not compiled. The most useful of them lets the helper use the small copy, too.
 
 Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core Ultra 7 155H, one 32 GB RAM stick.
 
@@ -12,6 +12,7 @@ Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core 
 - **The patched engine exists:** `engines\llama.cpp-b13683-word-table\`. One command builds it in about 5 minutes. With Qwen3.5-0.8B, every step did what it should.
 - **Next:** [the patched engine with the 9B](#next-test-the-patched-engine-with-the-9b), with and without the small copy, on 30,000 tokens. That takes about 15 minutes (calculated), and nothing is timed. Only after that, its speed gets measured.
 - **A second patch is ready to be built** ([idea N16](#a-second-patch-sift-the-candidates-faster-idea-n16)). It should save about 5 ms more per round with DFlux (3-6.5, calculated). **A check of 2 minutes with the present engine shows beforehand whether it can save enough.** It needs a quiet laptop.
+- **Three more patches fit into the same build** ([ideas N19, N20 and N21](#three-more-patches-the-helper-the-samplers-and-the-guess)). The most useful one lets the helper DFlux find its candidates with the same small copy. That saves about 165 MB and 3.5-4 ms per round (calculated). **Before any build, a count of 7 to 12 minutes shows how many right guesses it costs.**
 - **The form planned first failed (E033):** 21 misses in 13,599 positions (0.15%), 14 of them serious.
 - **The texts used for fitting matter most.** Without real final states, as in the paper of 2017, 19 times as many tokens were lost. With more kinds of text, only half as many.
 - **It should work with DFlux, too,** our best helper by the counts. That is read in the source code, not run.
@@ -159,8 +160,11 @@ python -I -B research\word_table_engine.py stop
 |---|---|---|
 | `python -I -B engines\patches\llama\build.py` | Patch 0004 | `engines\llama.cpp-b13683-0004\` |
 | `python -I -B engines\patches\llama\build.py 0005` | Patches 0004 and 0005 | `engines\llama.cpp-b13683-0004-0005\` |
+| `python -I -B engines\patches\llama\build.py 0008` | All five, 0004 to 0008. In the same way, 0006 and 0007 build all patches up to that one | `engines\llama.cpp-b13683-0004-0005-0006-0007-0008\` |
+| `python -I -B engines\patches\llama\build.py 0004 0005 0006 0008` | Exactly these patches, for example if one of them does not compile | A folder with these numbers in its name |
 | `python -I -B engines\patches\llama\build.py stop` | Ends a running build within seconds | |
 
+- **One build with 0008 is enough for all tests,** because each patch has a switch of its own, without which it changes nothing.
 - **The engine in use, `engines\llama.cpp-b13683-word-table\`, has patch 0004 only.** An earlier version of the script made it on 24 December. It is never written to again, because the tests use it.
 - **What the script does:** it applies the patches to a copy of the files that they change, compiles `llama.dll`, and puts it into a copy of the official Vulkan folder. The downloaded source and the official folders stay as they are. Neither the Vulkan SDK nor `build.cmd` is needed.
 - **Time:** 5.2 minutes on 24 December, beside other work, on the 8 efficiency cores at the lowest priority. It ends itself if free RAM falls below 4 GB. The script keeps the compiled parts, so another build should be shorter.
@@ -231,20 +235,108 @@ python -I -B research\word_table_engine.py stop
 - Both patches: 0.75 ms (0.5-1.2). 75% that it stays within 1.0 ms.
 - The same best token at all 14,113 positions, and all scores exactly the same: 90% at the first try.
 
-**Another possible saving, in neither patch:** for each position it looks at, the server puts all 248,320 scores into a list, although only 512 count, and it copies the last list once per round (`common\sampling.cpp`, lines 134-166 and 526-537). llama.cpp already has a way to hand over only a few candidates (`llama_get_sampled_logits_ith`). Using it might save 1.5-2 ms per round (calculated, not worked out).
-
 **Tested without an engine:**
 
 - **The new way of picking the candidates,** rewritten in Python: the same tokens as before in 192 random positions of E046. In made-up lists, another token was picked only where two scores are exactly equal.
 - **The test script,** with a pretend engine: it found all 14,113 positions again. It noticed another best token, a missing score, other final states and a busy laptop.
 - **The source step of the build script,** without a compiler: both choices give the expected files, and a patch that does not fit ends the build.
 
+## Three more patches: the helper, the samplers and the guess
+
+**Ideas N19, N20 and N21, part a. Written on 25 December 2026, neither compiled nor measured.** They sit on top of 0004 and 0005 in `engines\patches\llama\`. N16 stands beside them for comparison. All figures are calculated, for one round with DFlux and one RAM stick:
+
+| | N19: the helper uses the small copy | N20: a short list for the samplers | N21a: the guess gets its exact score | N16: faster sifting |
+|---|---|---|---|---|
+| Patch | `0007` | `0006` | `0008` | `0005` |
+| Switch, together with `LLAMA_WORD_TABLE` | `LLAMA_WORD_TABLE_HELPER=256` | `LLAMA_WORD_TABLE_SHORT_LIST=1` | `LLAMA_WORD_TABLE_GUESS=1` | `LLAMA_WORD_TABLE_IN_PLACE=1` |
+| **Work** | 4.5-5 ms less (3.5-5.5) on the graphics unit. **3.5-4 ms (2-5) after the lost guesses** | 2 ms less (1.5-2.5) on the processor | The same | 5 ms less (3-6.5) on the processor |
+| **Bytes from the RAM** | **165 MB less,** about 3% | At most 40 MB less, most of it in the processor's cache | The same | At most 20-45 MB less (rough estimate) |
+| Speed on the cool laptop ([stops.md](stops.md)) | +1.5% (1 to 2) | +0.8% (0.7 to 1) | The same | +2.4% (1.5 to 3) |
+| **Speed in long texts,** where the RAM is slower | **+2.5%** (1.5 to 3) | +0.6% (0.3 to 1) | The same | +1% (0 to 2) |
+| Can the answers change? | **No,** only the guesses, and the 9B checks each of them | Only where two best scores are exactly equal | Only for the better | No |
+
+**So N19 comes first:** it saves the most bytes, and those count most in long texts.
+
+### N19: one small word table for both models
+
+**It works on paper.** N10 stays exactly as it passed, with the same side file, 8,192 candidates and then 512. And DFlux's file holds a list that says which token each of its 98,304 rows stands for. So these tokens get their rough scores from the 9B's small copy, and only the best 256 per guess get exact ones from DFlux's own table.
+
+| Read per round | Today | With patch 0007 |
+|---|---|---|
+| DFlux's own word table | 226 MB | 5 MB |
+| Rotation and small copy | none | 65 MB |
+| Results in between (estimate) | about 25 MB | 10-20 MB |
+| **Together** | **about 250 MB** | **80-90 MB** |
+
+- **What can get lost:** a token that is not among the best 256 rough scores can no longer be guessed. For the 9B's own states, that happens to the best token in 0.15% of cases, and in 0.03% with 1,024 (E033). For DFlux's states, nobody has counted it yet.
+- **What that costs:** guesses build on each other, so 1% lost tokens make about 1.8% fewer usable ones. And 1% fewer usable tokens cost as much as 2.5 ms per round. The limit in the idea list, 0.5%, is therefore too lenient: it would allow a loss of 2.2 ms.
+- **The count before any build** lets DFlux guess at every place of the 20 answers, in the official engine. Then it takes away each candidate whose rough score is too far back, and counts the right guesses that are left. It does this for 128, 256, 512 and 1,024 exact scores per guess. **Rule, fixed beforehand: at least 3.0 ms per round have to be left after the loss. Otherwise the switch stays off.**
+- **RAM:** 57 MB more, because the rows of DFlux's tokens are copied next to each other once, at the start.
+- **Only for DFlux and helpers built like it.** DFlash and MTP ignore the switch.
+
+### N20: 512 scores instead of 248,320
+
+- **Today,** the server puts all scores of a position into a list of 3 MB, searches it for the best 40, and copies the last list once per round (`common\sampling.cpp`, lines 134-166 and 526-537). With N10, only 512 of them count.
+- **Only `llama.dll` changes, not the server.** The server already asks for a short list first (`llama_get_sampled_logits_ith`), because llama.cpp can also choose tokens on the graphics unit. Patch 0006 answers with the 512 tokens that have exact scores.
+- **Never use it with JSON output, tools or a thinking budget.** They may force a token that is not in the list.
+
+### N21a: the guess always gets its exact score
+
+- **Why:** where the helper has guessed the right token, the small copy could still lose it, and then another word follows. With an even spread, 72% of the positions that the server looks at hold a right guess ([new-angles-fewer-bytes.md](new-angles-fewer-bytes.md), idea 1).
+- **It is easy.** `llama.dll` keeps the tokens of a batch until the next one, and the guess for a position is simply the next token. If it is missing among the 512, it takes the place of the worst of them. So it costs no time.
+- **Never switch it on in a test that looks for lost tokens in finished texts** (E046, E086). There, the next token is mostly the best one, so nothing could get lost.
+
+### N21b and N21c: counted, not built (E098, measured)
+
+The count of 25 December used the 14,113 final states of E046, on the processor only. The best token of each place stood for a right guess, the second-best for a wrong one.
+
+| Part of the idea | Limit, fixed beforehand | Result |
+|---|---|---|
+| b) Skip the search where the guess is clearly ahead | Possible at 40% of the places in answers | **Not met: 10.3%** |
+| c) 512 instead of 1,024 columns on the graphics unit | At most 5 best tokens beyond place 8,192 | **Met: none.** The furthest came in place 5,619 |
+| Both together | The same 40% | **Not met: 1.6%** |
+
+- **b is dropped.** The small copy underrates the best tokens: in one place, the best one lies at least 16.6 points below its exact score. So even a second-best token can lie that far above all rough scores, and a safe margin has to be that large.
+- **c alone would save little:** about 67 MB and 0.5-2.5 ms per round (calculated), because the processor then has to add more columns itself. It needs a new side file, changes to patch 0004 and the checks of N10 again. N19 uses the same small copy, so its count would have to be repeated as well.
+- **What this count does not show:** how the real guesses of DFlux behave.
+
+### Tests of these patches
+
+| `python -I -B research\word_table_more.py ...` | Question | Time (calculated) | Free RAM | Quiet laptop? |
+|---|---|---|---|---|
+| `count` | **Before any build:** how many right guesses would N19 lose? | 7 minutes with the recording for E049, 12 without | 12,500 MiB | No |
+| `tiny --work DIR` | N20 and N21a with Qwen3.5-0.8B: do the switches work, are the scores in the lists right, does a right guess always win? | 3 minutes | 6,000 MiB | No |
+| `full` | N20 with the 9B, at all 14,113 positions of E046: do the lists hold the scores of the whole rows? | 6 minutes | 13,500 MiB | No |
+| `guesses` | N19 with the 9B and DFlux: does the engine lose only the guesses that `count` says? | 11 minutes with the recording | 13,500 MiB | No |
+| `times` | How much time do N19 and N20 save? | 2 minutes | 13,500 MiB | **Yes** |
+| `stop` | Ends the others within seconds, except `tiny` | | | |
+
+**None of them may run beside a timed run.** All hold the engine lock and keep the graphics unit busy. All but `tiny` need an open lid and the charger.
+
+**Limits, fixed before any run:**
+
+- `count`: the rule above.
+- `tiny` and `full`: exactly the same scores at every position. With N21a, a right guess always wins, and a wrong one changes nothing.
+- `guesses`: no fault of the engine, and at most 0.2 percentage points more lost usable tokens than `count` says.
+- `times`: at least 3.0 ms less per pass of the helper, and at least 0.25 ms less for each further token.
+
+**Predictions, written on 25 December at about 02:30, before any of this has run:**
+
+- `count`: with 256 exact scores per guess, 0.4% fewer usable tokens (0.2-1.0). The best size leaves 3.8 ms per round (2-4.4). 70% that it passes.
+- `times`: 4.8 ms less per pass of the helper (3.5-5.5), and 0.35-0.5 ms less for each further token. Another 0.3-0.6 ms per round should be saved inside the server, which this test does not see.
+- `full`: 90% that all lists are right at the first try. `tiny` with N21a: 85%.
+
+**Tested without an engine on 25 December:**
+
+- **The patches:** all five fit the source of b13683, one after the other, and also without 0007. Nothing has been compiled.
+- **The test script,** with a pretend engine and 240 real final states of E046. Its counts equal a second, simpler calculation, also where many right guesses get lost. It noticed wrong scores in a list, a guess that was ignored, and a helper that lost good candidates.
+
 ## Does DFlux change anything?
 
 **No. The patch works with DFlux as it is.** I read this in the source code; nothing has been run. By the counts, DFlux is our new best helper, of the type `draft-dflash2` (`research\better-drafts.md`). It has not been timed yet.
 
 - **The saving on the graphics unit is the same,** because the 9B still scores 8 positions per pass. DFlux gets more tokens accepted, so the processor has about 0.3 positions more to do per round. That makes about 13 ms saved instead of 14.
-- **The two do not meet in the engine.** DFlux reads the inputs of some layers of the 9B, not its final states or its scores. And it has a word table of its own with 98,304 rows (`src\models\dflash.cpp`, lines 344-353). The patch leaves every helper of this type alone.
+- **The two do not meet in the engine.** DFlux reads the inputs of some layers of the 9B, not its final states or its scores. And it has a word table of its own with 98,304 rows (`src\models\dflash.cpp`, lines 344-353). Patch 0004 leaves every helper of this type alone. Patch 0007 lets DFlux use the small copy as well ([idea N19](#n19-one-small-word-table-for-both-models)).
 - **`better-drafts.md` gives lower figures** (11 ms for DFlux, 13 for DFlash), because it charges the full time of the first position for every one. E046 measured both: 3.6 ms for the first, 2.6 for each further one. That file also still describes an older sketch with `--lora` and two files.
 
 ### The helpers' own word tables (calculated, not tested)
@@ -256,8 +348,8 @@ python -I -B research\word_table_engine.py stop
 | DFlash or DFlux | 98,304 rows, 226 MB | about 8 ms per round | 4-6 ms | about 2% |
 | MTP, 3 guesses | 45,301 rows, 152 MB | about 5 ms per guess | about 9 ms | about 4% |
 
-- **Do this second, if at all.** Each helper needs its own final states, its own fit and extra code.
-- **For DFlux,** the small copy would have to find the best 16 tokens instead of only the best one, because its correcting step chooses among these 16 (`src\models\dflash2.cpp`, line 137).
+- **For DFlux, this is now patch 0007.** It uses the 9B's small copy, so it needs no fit of its own. The copy has to find the best 16 tokens instead of only the best one, because DFlux's last step chooses among these 16 (`src\models\dflash2.cpp`, line 137).
+- **For MTP, it is not planned.** That would need its own final states, its own fit and extra code.
 
 ## Result of the first test, E033 (measured)
 
@@ -480,7 +572,8 @@ If it passes, a patched engine must still show it on at least 30,000 tokens, by 
 - **That the patched engine makes the same choices with the 9B.** So far, that is shown only outside the engine (E046), and inside it with the 0.8B.
 - **How often other languages, very long texts and long answers miss.** E033 and E046 hold English and code only, and no text was longer than about 1,500 tokens.
 - **Handing over the final states** (0.3 ms, assumed).
-- **Whether patch 0005 compiles, gives the same scores and saves time.** All of that is only read and calculated.
+- **Whether patches 0005 to 0008 compile, do what they should and save time.** All of that is only read in the source code and calculated.
+- **How many right guesses N19 costs.** The estimate rests on the 9B's states, not on DFlux's. The count has not run yet.
 - **Whether the helper's takeover on the graphics unit and steps 2 to 4 on the processor slow each other down.** They run at the same time.
 - **Whether the better fit with more kinds of text also holds for the largest ranks.** There, only a handful of tokens count.
 
@@ -488,8 +581,8 @@ If it passes, a patched engine must still show it on at least 30,000 tokens, by 
 
 - **Papers:** [SVD-softmax][svd], [FlashHead][flash], [HiRE][hire], [ARCHead][archead], [SpecVocab][specvocab], [HiDRA][hidra]
 - **Code:** [lowrank-logit-draft][lowrank], [fork of llama.cpp][sage], [tenyak][tenyak], [zinc][zinc]
-- **llama.cpp b13683, read locally:** `src\llama-adapter.cpp` (lines 151-430, LoRA files), `src\llama-graph.cpp` (1627-1707, 1919-1951), `src\models\qwen35.cpp` (241-267), `src\models\dflash.cpp` (344-353, 668-709) and `dflash2.cpp` (116-209), `src\llama-context.cpp` (573-586, 1399-1549, 1745-1761, 2714-2948, 3192-3289), `common\sampling.cpp` (134-166, 526-537, 698-730), `ggml\src\ggml-cpu\ggml-cpu.c` (225-350, which product belongs to which format; 2568-2572, threads for fetching rows; 4117-4125, `KMP_BLOCKTIME`) and `ops.cpp` (5416-5581), `ggml\src\ggml-backend.cpp` (94-159), `ggml\src\ggml-vulkan\ggml-vulkan.cpp` (20585-20597, picking the best N)
-- **Our data:** `results\word-table\` (E033 and E046), `engines\build\b13683-llama\build.json` and its logs (not in the repository), `results\first-session.md`, `results\first-session\perf-logger\`, `results\drafting-ideas.md`, and the headers of the model files
+- **llama.cpp b13683, read locally:** `src\llama-adapter.cpp` (lines 151-430, LoRA files), `src\llama-graph.cpp` (1627-1707, 1919-1951), `src\models\qwen35.cpp` (241-267), `src\models\dflash.cpp` (344-353, 668-709) and `dflash2.cpp` (116-224), `src\llama-context.cpp` (573-586, 1399-1549, 1598-1671, 1745-1761, 2562-2618, 2714-3024, 3192-3289), `src\llama-batch.cpp` (200-529), `src\llama-sampler.cpp` (896-964), `common\sampling.cpp` (134-166, 352-415, 526-537, 698-730), `ggml\src\ggml-cpu\ggml-cpu.c` (225-350, which product belongs to which format; 2568-2572, threads for fetching rows; 4117-4125, `KMP_BLOCKTIME`) and `ops.cpp` (5416-5581), `ggml\src\ggml-backend.cpp` (94-159), `ggml\src\ggml-vulkan\ggml-vulkan.cpp` (20585-20597, picking the best N)
+- **Our data:** `results\word-table\` (E033, E046 and E098), `engines\build\b13683-llama\build.json` and its logs (not in the repository), `results\first-session.md`, `results\first-session\perf-logger\`, `results\drafting-ideas.md`, and the headers of the model files
 
 [svd]: https://papers.nips.cc/paper_files/paper/2017/file/4e2a6330465c8ffcaa696a5a16639176-Paper.pdf
 [flash]: https://arxiv.org/abs/2603.14591

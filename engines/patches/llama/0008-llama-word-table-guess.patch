@@ -1,0 +1,164 @@
+llama: always give the guess of a helper its exact score
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b), on top of patches 0004, 0005 and 0006, with or without 0007. Apply
+after them with: git apply -p1 <this file>
+
+With 0004, the small copy of the word table can lose the best token of a position in rare cases. If a helper has guessed just this token, a
+right guess is thrown away, and another word follows. With this patch, the guess for a position always gets its exact score, so a right guess
+cannot get lost any more. llama.dll knows the guesses: the one for a position is the next token of the same batch, and the engine keeps the
+tokens of a batch until the next one. So the server stays as it is, and so does the work of the graphics unit.
+
+Switch:  LLAMA_WORD_TABLE_GUESS=1, together with LLAMA_WORD_TABLE=<side file>. Not set or 0: as before.
+Proof:   the log says "the guess of a helper always gets its exact logit (LLAMA_WORD_TABLE_GUESS=1)" once, as a warning.
+Status:  written on 25 December 2026, not compiled yet and not measured. It costs no extra row: a guess that is missing among the 512 tokens
+         with exact scores takes the place of the worst of them.
+Credit:  new code.
+Limits:  those of 0004. Where the guess is wrong or missing, the small copy can still lose the best token. If a batch holds several chats, the
+         last token of a chat is followed by one of another chat. That one gets an exact score, too, which does no harm. NEVER switch it on in
+         a test that looks for lost tokens in finished texts (E046, E086): there, the next token is mostly the best one, so none would be
+         missing.
+Build:   python -I -B engines\patches\llama\build.py 0008
+Test:    python -I -B research\word_table_more.py tiny
+Details: research\word-table.md
+
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -3059,6 +3059,15 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+         }
+     }
+
++    // the next token of the batch may be the guess of a draft model for this row, see llama_word_table::guess()
++    if (const llama_token * token = word_table ? balloc->get_batch().token : nullptr) {
++        for (uint32_t i = 0; i + 1 < n_tokens_all; ++i) {
++            if (output_ids[i] >= 0) {
++                word_table->guess(output_ids[i], token[i + 1]);
++            }
++        }
++    }
++
+     // wait for the computation to finish (automatically done when obtaining the model output)
+     //synchronize();
+
+diff --git a/src/llama-word-table.cpp b/src/llama-word-table.cpp
+--- a/src/llama-word-table.cpp
++++ b/src/llama-word-table.cpp
+@@ -268,6 +268,12 @@ llama_word_table::llama_word_table(const llama_model & model, const char * path,
+         list_logits.resize(n_rows*N_EXACT);
+         LLAMA_LOG_WARN("%s: samplers get only the tokens with exact logits (LLAMA_WORD_TABLE_SHORT_LIST=%s)\n", __func__, brief);
+     }
++
++    const char * known = getenv("LLAMA_WORD_TABLE_GUESS");
++    if (known && known[0] && strcmp(known, "0") != 0) {
++        guesses.assign(n_rows, -1);
++        LLAMA_LOG_WARN("%s: the guess of a helper always gets its exact logit (LLAMA_WORD_TABLE_GUESS=%s)\n", __func__, known);
++    }
+ }
+
+ ggml_tensor * llama_word_table::build_rough(ggml_context * ctx, ggml_tensor * cur) const {
+@@ -279,6 +285,13 @@ void llama_word_table::begin() {
+     std::fill(ready.begin(), ready.end(), (uint8_t) 0);
+     std::fill(listed.begin(), listed.end(), (uint8_t) 0);
+     std::fill(as_list.begin(), as_list.end(), (uint8_t) 0);
++    std::fill(guesses.begin(), guesses.end(), -1);
++}
++
++void llama_word_table::guess(int64_t row, int32_t token) {
++    if (!guesses.empty()) {
++        guesses[row] = token;
++    }
+ }
+
+ float * llama_word_table::expect(int64_t first, int64_t n) {
+@@ -435,6 +448,24 @@ void llama_word_table::pick(const float * x, int64_t size, int64_t n, int32_t *
+     }
+ }
+
++// step 2 leaves the places of the best tokens in exact. This turns them into the tokens, and adds the guess of the row if it is missing
++void llama_word_table::choose(int64_t row) {
++    const auto * more  = (const int32_t *) i_more->data;
++    const auto * x     = (const float *) s_more->data;
++    auto *       exact = (int32_t *) i_exact->data;
++
++    int32_t * worst = std::min_element(exact, exact + N_EXACT, [x](int32_t a, int32_t b) { return x[a] < x[b]; });
++    for (int64_t i = 0; i < N_EXACT; ++i) {
++        exact[i] = more[exact[i]];
++    }
++
++    const int32_t token = guesses.empty() ? -1 : guesses[row];
++    if (token >= 0 && !std::binary_search(exact, exact + N_EXACT, token)) {
++        *worst = token;
++        std::sort(exact, exact + N_EXACT);
++    }
++}
++
+ void llama_word_table::sift(int64_t row, float * logits) {
+     if (!waiting[row]) {
+         return;
+@@ -463,21 +494,17 @@ void llama_word_table::sift(int64_t row, float * logits) {
+         }
+
+         pick(x_more, N_MORE, N_EXACT, exact);
+-        for (int64_t i = 0; i < N_EXACT; ++i) {
+-            exact[i] = more[exact[i]];
+-        }
++        choose(row);
+         multiply(rows, exact, N_EXACT, (const float *) state->data, 1, x_exact);
+     } else {
+         best(logits, n_vocab, N_MORE, more);
+         compute(gf_more);
+         for (int64_t i = 0; i < N_MORE; ++i) {
+             x_more[i] += logits[more[i]];
+         }
+
+         best(x_more, N_MORE, N_EXACT, exact);
+-        for (int64_t i = 0; i < N_EXACT; ++i) {
+-            exact[i] = more[exact[i]];
+-        }
++        choose(row);
+         compute(gf_exact);
+     }
+
+diff --git a/src/llama-word-table.h b/src/llama-word-table.h
+--- a/src/llama-word-table.h
++++ b/src/llama-word-table.h
+@@ -37,6 +37,11 @@ struct llama_word_table_list {
+ //
+ // Samplers ask llama_get_sampled_logits_ith first. With this, they get a list of the tokens with exact logits there, and the row with all
+ // tokens is never written out. Callers of llama_get_logits_ith still get the whole row.
++//
++// env: LLAMA_WORD_TABLE_GUESS=1, together with LLAMA_WORD_TABLE
++//
++// If another token follows a row in its batch, it may be the guess of a draft model. With this, it always gets its exact logit, so a right
++// guess cannot get lost.
+ struct llama_word_table {
+     // nullptr if the variable is not set or this context does not need the file, throws if the file does not fit the model
+     static std::unique_ptr<llama_word_table> create(const llama_model & model, const llama_cparams & cparams);
+@@ -54,6 +59,9 @@ struct llama_word_table {
+
+     void swap(int64_t a, int64_t b);
+
++    // the token that follows this row in the batch. Rows have their final numbers here, also if their swaps are still to come
++    void guess(int64_t row, int32_t token);
++
+     // steps 2 and 3, if this row still waits for them
+     void finish(int64_t row, float * logits);
+
+@@ -70,6 +78,9 @@ private:
+     // steps 2 and 3, into the whole row or into its list
+     void sift(int64_t row, float * logits);
+
++    // between them: the tokens that get exact logits
++    void choose(int64_t row);
++
+     // the next four are only used with LLAMA_WORD_TABLE_IN_PLACE
+
+     // runs this on all threads of the CPU backend
+@@ -139,4 +150,7 @@ private:
+     std::vector<uint8_t> as_list;     // [n_rows] the list was asked for last
+     std::vector<int32_t> list_ids;    // [512, n_rows]
+     std::vector<float>   list_logits; // [512, n_rows]
++
++    // LLAMA_WORD_TABLE_GUESS
++    std::vector<int32_t> guesses; // [n_rows] the token that follows each row in the batch, or -1. Empty without the switch
+ };

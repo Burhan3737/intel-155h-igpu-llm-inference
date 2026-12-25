@@ -7,7 +7,7 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | Vulkan | `llama.cpp-b13683-vulkan/` | Reference for every test | Yes |
 | SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | **Unfinished:** still warming up after 7 minutes on the clamped CPU (`results\feasibility.md`) |
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
-| Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for the first timing (E036). **Its results are not checked yet** (E038) |
+| Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for short timings of single passes and steps (E036, E037, E084, E085). **Its results are not checked yet** (E038) |
 | Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | **Only with a small model,** where it did what it should. No speed measured |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
@@ -56,7 +56,7 @@ Compared file by file on 2026-12-24, without running anything. The SYCL and Open
 
 ## Our own Vulkan DLL
 
-Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\patches\build.cmd`, at the first try. **First timed at 21:22 (E036):** without its switches, it is as fast as the official build, within 1.1% (one run each, 1 and 8 tokens). **Whether it gives the same results is not checked yet** (E038).
+Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\patches\build.cmd`, at the first try. **First timed at 21:22 (E036):** without its switches, it is as fast as the official build, within 1.1% (one run each, 1 and 8 tokens). On 25 December, 03:05-03:12, patches 0002 and 0003 passed their short tests with it (E036, E037, E084). **Whether it gives the same results is not checked yet** (E038).
 
 | File in `engines\` | Bytes | SHA-256 |
 |---|---|---|
@@ -89,8 +89,8 @@ Built on 24 December 2026 from 21:40:00 to 21:45:10 (5.2 minutes, 4.3 of them co
 - **Built beside other work:** lowest priority, only the 8 efficiency cores (mask 0x3FC), 6 compilers at once. The script does not start with less than 6 GB of free RAM and ends itself below 4 GB. `build.py stop` ends it within seconds.
 - **Compiler warnings:** five, all in lines of llama.cpp that the patch does not touch.
 - **After the build,** only remarks in the header of the patch were changed. Its code is the same.
-- **The next build goes into another folder.** Since then, `build.py` writes to `llama.cpp-b13683-0004\`, or with `build.py 0005` to `llama.cpp-b13683-0004-0005\`, and never again to the folder above.
-- **Patch 0005 (idea N16) is not in this file.** It is written, but has never been compiled.
+- **The next build goes into another folder,** and `build.py` never writes to the folder above again. The name of the new folder lists its patches: `llama.cpp-b13683-0004\` with this one alone, `llama.cpp-b13683-0004-0005-0006-0007-0008\` with all five.
+- **Patches 0005 (idea N16), 0006 (N20), 0007 (N19) and 0008 (N21, part a) are not in this file.** They are written, but have never been compiled.
 - **Disk space:** `engines\build\b13683-llama\` takes 113 MB. It can be deleted; the next build then takes 5 minutes again.
 - **Checked:** it offers the same 286 functions as the official file, and all 235 that the other files take from it exist. `llama-server --version` works.
 - **Checked with Qwen3.5-0.8B** and a side file made for it (`research\word_table_engine.py tiny`, 21:54-21:56): the official server starts and answers with and without the switch, and its log confirms the switch. In 316 positions, 308 best tokens were the same both ways. Two were near-ties, and six were lost by that side file, in a separate calculation as well. **None was a fault of the engine.**
@@ -113,5 +113,5 @@ This is the source of our own `ggml-vulkan.dll` and `llama.dll`, downloaded on 2
 - **Checked, first two:** GitHub publishes no hash for these archives. Instead, every unpacked file was compared with the commit in the GitHub API: all 5,328 files of llama.cpp and all 89 of the headers are identical. It is the commit that the three official builds above report.
 - **Unpacked, ready for a build without internet:** `llama.cpp-b13683\src\`, `vulkan-headers-1.4.357\src\` and `shaderc-2026.4\src\`. The last three packages are unpacked in its `third_party\` folder, where `-DGGML_VULKAN_SHADERC_SOURCE_DIR=<path>\shaderc-2026.4\src` expects them.
 - **Keep these folders unchanged.** Apply patches from `engines\patches\` to a copy.
-- **Our own files:** `engines\patches\` holds three patches, the build script `build.cmd`, the test runner `passes.py` with its own tests in `test_passes.py`, and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. Two more patches in `engines\patches\llama\` change `llama.dll` instead: 0004 (idea N10), and 0005 on top of it (idea N16). They have their own script, `engines\patches\llama\build.py`; `build.cmd` neither applies nor builds them.
+- **Our own files:** `engines\patches\` holds three patches, the build script `build.cmd`, the test runner `passes.py` with its own tests in `test_passes.py`, and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. Five more patches in `engines\patches\llama\` change `llama.dll` instead: 0004 (idea N10), and on top of it 0005 (N16), 0006 (N20), 0007 (N19) and 0008 (N21, part a). They have their own script, `engines\patches\llama\build.py`; `build.cmd` neither applies nor builds them.
 - **After another build,** replace the hash of the DLL above. `build.cmd` prints the new one.

@@ -84,7 +84,7 @@ These are three changes to llama.cpp itself. So far, I have only timed single st
 
 - **Checking guesses faster.** The graphics chip now works on two rows of the model's tables at a time, in larger groups. Checking 7 guesses then takes 178 instead of 194 milliseconds, 8% less, in 4 of 4 repeats. It extends a patch from the yoga-ai project.
 - **One copy less.** The model keeps a summary of the text so far. The graphics chip now writes it straight to its place instead of copying it there. That saves about 4 milliseconds per check, 2%, also in 4 of 4 repeats.
-- **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. In 14,113 cases, it never lost the best word. So it should lose at most 1 in about 4,700 (95% sure), but I have only tested English and code. It needs about 1.2 GB more RAM, and with a helper, writing should get about 6% faster (both calculated).
+- **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. I have now tested this in the changed program itself: in 30,576 cases, it never lost the best word. Half of these texts had helped to make the copy, so only the other half counts as proof. It means at most 1 lost word in about 5,000 (95% sure), and I have only tested English and code. It needs about 1.2 GB more RAM, and with a helper, writing should get about 6% faster (both calculated).
 
 ## What does not look worth it
 

@@ -205,7 +205,7 @@ Only three rounds could answer this. The rule was fixed before the session: "A c
 - **Both helpers** were 10-12% slower than in rounds 1 and 2.
 - **No run was discarded.** The rule for this is older than the session: report the drift beside every result.
 - **The likely reason was found only after these runs** ([stops.md](../research/stops.md#round-3-of-the-official-session-slower-from-the-first-second-measured)). When a run starts, Windows hands out the memory for the model. If the free memory is broken up, the model probably ends up in many small pieces, and the graphics chip needs longer to find them (about 80% likely, not proven). In round 3, checking 4 tokens took 8% longer with the baseline and 15% longer with DFlash, right from the first seconds. In the last baseline run, it took about 4% longer. Reading prompts, which is mostly computing, was as fast as before.
-- **One test after the session fits:** after the RAM had been filled once, the same step took 174.3 instead of 182.4 ms (E099 in the [ledger](../experiments/LEDGER.md)). From the next session on, the RAM is to be filled before every run.
+- **A test after the session did not settle it** (E099 in the [ledger](../experiments/LEDGER.md)): the lasting slowdown was already gone when it began. It only showed a short one, in the first 4-5 seconds after loading, which was gone after the RAM had been filled once. From the next session on, the RAM is filled before every run, and the memory is checked before and after it.
 - **The processor** began round 3 at its usual speed and slowed down from about the sixth answer on. For that, heat is the likely cause.
 
 ### Predictions and results

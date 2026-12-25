@@ -46,7 +46,7 @@ For every token, the laptop has to read almost the whole model from RAM, about 5
 
 A helper gets around this. It guesses the next few tokens, and the big model checks them all in one go. The guesses are kept up to the first wrong one. With DFlash, one such step takes about a third longer than writing one token, but brings about 3 tokens. This is called speculative decoding.
 
-The speed of the graphics chip also depends on how scattered the free memory is. In my third round, everything on that chip was about 10% slower, and single steps took up to 15% longer. Probably Windows could only hand out the memory for the model in many small pieces. I found this out only after the round. In one test afterwards, filling the RAM once brought the normal speed back.
+The speed of the graphics chip also depends on how scattered the free memory is. In my third round, everything on that chip was about 10% slower, and single steps took up to 15% longer. Probably Windows could only hand out the memory for the model in many small pieces. I found this out only after the round, and I do not have a proven fix yet. From now on, my scripts check for it before and after every run.
 
 ## What worked
 

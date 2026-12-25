@@ -1,18 +1,20 @@
 # Where the time of a drafting round goes, and how much shorter it can get
 
-**24 December 2026, 21:55, with the first test of our own build (E036, first part, 21:22, not confirmed yet) and the RAM test of 11:36 (E034, provisional).** Setup: Qwen3.5-9B Q4_K_M with the DFlash helper (7 guesses), llama.cpp b13683 on the integrated GPU, one 32 GB RAM stick. **Apart from these two tests, nothing was measured for this page.** The other measurements come from this morning's session, and everything else is marked as calculated or estimated.
+**25 December 2026, 03:35 (UTC-5), with all short tests of patches 2 and 3 (E036, E037, E084, E085) and the RAM test of 24 December (E034, provisional).** Setup: Qwen3.5-9B Q4_K_M with the DFlash helper (7 guesses), llama.cpp b13683 on the integrated GPU, one 32 GB RAM stick. **Apart from these tests, nothing was measured for this page.** The other measurements come from the first session on the morning of 24 December, and everything else is marked as calculated or estimated. **Section 9, on the bytes that a pass moves, was added on 25 December.**
 
 ## Answer first
 
-- **New: another way to split the matrices among the GPU's workers makes a checking pass 8.3% shorter,** 176.6 instead of 192.6 ms (patch 2). **This was measured only once, on a warm laptop, and has to be repeated.** I had expected 2-4%. If it holds, checking 8 tokens costs only 5% more than writing one, instead of 15%. The answers have not been checked yet either (section 6, "Test 3: the result").
+- **Measured and confirmed: another way to split the matrices among the GPU's workers makes a checking pass 8.2% shorter,** by 15.8 ms (patch 2). 2-4% had been expected. Checking 8 tokens now costs only 5% more than writing one, instead of about 15%. The helper's guesses get 2-3 ms shorter as well (calculated from the times of single steps).
+- **Measured: writing the state only once makes it another 3.9 ms (2.0%) shorter** (patch 3). Nearly all of that should be left in real writing.
+- **Nobody has checked yet whether the results stay right.** That is test 6, planned for the first night. No whole answer has been written with these patches.
 - **A one-token pass is already close to what this RAM can deliver.** The GPU reads the weights at about 30 GB/s. The limit for one chip is probably about 34: the processor alone reached 33.7 in the RAM test, and the GPU's fastest long step 34.0. If every step were that fast, the pass would get 12% shorter, no more.
 - **A checking pass has more room, at most 21%.** With 8 tokens, the GPU reads the same weights at only 26.5 GB/s, because it also has more to compute.
 - **Nothing outside the matrix work is worth much.** Waits between steps, handing results to the processor and picking tokens together take about 1% of a round, 3% at most.
-- **The code changes I found shorten a round from 244 to about 236 ms, or 226 if all of them go well.** At the median, that is 1.98x or 2.06x instead of 1.91x (calculated before the test of patch 2). Its first result points to the 226 ms.
+- **With both patches, a round with DFlash should take about 221 instead of 244 ms** (calculated from the measured parts). At the median of the five own prompts, that is 2.11x instead of 1.91x. Before the tests, 236 ms and 1.98x were expected, or 226 ms and 2.06x if everything went well.
 - **The calculated limit for a round on this laptop is about 194 ms, or 2.4x.** If the smaller word table (idea N10) works as well, it is about 174 ms, or 2.7x. **So cheaper passes alone do not reach 3x at the median with today's helper.** That would take 155 ms.
 - **Letting both chips work on the same matrix (idea H5) is not worth pursuing.** When both read at the same time, the RAM delivers 15% less in total, not more.
 
-**Recommendation:** repeat the best shape of patch 2, test whether it slows down the helper, and finish the test of patch 3. Together, that takes about 6 minutes (section 6). Put larger effort into the word table and into better guesses, not into more GPU code: with the new shape, a pass of 8 tokens takes only 9 ms longer than one of a single token.
+**Recommendation:** check in the first night that no GPU step changes its result (test 6). Then measure both patches in whole answers, together with the smaller word table (E089-E093). Put larger effort into the word table and into better guesses, not into more GPU code: with the new shape, a pass of 8 tokens takes only 8 ms longer than one of a single token.
 
 **Words used here**
 
@@ -81,8 +83,8 @@
 **25 ms more for 8 tokens than for 1.**
 
 - **Probable cause, from the source:** for every 16 weights (9 bytes), the GPU fetches 20 bytes of input per token, so 160 bytes with 8 tokens. By default, a group on Intel handles one row at a time and fetches these inputs again for every row. (An earlier version of this page said 24 and 192 bytes. That was wrong: the two scales that come with the input take 2 bytes each, not 4.)
-- **What could shorten it:** groups of 2 or 4 rows that share the inputs (patch 2). llama.cpp already does this on newer AMD chips from 5 tokens on. **The first test says: 2 rows alone do not help, but 2 rows in larger groups remove 16 of the 25 ms** (section 6, "Test 3: the result").
-- **A small extra target:** 48 tiny matrices, two per delta-net layer. Their 32 rows keep only a small part of the GPU busy. With 8 tokens, they take 2.7 instead of 1.0 ms per pass, including the small steps that run at the same time. Test 11 tries larger groups for them.
+- **What could shorten it:** groups of 2 or 4 rows that share the inputs (patch 2). llama.cpp already does this on newer AMD chips from 5 tokens on. **The tests say: 2 rows alone do not help, but 2 rows in larger groups remove 16 of the 25 ms** (section 6, tests 3 and 4).
+- **A small extra target:** 48 tiny matrices, two per delta-net layer. Their 32 rows keep only a small part of the GPU busy. With 8 tokens, they take 2.7 instead of 1.0 ms per pass, including the small steps that run at the same time. The new shape gives them larger groups as well.
 
 **42 ms for guessing.**
 
@@ -102,19 +104,19 @@ All savings are calculated, per round of 244 ms, unless marked. The "before" sta
 
 | | Change | Saves | Effort | Main risk | Whose work |
 |---|---|---|---|---|---|
-| 1 | **Patch 2: other group shapes** for passes of 1-8 tokens (this is P7, extended) | **16 ms,** measured once in the pass alone (E036, first part). Calculated before the test: 4 ms (0-9) | Built, tested once | The helper's guesses may get slower, because its matrices change as well (test 12) | Based on yoga-ai patch 0001 by francescobianco |
-| 2 | **Patch 3: write the state once.** Each delta-net layer writes its new state (2.1 MB) into its own result, and then a second step copies it into the cache. With the patch, it goes straight into the cache | **2.4 ms** (1.6-3.2) | Built, its test has only begun | New code. A mistake would change the answers | [PR #27973][pr-27973] by PrajwalMukatti, improved by [ravel7524][ravel] |
+| 1 | **Patch 2: other group shapes** for passes of 1-8 tokens (this is P7, extended) | **18.5 ms with DFlash, 17.7 with DFlux:** 15.8 in the pass (measured, E036), and 2.7 or 1.9 in the guesses (E084, calculated from measured steps). Calculated before the tests: 4 ms (0-9) | Built, short tests passed | A wrong result somewhere: test 6 is still missing | Based on yoga-ai patch 0001 by francescobianco |
+| 2 | **Patch 3: write the state once.** Each delta-net layer writes its new state (2.1 MB) into its own result, and then a second step copies it into the cache. With the patch, it goes straight into the cache | **3.9 ms** in the pass (measured, E037), of which about 3.5-4 should be left in real rounds. Calculated before the test: 2.4 ms (1.6-3.2) | Built, short test passed | New code. A mistake would change the answers (test 6) | [PR #27973][pr-27973] by PrajwalMukatti, improved by [ravel7524][ravel] |
 | 3 | `--backend-sampling`: the GPU picks the tokens (row 8) | 0-2 ms | One flag | Not tried with drafting | llama.cpp |
 | 4 | DFlash file as Q4_K instead of Q4_0, at the same size | 0 ms (4 faster to 3 slower) | No build | See below | Tried by francescobianco with another model |
 | 5 | Larger groups for one-token passes (a switch in patch 2) | Nothing per round. For plain writing, I had calculated 4 ms per token, but **no gain was measured** (E036, first part) | In patch 2 | | New |
-| 6 | **Larger groups for the 48 tiny matrices** (a switch in patch 2), on top of change 1 | about 1 ms (0.7-1.3). **Already part of change 1** if its best shape holds | Built | Starting such short steps may take the time, not the work in them | Based on yoga-ai patch 0001. Idea: `research\new-angles-fewer-reads.md` |
+| 6 | **Larger groups for the 48 tiny matrices** (a switch in patch 2), on top of change 1 | about 1 ms (0.7-1.3). **Already part of change 1,** because its best shape is confirmed | Built | Starting such short steps may take the time, not the work in them | Based on yoga-ai patch 0001. Idea: `research\new-angles-fewer-reads.md` |
 | | *Word table, for comparison* | *6.5 ms measured with a 2-bit copy (E022, one-token pass); 9-11% of a round calculated for N10* | | | *`research\word-table.md`* |
 
 **Patch 2, what speaks for and against it**
 
 - **For:** the 25 ms above. On an AMD BC-250, 4 instead of 2 rows made plain writing 3.0% faster, with our very model and compression ([TechMakesArt][bc250]).
 - **Against:** on our chip, the author of yoga-ai calls Intel's defaults "already optimal or close to it". That was tested with one token, another GPU program and much faster RAM.
-- **Open:** I found no measurement for several tokens on an Intel GPU. My chance that it reaches the limit of 3%: 40%. **This was written before the first test,** which is in section 6.
+- **Open:** I found no measurement for several tokens on an Intel GPU. My chance that it reaches the limit of 3%: 40%. **This was written before the tests,** which are in section 6.
 
 **Patch 3 and PR #27973**
 
@@ -146,18 +148,33 @@ Calculated, cool laptop, compared with the official engine without drafting (163
 | Changes 1-4, expected | 236 ms | 1.98x | 3.8x | 4.3x | 4.3 |
 | Changes 1-4, all go well | 226 ms | 2.06x | 4.0x | 4.5x | 4.1 |
 | Expected, plus N10 as calculated in its report | 212 ms | 2.20x | 4.3x | 4.8x | 3.9 |
+| **New: patches 2 and 3 as measured on 25 December** | **221 ms** | **2.11x** | 4.1x | 4.6x | 4.1 |
+| **New: the same plus N10,** 14 ms (calculated) | **207 ms** | **2.25x** | 4.3x | 4.9x | 3.8 |
 | **Best case: all weights at 33.7 GB/s** | **194 ms** | **2.40x** | 4.7x | 5.2x | 3.6 |
 | Best case plus N10 | 174 ms | 2.68x | 5.2x | 5.8x | 3.2 |
 | Needed for 3x with today's guesses | 155 ms | 3.0x | | | 2.85 |
 
+- **The two new rows** count 15.8 ms for the pass, 2.7 ms for the guesses and 3.7 ms for patch 3, the middle of 3.5-4. The rows above them are from before the tests, and the 212 ms counted 24 ms for N10, where 14 are right.
 - **The best case is a limit, not a goal.** It assumes that no matrix loses time to computing. 33.7 GB/s is the best value of the RAM test. Before the test, this table assumed 34.5 (190 ms and 2.45x, or 170 ms and 2.74x with N10). If the RAM allowed 36 after all, it would be 182 ms, or 2.56x.
 - **155 ms with today's 6.1 GB per round would need 39 GB/s without a pause,** 94% of the theoretical speed.
 - **3x at the median would need everything at once:** the best case, N10, and at least 3.2 usable tokens. The best tree of 7 guesses reached 3.08 in the logs, before its own costs. Do not plan with it.
-- **On the hot laptop,** the factors are about the same, because writing without drafting slows down just as much.
+- **In long texts on the hot laptop,** the factors are larger, because writing without drafting slows down more ([stops.md](stops.md)). See the next table.
+
+**Patches 2 and 3 together with N10, for both helpers.** Median of the 20 prompts, one RAM stick. Calculated on 25 December, 03:30 (UTC-5), before any whole answer had been written with them.
+
+| | Cool laptop | Before the tests | Long texts | Before the tests ([stops.md](stops.md), 00:50) |
+|---|---|---|---|---|
+| DFlash | **2.53x** (207 ms per round) | 2.48x | **2.95x** (2.85-3.03, the models alone) | 2.93x |
+| DFlux | **2.81x** (210 ms per round) | 2.77x | **3.4x** (3.0-3.6), 212 ms per round | 3.35x, 216 ms |
+
+- **What changed:** patch 2 also speeds up the guesses, by 2.7 ms with DFlash and 1.9 ms with DFlux. The old figures had left that out. Patch 3 counts with 3.7 instead of 2.4 ms, and patch 2 with 15.8 instead of 16.0 ms per pass. N10 stays at 14 and 13 ms on the cool laptop, and its own test in the engine is still to come (E086).
+- **Long texts:** the heat models of [stops_model.py](stops_model.py) with these values, 200 random draws for each helper. With DFlux, the three changes together bring 1.16x (before 1.14x). Beside the other two, patch 2 brings 1.08x (before 1.06x), N10 1.14x (1.11x) and patch 3 1.02x (1.01x). Patch 2 alone still brings about 1.00x.
+- **Why it is so little more in long texts:** a round waits for its work and for its bytes, whichever takes longer. The tests lowered mostly the work, and now the bytes hold it up. **So from here on, only fewer bytes help there.** In the same models, 5 ms less computing (idea N16) would bring about nothing (-2 to +2.5%), and 170 MB together with 4 ms less (N19) still about 2%.
+- **The correction by hand in stops.md** may take up to 3% off the long texts: 3.3x instead of 3.4x with DFlux.
 
 ## 6. The tests
 
-**Changed at 10:24, before any test:** test 1 got a version that needs no build. All predictions and limits are the old ones. **Done so far:** test 1 at 11:36, the build at 14:34, and test 3 at 21:22 (results below). Test 5 was stopped after the first of its 9 runs. **Added at 21:50, each before its first run:** tests 12 and 13, and one more part of test 6.
+**Changed at 10:24, before any test:** test 1 got a version that needs no build. All predictions and limits are the old ones. **Done so far:** test 1 (11:36), the build (14:34) and test 3 (21:22) on 24 December, then tests 4, 5, 12 and 13 on 25 December, 03:05-03:12 (results below). Test 11 is closed. **Added on 24 December at 21:50, each before its first run:** tests 12 and 13, and one more part of test 6.
 
 **Before the start:** `engines\IN-USE.txt` is gone, the lid is open, the charger is connected, and nothing else runs. All commands start in the project folder. `passes.py` asks nothing, holds the engine lock and saves everything in `results\patches\`.
 
@@ -180,26 +197,40 @@ Test 10 needs more than 10 quiet minutes, so it comes after the official session
 |---|---|---|---|---|
 | **2. Build,** done at 14:34 | `cmd /c engines\patches\build.cmd` | 6.6, on the 8 slower cores | Works at the first try: 50%. **It did** | The last line starts with `Ready` |
 | **3. Shapes** (E036), **done at 21:22** | `python -B engines\patches\passes.py shapes` | 3 | The best shape is 2-4% faster than the control with 8 tokens. **It was 8.3%** | At least 2% faster: go on to test 4. The control must stay within 3% of the official DLL |
-| **4. Best shape again** (E036) | `python -B engines\patches\passes.py confirm NAME=VALUE ...` | 2 | 40% that it passes | With 8 tokens, at least 3% (6 ms) faster on average, and faster in all four pairs |
-| **5. State** (E037) | `python -B engines\patches\passes.py state` | 2 | 1.6-3.2 ms less with 8 tokens. 55% that it passes | At least 2 ms less on average, and faster in all four pairs |
-| **12. Do the helper's guesses get slower?** | `python -B engines\patches\passes.py helper` | Under 2 | 2 ms less per guess (4 less to 6 more). 60% that it passes | At most 1 ms more per guess, with our DFlash and with DFlux |
-| 13. Further shapes | `python -B engines\patches\passes.py more` | 3 | The fastest of three is about 1% shorter than the shape of test 3. 25% that it passes | At least 1.5% (2.6 ms) shorter on average, and shorter in both pairs. Then it gets test 4 as well |
-| 11. Tiny matrices (E053), **only if test 4 fails** | `python -B engines\patches\passes.py tiny` | 1 | About 1.2 ms less with 8 tokens (0.8-1.5). 70% that it passes | On average at least 0.8 ms less per pass |
+| **4. Best shape again** (E036), **done on 25 December** | `python -B engines\patches\passes.py confirm NAME=VALUE ...` | 2 | 40% that it passes. **It did, with 8.2%** | With 8 tokens, at least 3% (6 ms) faster on average, and faster in all four pairs |
+| **5. State** (E037), **done on 25 December** | `python -B engines\patches\passes.py state` | 2 | 1.6-3.2 ms less with 8 tokens. 55% that it passes. **It did, with 3.9 ms** | At least 2 ms less on average, and faster in all four pairs |
+| **12. Do the helper's guesses get slower?** (E084), **done on 25 December** | `python -B engines\patches\passes.py helper` | Under 2 | 2 ms less per guess (4 less to 6 more). 60% that it passes. **It did, with 2.7 and 1.9 ms less** | At most 1 ms more per guess, with our DFlash and with DFlux |
+| 13. Further shapes (E085), **done on 25 December** | `python -B engines\patches\passes.py more` | 3 | The fastest of three is about 1% shorter than the shape of test 3. 25% that it passes. **It did not: 0.9% longer** | At least 1.5% (2.6 ms) shorter on average, and shorter in both pairs. Then it gets test 4 as well |
+| 11. Tiny matrices (E053), only if test 4 fails. **Closed** | `python -B engines\patches\passes.py tiny` | 1 | About 1.2 ms less with 8 tokens (0.8-1.5). 70% that it passes | On average at least 0.8 ms less per pass |
 | **6. Are the results still right?** (E038) | `python -B engines\patches\passes.py check` | Unknown, 100 at most | All steps pass | Exactly as many steps pass with the variables as without. **Needed before any run in the harness** |
 | 9. Patch 1 (E039) | `python -B engines\patches\passes.py limit` | 6 | `research\vulkan-small-batches.md`, section 6 | Only if E032 passes. It did not, so this test waits until several chats at once (row 9) need it |
 
 **One command for a short break:** `python -B engines\patches\passes.py break` runs tests 3, 5 and 4 in this order. I expect about 8 minutes (calculated). After 12 minutes it ends by itself, whatever is still missing.
 
-**Still missing after its run at 21:22,** about 8 minutes in all, the most important first. The last one only makes sense if the first one passes:
+**Tests 4, 5, 12 and 13: the results (25 December, 03:05-03:12)**
 
-```powershell
-python -B engines\patches\passes.py confirm GGML_VK_RM_KQ_INT=2 GGML_VK_MMVQ_LARGE_M=12288
-python -B engines\patches\passes.py helper
-python -B engines\patches\passes.py state
-python -B engines\patches\passes.py more
-```
+| Test | Result | Passed? |
+|---|---|---|
+| **4. Best shape again,** 8 tokens | **-15.8 ms (-8.2%).** Pairs: -14.7, -16.3, -16.4 and -16.0 ms | **Yes** |
+| The same with 1 token | +0.4 ms (-1.6 to +2.5) | No limit. It changes nothing, as it should |
+| **5. State straight into the cache,** 8 tokens | **-3.9 ms (-2.0%).** Pairs: -4.4, -3.6, -4.5 and -3.2 ms | **Yes** |
+| The same with 1 token | -5.9 ms (-3.5%). Pairs: -6.6, -7.4, -5.0 and -4.6 ms | No limit |
+| **12. The shape in the helper's guesses** | DFlash **-2.7 ms** (31.8 → 29.1), DFlux **-1.9 ms** (27.5 → 25.6) | **Yes, harmless** |
+| **13. Further shapes** against that of test 4 | 4 rows +0.9%, 16 workers per thread +13.5%, both +25% | No, the shape stays |
 
-**Test 3: the result (24 December, 21:22, first part of E036, not confirmed)**
+- **Conditions:** one RAM stick, lid open, charger connected, TZS1 54-62 °C. The RAM had been filled once right before (E099). 20 passes per size and run, medians, each compared with the controls right before and after it. The verdicts were checked with a separate calculation from the raw files.
+- **The wide matrices of the helpers gain most:** 28% with 32,768 columns, 21% with 20,480 and 15% with 12,288.
+- **Data:** `results\patches\2026-12-25-0305-confirm\`, `-0307-helper\`, `-0308-state\` and `-0310-more\`.
+
+**How much of patch 3's gain is left in real writing? Nearly all of it: about 3.5-4 of the 3.9 ms per round.** This comes from logs, not from a test. Whole answers will show it (E091).
+
+- **The patch removes one copy in each of the 24 layers, and real writing makes the same copies.** In the log of E031, they take about 70 µs each while writing (worked out from the average of all copies), about as long as in the short test.
+- **Clearing and moving the states does not matter here.** Only `llama-bench` does that in every pass (section 9), but with the patch as well as without it.
+- **With 8 tokens, the log explains the gain.** The copy runs beside a matrix, which then takes 75-89 µs longer than equal ones without a copy. Over 24 layers, that is 1.8-2.1 ms. The matrix after it takes up to 1.6 ms longer in all, probably because the state is still on its way to the RAM.
+- **With 1 token, the copy costs more,** because it runs almost alone: everything waits for it (1.3-1.6 ms), and then the next matrix depends on the RAM alone (up to 2.4 ms more). That makes at most 4 of the 5.9 ms. The rest is not explained, but it does not matter for rounds.
+- **Together with patch 2, it may even be slightly more,** because passes of 8 tokens then wait for the RAM almost as much as those of 1 token. Nobody has timed both patches together yet.
+
+**Test 3: the result (24 December, 21:22, first part of E036, confirmed by test 4)**
 
 | Shape of the groups | 8 tokens | Against the controls beside it |
 |---|---|---|
@@ -215,7 +246,7 @@ python -B engines\patches\passes.py more
 The control is our own build without switches: 1 row, small groups. Its five runs fell from 202.1 to 192.4 ms, because the laptop was recovering from an earlier test. So each shape is compared only with the controls right beside it.
 
 - **The last shape gets test 4,** by the rule fixed beforehand. Its 12 passes took 176-179 ms, except for one of 192. No pass of the controls beside it was faster than 190.
-- **It is one single run, and twice as much as I had predicted.** Until test 4 confirms it, it is a promising sign, not a result.
+- **It was one single run, and twice as much as predicted.** Test 4 confirmed it.
 - **Differences of up to about 3% can be chance here,** because each shape ran only once. "Large groups for up to 32 rows" changes nothing with 1 token, but still came out 3.1% slower there.
 - **With 1 token, no shape gains anything,** and the best one leaves it unchanged (-0.4%), as it should: its switches do not act there.
 - **Our build is as fast as the official one:** -1.1% with 1 token, +0.3% with 8. Up to 3% was allowed.
@@ -258,7 +289,7 @@ The control is our own build without switches: 1 row, small groups. Its five run
 - **Three shapes, each compared with that of test 3:** 4 rows, 16 workers per thread, and both.
 - **At most 5% are possible.** Then checking 8 tokens would take as long as writing one.
 
-**Test 11 is only needed if test 4 fails,** because the new shape already has large groups for the tiny matrices. `passes.py tiny` then notices that by itself. How it was planned (added at 15:35, before any run):
+**Test 11 is closed:** test 4 passed, and its shape already has large groups for the tiny matrices. It stays ready in case that shape has to be dropped later. How it was planned (added at 15:35 on 24 December, before any run):
 
 - **Why a test of its own:** test 3 tries its switch as well, `GGML_VK_MMVQ_LARGE_M=32`. But alone it can save only about 0.6% of a pass, and test 4 needs 2%. So test 11 uses it on top of the chosen shape.
 - **How it measures:** whole passes vary too much to show so little. The GPU log gives the time of just the steps with these matrices, and of the small steps that run at the same time. Both sides run with the log.
@@ -271,6 +302,8 @@ The control is our own build without switches: 1 row, small groups. Its five run
 - **It is the shape that is fastest with 8 tokens** compared with the controls right before and after it, if it saves at least 2%. If none does, test 4 is left out.
 - **The best shape for 1 token comes along** if it saves 2% there as well. Each run of test 3 tries one of each kind, because every switch acts on only one of the two. Alone, a gain with 1 token does not start test 4, because it does not make a round shorter.
 - **A shape whose run fails** is noted and cannot be chosen. If a control fails, everything ends.
+
+**Test 6 is ready for the night** (checked on 25 December, 03:25). It would run with `GGML_VK_GDN_DIRECT_STATE=1 GGML_VK_MMV_MAX_COLS=32 GGML_VK_RM_KQ_INT=2 GGML_VK_MMVQ_LARGE_M=12288`, in four parts and for 100 minutes at most. Test 12 has shown that llama.cpp's test program starts with the own DLL and reads the list of real sizes.
 
 **Test 6 takes the shape that was chosen last by itself,** and the switch of test 11 if that one passed. If a shape fails test 4, it no longer counts as chosen. Without a shape, test 6 uses `GGML_VK_RM_KQ_INT=2`. The switches of patches 1 and 3 are always on. It has five parts, each with and without the switches:
 
@@ -317,9 +350,9 @@ Each value is the median of 5 or 6 repeats of one second. The GPU alone, writing
 - **All threads read at the same time.** Each lets numpy find the largest number in 8 MiB of whole numbers, and numpy [releases Python's global lock][np-threads] while it does that.
 - **Every byte is read.** The function [goes through all numbers][np-reduce], and for whole numbers it has no early exit (source code of version 2.5.5, the installed one).
 
-**After the break, in the harness.** The control is always our own DLL with all switches off, never the official one, because the compiler differs. The entries `passes-own-state`, `server-own-dflash-state` and `server-dflash-log` are in `bench-next\config.toml`. Only the best shape of patch 2 still needs one, with its variables and that of test 11 if it passed.
+**After the break, in the harness.** The control is always our own DLL with all switches off, never the official one, because the compiler differs. The entries `passes-own-state`, `server-own-dflash-state` and `server-dflash-log` are in `bench-next\config.toml`. Those for both patches together with N10, and for each change left out once, are in `results\own-builds\new-entries.toml`.
 
-**Answers:** with patch 3, they must be identical to those of the control, word for word. The same holds for patch 2 if only the rows change (`GGML_VK_RM_...`). Other group sizes add up the numbers in a different order, so tiny rounding differences are normal there, and the quality check decides. That also applies to the best shape of test 3, because it uses large groups.
+**Answers:** with patch 3, they must be identical to those of the control, word for word. The same holds for patch 2 if only the rows change (`GGML_VK_RM_...`). Other group sizes add up the numbers in a different order, so tiny rounding differences are normal there, and the quality check decides. That also applies to the shape of test 4, because it uses large groups.
 
 **Test 8, the file.** Both commands follow `results\drafting-ideas.md`, which used them for 3 bits:
 
@@ -347,10 +380,13 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 
 ## 8. Not verified
 
-- **That our build gives the same results as the official one.** Nobody has compared them yet, only test 6 will. Patch 2 was timed once (test 3), patches 1 and 3 not yet.
+- **That our build gives the same results as the official one.** Nobody has compared them yet, only test 6 will. Patches 2 and 3 have been timed in single passes, patch 1 not at all.
+- **What is left of both patches in whole answers.** Every figure per round on this page adds up parts that were measured one by one (E089-E093 will show the whole).
+- **That patch 3 also acts in rounds with a helper.** In the source code, the steps stand in the same order there. The line in the log only proves that it acted at least once.
+- **A cheap check of patch 3,** if it is wanted before the night of E089: `llama-bench -p 256 -b 8 -ub 8 -n 32` reads one text in passes of 8 tokens and then writes on. Only its first pass clears and moves the states, so it would show what is left without that. About 2 minutes for nine runs that take turns (calculated). `passes.py` has no command for it yet.
 - **Why the new shape is faster.** The source shows less work per row, but not how much time that saves, and the better order of reading is my guess.
-- **What the new shape does to the helper's guesses** (test 12), and to the 9B's word table when all 8 tokens are scored. `llama-bench` scores only the last one.
-- **`passes.py helper`, `more`, `tiny`, `check` and `stop`** were tested only with made-up numbers and a stand-in for the engine (`test_passes.py`). The part of `tiny` that reads the GPU log also worked on the real log of E031. That llama.cpp's test program reads the list of real sizes as expected is known only from its source code.
+- **What the new shape does to a whole guess.** Test 12 timed its matrix steps one by one. **And to the 9B's word table when all 8 tokens are scored:** `llama-bench` scores only the last one.
+- **`passes.py check` and `tiny`** were tested only with made-up numbers and a stand-in for the engine (`test_passes.py`). The part of `tiny` that reads the GPU log also worked on the real log of E031. How long `check` takes is unknown.
 - **`ram-read.exe`** was built as well, but has never run.
 - **The long RAM test has never run** (`passes.py ram-long`, test 10). The short one ran without an error.
 - How close the Python reader gets to the real limit of the RAM. While 4 or more threads were reading, the processor lowered its clock to 1.3-1.8 GHz, which may cost a little speed.
@@ -358,10 +394,78 @@ All in `engines\patches\`. Each file says at the top what it does, how to switch
 - That the shares from the hot laptop, with the logger on, also hold for the cool one.
 - The split of the 42 ms, and the 7 ms for scoring the other seven tokens.
 
+## 9. How many bytes a pass moves
+
+**Added on 25 December 2026. Everything here is calculated** from the source code and the sizes in the file headers. Only the times of single steps are measured (logs of section 1). 1 MB is a million bytes, and the laptop has one RAM stick.
+
+**Why it matters:** in long texts, the warm RAM delivers only about 24-25 GB/s on average ([stops.md](stops.md)). At that speed, 100 MB take 4 ms.
+
+- **Besides the 5,097 MB of weights, a pass of 8 tokens moves at most 530 MB, a pass of 1 token at most 270.** Probably about 350 and 200 MB of that reach the RAM. The GPU's caches absorb the rest.
+- **So traffic explains only part of the extra heat of 8-token passes.** They behave as if they heated the RAM 8% more (5-11%). But in the runs behind that figure ([first session](../results/first-session.md), step e), they moved at most 165-190 MB more than passes of 1 token, which is 3.2-3.7%. The rest must have another cause, for example heat from the chip. Written bytes do not fill the gap: they would have to heat the RAM about four times as much as bytes that are read.
+- **The largest part that could go without changing an answer is the helper's own word table,** about 155 MB per round. All smaller parts together are 130-240 MB, or 2-4% of a round. Two more parts are of unknown size (last table). For comparison: N10 saves about 630 MB, or 10%, but may change an answer in rare cases.
+
+**The 9B: read / written in MB, as if nothing stayed in a cache** (rounded, with 1,000 tokens of text so far)
+
+| | 1 token, plain writing | 4 tokens, 3 guesses | 8 tokens, 7 guesses | Reaches the RAM (estimate) |
+|---|---|---|---|---|
+| Weights | 5,097 / 0 | 5,097 / 0 | 5,097 / 0 | All, once |
+| States of the delta-net layers, 24 x 2.1 MB, renewed in every pass | 101 / 101 | 101 / 101 | 101 / 101 | Half of what is read, all that is written |
+| Memory of the small convolutions in these layers, and inputs kept in case a guess was wrong | 8 / 6 | 30 / 27 | 49 / 44 | About half |
+| Other intermediate results | 8 / 9 | 44 / 43 | 87 / 86 | About half |
+| Attention memory, per 1,000 tokens of text | 33 / 0 | 33 / 0 | 33 / 0 | Once, perhaps more often (see below) |
+| Scores with their copy for the processor, and what the helper gets | 2 / 2 | 7 / 8 | 12 / 17 | Nearly all |
+| **Whole pass** | **5,248 / 118** | **5,311 / 179** | **5,379 / 248** | **About 5.3, 5.4 and 5.45 GB in total** |
+
+**The helpers: MB per round, read and written together**
+
+| | DFlash | DFlux |
+|---|---|---|
+| Weights, including the step that takes over the 9B's inner state | 982 | 865 |
+| Intermediate results, at most | 33 | 75, because of its extra mixing steps |
+| Attention memory, per 1,000 tokens of text | 25 | 20, in long texts less |
+| Scores | 26 | 26 |
+| **Whole round with the 9B, at most** | **6,690** | **6,610** |
+
+**What the caches absorb, and how sure that is.** All cores of the GPU share 4 MB, and each core has a small cache of its own ([Chips and Cheese][cc]).
+
+- **Inputs of the matrices: nearly all, certain.** A pass of 8 tokens fetches 69 GB of them (section 6), about eight times what the RAM could deliver in that time. So they are not in the tables. At most about 15 MB come from the RAM a second time (estimate).
+- **States: the second copy finds at least part of the new state in the cache.** With 1 token, such a copy takes about 50 µs for 2.1 MB (average in the log). Just reading them from the RAM would need 42 GB/s, more than this RAM delivers. But both versions are probably written to the RAM later, because a cache cannot know that nobody needs the first one any more.
+- **Intermediate results: about half, only an estimate.** The next step usually finds them in the cache. Then a matrix of 10-40 MB pushes them out, which costs a write. If all of them or none stayed there, the 350 MB would be 230 or 530. No counter on this laptop shows it.
+- **Attention memory with 8 tokens: open.** The GPU splits this step into four groups, and each of them fetches the same memory. They start together, so the cache probably serves most of it. In a short text with 4 tokens, it does: 4.2 MB in 64 µs are 66 GB/s. At worst, a round reads 98 MB more for the 9B and 61-74 MB more for the helper, per 1,000 tokens of text. The logs hold no long texts, and with 8 tokens this step computes longer than it reads.
+
+**`llama-bench` moves more than real writing.** Each of its passes starts a new text, so it also clears and moves all states. That adds 263 MB, or 5%, with 1, 4 and 8 tokens alike. The heat models in [stops.md](stops.md) are fitted partly to such passes.
+
+**What could go without changing an answer, per round**
+
+| Part | MB | Long texts, at most | Cool laptop | What it takes |
+|---|---|---|---|---|
+| **The helper's own word table** (226 MB): a rough choice with a quarter of its columns first, as in N10. A wrong choice only costs a guess | 155 | 6 ms | 4-6 ms, or 3 with one small table for both models (N19) | Much: a fit to the helper's own states, new code, a build |
+| **The second copy of the states: patch 3 (P10)** | 50-101 | 2-4 ms | **3.9 ms,** measured in the pass (E037). Calculated before: 2.4 | It is built. Only the check of the results is missing (E038) |
+| Unknown size: attention memory fetched four times | 0-170 per 1,000 tokens of text | 0-7 ms | About 0 | Much: a new attention program. E064 can show first whether it matters |
+| Unknown size, only with DFlux: results handed on between its mixing steps | 0-36 | 0-1.5 ms | Under 1 ms | Medium: a new GPU program. First look at a log (E040), because the engine may merge these steps already |
+| Three copies before each small convolution | 10-39 | 0.4-1.6 ms | About 0.5 ms | Medium: a new GPU program |
+| Two matrices in each layer of the helper that a round reads twice, first to take over the 9B's state, then to guess | 24-28 | 1 ms | 0.9 ms | Much: both steps in one pass of up to 16 tokens, which also needs patch 1 |
+| Joining the two halves of a feed-forward layer inside the matrix step | 13-25 | 0.5-1 ms | About 0.5 ms | Medium: the engine's code generator |
+| The copy of the 9B's scores for the processor | 16-20 | 0.7-0.8 ms | Under 0.5 ms | One flag, `--backend-sampling`. Not tried with a helper yet |
+| Spreading the helper's 98,304 scores over the full vocabulary | 10-20 | 0.4-0.8 ms | About 0.5 ms | A small change, a build |
+| One more copy of the inputs kept for wrong guesses | 5-10 | 0.2-0.4 ms | About 0.2 ms | A small change, a build |
+
+- **Long texts:** the MB at 24.5 GB/s. No part can bring more there, because a round is held up by its computing as well.
+- **Patch 3 in bytes:** today, a pass reads 101 MB of states and writes 101 MB. With the patch, 50 and 50 are left, and these are needed. The 50 MB less to write probably count in full. The 50 MB less to read come at least partly from the cache already, so they bring less. The 3.9 ms of E037 are about what all 101 MB take at 30 GB/s (3.4 ms), so the bytes can explain most of the gain.
+- **Patch 2 (P7) reads no weight twice.** Where workers of a group share a block of weights, they read it in the same step. The inputs are even fetched only half as often. In the helpers' format, each block is read again for every token, but right after one another, so from the cache.
+
+**Not verified in this section**
+
+- The share that the caches keep, see above.
+- That a real round consists of the steps in the source code. No log of one exists yet (E040). The engine may merge some of these steps, which would lower the figures for the convolutions and for DFlux's mixing steps.
+- That the helper's scores stay on the GPU. This is the default in the source code.
+- Where the rest of the 8% comes from.
+
 ## Sources
 
-- **Our data:** `results\patches\2026-12-24-2122-break\` (shapes, E036), `results\patches\2026-12-24-1136-ram-py\` (RAM test, E034), `results\first-session\perf-logger\` (time per step, E031), `results\first-session.md` (pass and round times, E019-E023), `results\drafting-ideas.md` (usable tokens), `research\word-table.md` (weights per second, N10). Sizes: file headers of the two model files
+- **Data of this project:** the four folders of 25 December in `results\patches\` (E036, E037, E084, E085), `results\patches\2026-12-24-2122-break\` (shapes, E036), `results\patches\2026-12-24-1136-ram-py\` (RAM test, E034), `results\first-session\perf-logger\` (time per step, E031), `results\first-session.md` (pass and round times, E019-E023), `results\drafting-ideas.md` (usable tokens), `research\word-table.md` (weights per second, N10). Sizes: file headers of the two model files
 - **Source code of b13683:** `mul_mat_vecq.comp`, `mul_mat_vec_base.glsl`, `gated_delta_net.comp`, `ggml-vulkan.cpp` and `ggml-vulkan-codegen.cpp`, in `engines\src\llama.cpp-b13683\src\ggml\src\ggml-vulkan\`, and the test program in `src\tests\test-backend-ops\`
+- **For section 9:** [stops.md](stops.md), the log `2-passes.log` of E031, and from the source code `qwen35.cpp`, `delta-net-base.cpp`, `dflash.cpp` and `dflash2.cpp` in `src\src\models\`, `build_rs` in `src\src\llama-graph.cpp`, `src\common\speculative.cpp` and `common.h`, and `flash_attn.comp`
 - **Others:** [yoga-ai, tuning notes for this chip][yoga-doc], [Chips and Cheese on this graphics chip][cc], [PR #27973][pr-27973], [ravel7524's branch][ravel], [issue #34152][i-34152], [PR #14903][pr-14903], [llama.cpp-bc250][bc250]
 - **numpy, for test 1:** documentation on [threads][np-threads], [reductions][np-reduce] and [when data is copied][np-iter]; source of version 2.5.5, `reduce_loop()` in [`ufunc_object.c`][np-ufunc] and `simd_reduce_c_...()` in [`loops_minmax.dispatch.c.src`][np-minmax]
 

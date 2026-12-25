@@ -14,6 +14,18 @@ Written in the night of 24 to 25 December 2026, before any of these runs. The re
 
 Their tests before this one look only at parts: single passes, single GPU steps, or single choices of words. **Every speed here comes from a laptop with one RAM stick and from one round.** That chooses the setup for the final check. It is no result to publish. The predictions and limits are rows E089 to E093 of the [ledger](../../experiments/LEDGER.md).
 
+**Second prediction, 25 December 2026, 00:50 (UTC-5), added here at 01:55, before any of these runs.** The first one counted 40 ms more for every pass on the hot laptop. The single passes show that a helper loses less than that ([stops.md](../../research/stops.md)). In continuous writing, calculated for DFlux:
+
+| Change | First prediction | Second prediction |
+|---|---|---|
+| All three, against the same helper without them | 1.12x (1.06-1.17) | 1.14x (1.11-1.18) |
+| All three, against `server-default` | 2.9x (2.6-3.1) | **3.35x** (3.0-3.6) |
+| P7, beside the other two | 1.06x (1.03-1.08) | 1.06x (0.99-1.07) |
+| P10, beside the other two | 1.01x (1.00-1.02) | 1.01x |
+| N10, beside the other two | 1.06x (1.03-1.08) | **1.11x** (1.04-1.17) |
+
+Part of the 3.35x comes only from `server-default` slowing down so much in long texts. A correction by hand from 01:55 lowers it by up to 3%, and moves up to 2 points from N10 to P7. **Calculated again on 25 December at 03:30, with the confirmed times of P7 and P10 (E036, E037), still before any run:** all three together 1.16x and **3.4x** against `server-default`, P7 1.08x, P10 1.02x and N10 1.14x beside the other two. No limit and no rule below changes.
+
 ## The setups
 
 | Run | Engine | Our changes | What it shows |
@@ -98,11 +110,11 @@ Fixed before any of these runs. **"More than the spread"** means: by more than t
 - **Otherwise a change stays on,** even if this round shows no gain from it.
 - **If the control differs from the official engine by more than the spread,** our compiler has changed something. Then what a change contributes still holds, because both sides use the same files.
 
-**One round cannot confirm what a single change brings.** By the [rules](../../experiments/RULES.md#noise), one round says nothing below 10%, and we expect 1% to 6%. A confirmed gain needs three rounds:
+**One round cannot confirm what a single change brings.** By the [rules](../../experiments/RULES.md#noise), one round says nothing below 10%, and we expect 1% to 6%. By the second prediction, only N10 could get above that, with 11% (4-17). A confirmed gain needs three rounds:
 
 - **Rounds 2 and 3** take another night, 8 hours and 55 minutes, with a start by 22:00: write `rounds = 3` below `kind = "headline"` in `blocks.toml` and use the same command with `headline` at the end. The same session goes on, with an extra baseline first.
 - **Two rounds in one night** need a start by 21:00, with three changes.
-- **What speaks for three rounds being enough:** in rounds 1 and 2 of the official session, the same setups wrote the same 20 texts again, and their median time per token differed by only 0.2% to 0.5% (three setups on the GPU, short answers).
+- **What speaks for three rounds being enough:** in rounds 1 and 2 of the official session, the same setups wrote the same 20 texts again, and their median time per token differed by only 0.2% to 0.5% (three setups on the GPU, short answers). Round 3 was slower by 4-16%, probably because of the state of the memory, so each run is now checked for that ([rules](../../experiments/RULES.md#the-state-of-the-memory)).
 
 ## After the night
 

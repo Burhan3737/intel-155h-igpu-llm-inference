@@ -56,6 +56,16 @@ The exact definitions, thresholds and counts are our own choices. **The measurin
 - **A run stopped by hand counts as failed** and is named in the report. In the final confirmation, it blocks the comparison.
 - Keep failed and repeated runs in the logs.
 
+## The state of the memory
+
+Some runs on the graphics unit are 4-16% slower from their first second to their last, whatever the settings are: four in round 3 of the official session, two in the first night and two quality runs ([stops.md](../research/stops.md)). Likeliest cause, not proven: Windows hands out the memory for the model in many small pages. **Fixed on 25 December 2026 at 03:35 (UTC-5), before any timed run of E047, for every setup alike:**
+
+1. **Before each timed run,** the RAM is filled once (14 GiB, at least 2 GiB stay free) and given back. The laptop cools down, and a probe with the plain 9B in the official engine times 40 passes of 4 tokens. The median of the last 20 has to be at most 176 ms (normal: 173-176). Otherwise, all of this starts again, three times at most, and then the run fails.
+2. **After each timed run** with weights on the graphics unit, its own passes of 4 tokens are checked in the engine's log. If they are more than 2% slower than normal, the run is repeated once, right away, **whatever its writing speed was,** and the new run counts. If that one is slow as well, it still counts, with a note. Normal is the value of the same setup in rounds 1 and 2 of the official session. For a new setup, it is the highest of the three known values, about 179 ms.
+3. **The report names every repeated run, with both values.** Runs from before this rule stay as they are.
+
+Why 2%: all ten normal runs so far were within 0.6% of each other's level, and all eight slow ones at least 4.4% above it.
+
 ## Official session of 24 December: fixed before any result
 
 Plan, predictions and commands: `results\official-session.md`.

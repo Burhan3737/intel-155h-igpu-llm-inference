@@ -1,10 +1,10 @@
-r"""Counts branches with more than 7 places on the recording for E049 (idea N25, test E103). It starts no engine and times nothing.
+r"""Counts branches with more than 7 places on the recording for E049 (idea N25, tests E103 and E105). It starts no engine and times nothing.
 
     python -B research\more_branches.py
 
 Until now, all counts of branches stopped at 7 places, because a pass of more than 8 tokens was very slow. The patch P9 changes that. The
 places go to the most likely paths by DFlux's own odds, as in E049, and every round starts where the one before ended. Prediction and
-limit: experiments\LEDGER.md, rows E103 and E104.
+limit: experiments\LEDGER.md, rows E103 to E105.
 """
 import statistics
 import sys
@@ -26,20 +26,34 @@ def usable(text, right):
     return (at - 1) / rounds
 
 
+def copied(tokens, most=8, least=2, longest=8):
+    """The tokens that followed when the last ones stood in the text before: the longest match wins, then the latest one (E105)."""
+    for size in range(min(longest, len(tokens) - 1), least - 1, -1):
+        end = tokens[-size:]
+        for at in range(len(tokens) - size - 1, -1, -1):
+            if tokens[at:at + size] == end:
+                return tokens[at + size:at + size + most]
+    return []
+
+
 def main():
     rec = rr.Recording(rr.OUT)
     names = [n for n in rec.data["answers"] if rec.has(n)]
-    now, many = {}, {n: {} for n in PLACES}
+    now, copy, many = {}, {}, {n: {} for n in PLACES}
     for name in names:
         x = rec.get(name)
         text = x["answer"].tolist()
-        right = {n: [] for n in (0, *PLACES)}
+        right = {n: [] for n in (0, "copy", *PLACES)}
+        before = x["prompt"].tolist()
         for i, (ids, scores) in enumerate(zip(x["ids"], x["scores"])):
             real, odds = rr.located(ids, text[i + 1:i + 1 + rr.GUESSES]), rr.softmax(scores)
             right[0].append(rr.right_in_path(rr.chain(scores), real))
+            guess, truth = copied(before + text[:i + 1]), text[i + 1:i + 9]
+            right["copy"].append(max(right[0][-1], next((k for k, (a, b) in enumerate(zip(guess, truth)) if a != b), min(len(guess), len(truth)))))
             for n in PLACES:
                 right[n].append(rr.right_in_branches(rr.branches(odds, n), real))
         now[name] = usable(text, right[0])
+        copy[name] = usable(text, right["copy"])
         for n in PLACES:
             many[n][name] = usable(text, right[n])
     prose = [n for n in names if rr.kind(n) in rr.PROSE]
@@ -56,9 +70,11 @@ def main():
         most = f"{(g / 1.10 * ROUND_MS - ROUND_MS - HANDLING_MS) / extra:.1f} ms per token" if extra else ""
         print(f"| {n} | {n + 1} | {100 * (g - 1):+.1f}% | {100 * (statistics.median(gain[k] for k in other) - 1):+.1f}% | "
               f"{100 * (statistics.median(gain.values()) - 1):+.1f}% | {' / '.join(after)}% | {most} |")
-    print("\nUsable tokens by prompt: today, then with 7, 11 and 15 places")
+    middle = [100 * (statistics.median(copy[k] / now[k] for k in part) - 1) for part in (prose, other, names)]
+    print("\nE105, a copied guess of up to 8 tokens beside DFlux's 7, without any cost: prose {:+.1f}%, code and reasoning {:+.1f}%, all {:+.1f}%".format(*middle))
+    print("\nUsable tokens by prompt: today, then with 7, 11 and 15 places, then with a copied guess")
     for k in names:
-        print(f"  {k:12s} {now[k]:.2f} | {many[7][k]:.2f} {many[11][k]:.2f} {many[15][k]:.2f}")
+        print(f"  {k:12s} {now[k]:.2f} | {many[7][k]:.2f} {many[11][k]:.2f} {many[15][k]:.2f} | {copy[k]:.2f}")
 
 
 if __name__ == "__main__":

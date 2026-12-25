@@ -80,8 +80,9 @@ Both were faster than the default in all three rounds and on all 20 prompts. Whi
 
 ## Promising, but not proven yet
 
-These are three changes to llama.cpp itself. So far, I have only timed single steps, not whole answers. I also still have to check that the graphics chip calculates correctly with them.
+These are changes to llama.cpp itself. So far, I have only timed single steps, not whole answers. I also still have to check that the graphics chip calculates correctly with them.
 
+- **A new graphics program for the warm laptop.** When the RAM is slow, it matters how the graphics chip reads. The new program works on eight rows of the model's tables together and reads from fewer places at the same time. In a test outside of llama.cpp, the RAM then delivered 27 to 29 instead of 23 GB per second, and the main calculation took 16% less time than with my best program so far, two times out of two. It should also make it cheap to check more than 7 guesses. It is not part of llama.cpp yet.
 - **Checking guesses faster.** The graphics chip now works on two rows of the model's tables at a time, in larger groups. Checking 7 guesses then takes 178 instead of 194 milliseconds, 8% less, in 4 of 4 repeats. It extends a patch from the yoga-ai project.
 - **One copy less.** The model keeps a summary of the text so far. The graphics chip now writes it straight to its place instead of copying it there. That saves about 4 milliseconds per check, 2%, also in 4 of 4 repeats.
 - **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. I have now tested this in the changed program itself: in 30,576 cases, it never lost the best word. Half of these texts had helped to make the copy, so only the other half counts as proof. It means at most 1 lost word in about 5,000 (95% sure), and I have only tested English and code. It needs about 1.2 GB more RAM, and with a helper, writing should get about 6% faster (both calculated).
@@ -101,7 +102,7 @@ The last column shows how I know. *Timed* means whole answers, a *short test* on
 | DFlash2, a newer helper | One such file, on my own 5 prompts: no clear gain | Counted |
 | Accepting guesses that are almost right | Only 2-4% more tokens per check on facts, summaries and stories, and it changes the answers | Counted |
 | Several guesses for the same word, 7 in total | 9% faster on such texts with DFlux, 9.9% with DFlash. I had asked for 10%, because it needs a lot of new code | Calculated |
-| Several guesses for the same word, 15 in total | 22% more right guesses, but each check takes too long: 208 instead of 174 milliseconds on the cool laptop, and 300 instead of 245 on the warm one. So short answers would hardly get faster, and long texts even a little slower. It could still pay with a faster graphics program | Counted and timed in short tests |
+| Several guesses for the same word, 15 in total | 22% more right guesses, but each check takes too long: 208 instead of 174 milliseconds on the cool laptop, and 300 instead of 245 on the warm one. So short answers would hardly get faster, and long texts even a little slower. The new graphics program from above could change that | Counted and timed in short tests |
 | A graphics program that needs 9% less energy, for long texts | On the warm laptop, a check took 2.5% less time. I had asked for 3%, and the two runs I compared it with were 4.5% apart | Short test |
 | A coarser word list in the big model | 4% faster without a helper. I had asked for 5%, but I may still combine it with other changes | Short test |
 | A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. I had allowed none. A changed version passed, see above | Counted |
@@ -122,9 +123,9 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 
 ## What comes next
 
-The target is 3x without breaks, with the same model file and equally good answers. That is harder than I thought. With DFlux and my three changes to llama.cpp, I now calculate about 2.5x without breaks, and about 3.2x for short answers. For 3x without breaks, the laptop has to read less from the RAM for each token, or stay cooler. I am looking into both.
+The target is 3x without breaks, with the same model file and equally good answers. That is harder than I thought. With DFlux and three of my changes to llama.cpp, I calculate about 2.5x without breaks, and about 3.2x for short answers. The new graphics program should add to that. How much, I can only say once it runs inside llama.cpp.
 
-1. **Check my changes to llama.cpp.** First I make sure that nothing is calculated wrongly. Then I time them without breaks. All speeds in the tables above come from official versions.
+1. **Put the new graphics program into llama.cpp and check all my changes.** First I make sure that nothing is calculated wrongly. Then I time them without breaks. All speeds in the tables above come from official versions.
 2. **Let the big model check all answers from the long runs.** It reads them again and marks every word that it would not have written itself.
 3. **Test whether heat slows the RAM.** I heat up the chip on purpose and watch the speed.
 4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer.

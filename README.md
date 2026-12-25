@@ -2,9 +2,9 @@
 
 How fast can a language model write on a laptop without a separate graphics card? What limits it, and what helps?
 
-**So far:** 13.5 tokens per second instead of 5.6, on a laptop with one RAM stick. That is 2.4 times the speed of llama.cpp with its default settings, with the same model file. What helps is a small second model that guesses the next words.
+**So far:** in short answers, the model writes 13.5 tokens per second instead of 5.6, on a laptop with one RAM stick. That is 2.4 times the speed of llama.cpp with its default settings, with the same model file. It is the middle of 20 prompts: facts, summaries and stories come about 2 times as fast, code and school maths 2.6 to 4.7 times. What helps is a small second model that guesses the next words. **When the model writes without breaks, the gain is smaller:** the laptop gets warm, and the best helper so far writes 10.9 instead of 4.8 tokens per second, 2.2 times as fast.
 
-**Status on 25 December 2026:** these are early results for short answers. All three test rounds are done, but the full quality test is still missing.
+**Status on 25 December 2026:** these are early results. The three rounds with short answers are done, writing without breaks has had one round so far, and the full quality test is still missing.
 
 **Three words first:** a *token* is a word or a part of a word. *llama.cpp* is the program that runs the model. *Calculated* means that I worked out a number from other measurements and did not time it.
 
@@ -22,38 +22,61 @@ I gave the model Qwen3.5-9B 20 prompts (questions and tasks), in three rounds. E
 
 DFlash and MTP are two ready-made helper models. OpenVINO is Intel's software for running models.
 
-- I work out the speedup for each prompt and then take the middle value. For DFlash and MTP, I compare with the fastest default round (5.6), so that a slow round cannot make them look better.
+- For each prompt, I divide the two speeds. The speedup is the middle of these 20 numbers. For DFlash and MTP, I compare with my fastest default round (5.6), so that a slow round cannot make them look better. That is why the speedups are a bit smaller than the speeds in the table suggest.
 - At writing, the graphics chip and the processor are about equally fast. The difference is smaller than the one between my own rounds. Compared with the faster of the two on each prompt, DFlash still gets 2.30x and MTP 2.19x.
-- A helper speeds up writing, not reading. A long prompt is still read at about 130 tokens per second.
+- A helper speeds up writing, not reading. A long prompt is still read at about 130 tokens per second. So with about 1,000 tokens to read first, the whole answer comes 1.6 to 1.9 times as fast with DFlash, not 1.8 to 2.2 times (calculated).
+- A helper also saves almost half of the energy for each token: about 1.9 joules with DFlash and 1.7 with MTP, instead of 3.4 (calculated, for the chip only, without the RAM).
 
 **The gain depends on the text.** Maths and code are easier to guess than stories:
 
-| Type of text | Default | With DFlash | With MTP |
+| Type of text | Default | With DFlash | With MTP | DFlash, lowest to highest prompt |
+|---|---|---|---|---|
+| School maths | 5.4 | 25.5 (4.6x) | 16.8 (3.0x) | 4.5-4.7x |
+| Code | 5.4 | 21.1 (3.7x) | 14.9 (2.7x) | 2.6-4.5x |
+| Facts | 5.4 | 11.9 (2.1x) | 12.3 (2.2x) | 2.0-2.5x |
+| Summaries | 5.6 | 11.5 (2.0x) | 11.8 (2.0x) | 1.8-2.2x |
+| Creative writing | 5.4 | 9.9 (1.8x) | 10.8 (1.9x) | 1.4-3.0x |
+
+These are tokens per second over all three rounds, with four prompts per type. Here, too, I compare with my fastest default round, so the speedups are a bit smaller than the speeds suggest.
+
+### Without breaks
+
+Here, the model wrote for 30 minutes without a pause, and everything after the first 5 minutes counts. One round, same 20 prompts:
+
+| Setup | Tokens per second | Speedup | Power of the chip |
 |---|---|---|---|
-| Reasoning and maths | 5.4 | 25.5 (4.6x) | 16.8 (3.0x) |
-| Code | 5.4 | 21.1 (3.7x) | 14.9 (2.7x) |
-| Facts | 5.4 | 11.9 (2.1x) | 12.3 (2.2x) |
-| Summaries | 5.6 | 11.5 (2.0x) | 11.8 (2.0x) |
-| Creative writing | 5.4 | 9.9 (1.8x) | 10.8 (1.9x) |
+| llama.cpp, default settings (two runs) | 4.8 and 4.7 | 1x | 18 W |
+| llama.cpp on the processor only | 4.2 | 0.9x | 28 W |
+| With DFlash | 10.4 | 2.1x | 23 W |
+| **With DFlux, a newer helper** | **10.9** | **2.2x** | 23 W |
 
-These are tokens per second over all three rounds, with four prompts per type. On single prompts, DFlash was 1.4 to 4.7 times as fast as the default.
+- **I had expected 2.5x to 2.9x, so I was wrong.** The likeliest reason: with a helper, the chip draws more power, the laptop gets hotter, and the RAM slows down more than with the default. More on that in the next section.
+- On code and school maths, DFlux is still 3.8 times as fast, on facts, summaries and stories 2.0 times.
+- In short answers, DFlux got 2.8x and DFlash 2.4x (also one round).
+- Another program disturbed DFlux's long run for 6 minutes, so I will repeat it.
 
-**For comparison:** in its own test, Intel got 2.8-3.4x for this model with DFlash and OpenVINO, on a newer laptop with about 3.3 times the memory speed of mine. I found no published numbers for this chip with one RAM stick. More: [published speedups](research/published-speedups.md).
+### What others got
+
+The author of my DFlash file got 2.46x with the same two files on a desktop graphics card (RTX 4090). Intel got 2.8x for chat, 3.3x for code and 3.4x for maths, with this model, DFlash and OpenVINO, on a newer laptop with about 3.3 times the memory speed of mine. Both are tests by the makers themselves. I found no published numbers for this chip with one RAM stick. More: [published speedups](research/published-speedups.md).
 
 ## What limits the speed
 
-For every token, the laptop has to read almost the whole model from RAM, about 5 GB. My RAM stick delivers 41.6 GB per second in theory, and about 34 in my test. So without a helper, the limit is about 8 tokens per second in theory, and a bit under 7 with the speed I measured (calculated).
+For every token, the laptop has to read almost the whole model from RAM, about 5 GB. My RAM stick delivers 41.6 GB per second in theory, and about 34 in a first short test that I still have to repeat. So without a helper, the limit is about 8 tokens per second in theory, and a bit under 7 with the speed I measured (calculated).
 
 A helper gets around this. It guesses the next few tokens, and the big model checks them all in one go. The guesses are kept up to the first wrong one. With DFlash, one such step takes about a third longer than writing one token, but brings about 3 tokens. This is called speculative decoding.
 
-The speed of the graphics chip also depends on how scattered the free memory is. In my third round, everything on that chip was about 10% slower, and single steps took up to 15% longer. Probably Windows could only hand out the memory for the model in many small pieces. I found this out only after the round, and I do not have a proven fix yet. From now on, my scripts check for it before and after every run.
+Three more things hold the speed back:
+
+- **The warm laptop.** From a cool start, the full speed lasts about 3 to 4 minutes. Then the RAM lets through less and less: 34 GB per second at first, and only 20 to 21 after half an hour with a helper. The processor alone is slowed down, too. The clock of the RAM stays the same all the time. Everything I logged points to heat: the hotter the chip, the slower the RAM. The test that can prove it comes next.
+- **More than 8 tokens in one step.** With this version of llama.cpp, the graphics chip needs only 1.15 times as long for 8 tokens as for one, but 3.4 times as long for 9. Checking 7 guesses means 8 tokens, so DFlash guesses 7 and not more.
+- **Slow from the first second.** 8 of my first 18 runs on the graphics chip were 4-16% slower from start to end, among them all of round three. I noticed it only afterwards. The likeliest reason, not proven: Windows hands out the memory for the model in many small pieces. I have no proven fix yet, but my scripts now check for it before and after every run.
 
 ## What worked
 
 - **DFlash, 2.4x.** It guesses 7 tokens at once and is best at maths and code.
-- **MTP, 2.2x.** It guesses 3 tokens, one after the other. It is slightly better at facts and creative writing and needs less RAM. I shortened its word list, so that each guess takes less time. The list covers English and code, so other languages would gain less.
+- **MTP, 2.2x.** It guesses 3 tokens, one after the other, and needs 1.4 GB less RAM than DFlash. I shortened its word list, so that each guess takes less time. The list covers only English and code. DFlash has a shortened list, too, so other languages may gain less with both.
 
-Both were faster than the default in all three rounds and on all 20 prompts. Which of the two is better depends on the text. Overall, DFlash was about 5% ahead, but its own rounds differ by up to 13%, and so do those of MTP. So I cannot say yet that one of them is faster.
+Both were faster than the default in all three rounds and on all 20 prompts. Which one is better depends on what you write. On facts, summaries and stories, they are about equal: 2.0x with DFlash and 2.1x with MTP. On code and school maths, DFlash is far ahead: 4.5x against 2.8x.
 
 ## Promising, but not proven yet
 
@@ -61,25 +84,28 @@ These are three changes to llama.cpp itself. So far, I have only timed single st
 
 - **Checking guesses faster.** The graphics chip now works on two rows of the model's tables at a time, in larger groups. Checking 7 guesses then takes 178 instead of 194 milliseconds, 8% less, in 4 of 4 repeats. It extends a patch from the yoga-ai project.
 - **One copy less.** The model keeps a summary of the text so far. The graphics chip now writes it straight to its place instead of copying it there. That saves about 4 milliseconds per check, 2%, also in 4 of 4 repeats.
-- **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. In 14,113 cases, it never lost the best word. With a helper, writing should get about 6% faster (calculated).
+- **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. In 14,113 cases, it never lost the best word. So it should lose at most 1 in about 4,700 (95% sure), but I have only tested English and code. It needs about 1.2 GB more RAM, and with a helper, writing should get about 6% faster (both calculated).
 
-## What did not work
+## What does not look worth it
 
-| What I tried | What happened on this laptop |
-|---|---|
-| Processor instead of the graphics chip | About the same writing speed, but it reads long prompts only half as fast |
-| OpenVINO version of llama.cpp, with DFlash | Only 1.25x, and slower than the default on 4 of 20 prompts. It also needed 18.9 GB of RAM while starting |
-| More than 7 guesses at once | Checking 8 guesses takes three times as long as checking 7. A fix would make maths and code only about 4% faster (calculated) |
-| A small Qwen model (0.8B) as the helper | No gain as it is, and at most 1.45x with a change to llama.cpp (calculated) |
-| DFlash and MTP together | Slower on facts and summaries, at most 5% faster on creative writing (calculated) |
-| A smaller DFlash file | At most 0.5% faster (calculated) |
-| DFlash2, a newer helper | Only 5% more tokens per check than DFlash on facts, summaries and stories |
-| Accepting guesses that are almost right | Only 2-4% more tokens per check on such texts, and it changes the answers |
-| Several guesses for the same word | 9.9% faster on such texts (calculated). I had asked for 10%, because it needs a lot of new code |
-| A coarser word list in the big model | 4% faster without a helper. I had asked for 5%, but I may still combine it with other changes |
-| A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. I had allowed none. A changed version passed, see above |
-| Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower |
-| Processor and graphics chip working on the same step | Together, they read RAM more slowly than the processor alone: 28.6 instead of 33.7 GB per second (to be repeated) |
+The last column shows how I know. *Timed* means whole answers, a *short test* only single steps or short texts. *Counted* means that I counted right guesses or lost words and timed nothing.
+
+| What I looked at | What I found on this laptop | How I know |
+|---|---|---|
+| Processor instead of the graphics chip | About the same writing speed, but it reads long prompts only half as fast | Timed, three rounds |
+| OpenVINO version of llama.cpp, with DFlash | Only 1.25x, and slower than the default on 4 of 20 prompts. It also needed 18.9 GB of RAM while starting | Timed, one round |
+| More than 7 guesses at once | Checking 8 guesses takes three times as long as checking 7. A fix would make maths and code only about 4% faster | Short test, the 4% calculated |
+| A small Qwen model (0.8B) as the helper | No gain as it is, and at most 1.45x with a change to llama.cpp | Calculated |
+| DFlash and MTP together | Slower on facts and summaries, at most 5% faster on creative writing | Calculated |
+| A smaller DFlash file | At most 0.5% faster | Calculated |
+| DFlash2, a newer helper | One such file, on my own 5 prompts: no clear gain | Counted |
+| Accepting guesses that are almost right | Only 2-4% more tokens per check on facts, summaries and stories, and it changes the answers | Counted |
+| Several guesses for the same word, 7 in total | 9.9% faster on such texts. I had asked for 10%, because it needs a lot of new code | Calculated |
+| A coarser word list in the big model | 4% faster without a helper. I had asked for 5%, but I may still combine it with other changes | Short test |
+| A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. I had allowed none. A changed version passed, see above | Counted |
+| Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower | Short test |
+| A lower clock for the graphics chip, to save heat in long texts | Not possible: Intel's driver does not let programs set it on this laptop | Asked the driver |
+| Processor and graphics chip reading the RAM at the same time | Together, they read more slowly than the processor alone: 28.6 instead of 33.7 GB per second | Short test, to be repeated |
 
 **My own mistake: the closed lid.** With the lid closed, this laptop gives the chip about 8 watts instead of 28, probably to limit heat. That made all speeds from several hours of the first night useless. Now my scripts check the lid.
 
@@ -88,20 +114,21 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 ## What I do not know yet
 
 - **Are the answers as good as before?** The helpers passed a quick check. Only 6 of its 10 questions count, because the model gets the other 4 wrong even without a helper. Most answers use other words than before, but that also happens on the processor alone. The full test comes at the end.
-- **How fast is it without breaks?** In long texts, the laptop gets slower, and default llama.cpp loses the most. I expect about 2.5x with DFlash and 2.9x with DFlux, a newer helper (calculated). This test is running now.
-- **Do the prompts make DFlash look better?** Maybe. On my own 5 prompts, MTP is slightly ahead (2.15x against 2.06x). On the 15 public ones, DFlash is (2.54x against 2.29x). 12 of those 15 come from test sets that the makers of DFlash use, too.
+- **Is it really heat that slows the RAM?** And if so, how much would a cooler laptop help?
+- **Do the prompts make DFlash look better?** Maybe a little. On average over the five types, the public prompts gave DFlash a 9% larger speedup than my own prompts, and MTP 5%. But I have only one prompt of my own per type. 12 of the 15 public ones come from test sets that the makers of DFlash use, too.
 - **What about other laptops and models?** Not tested.
 
 ## What comes next
 
-The target is 3x without breaks, with the same model file and equally good answers. If DFlux and my three changes to llama.cpp work together as planned, I calculate about 3.4x, or 3.0x to 3.6x. So 3x looks possible, but it is not measured yet.
+The target is 3x without breaks, with the same model file and equally good answers. That is harder than I thought. With DFlux and my three changes to llama.cpp, I now calculate about 2.5x without breaks, and about 3.2x for short answers. For 3x without breaks, the laptop has to read less from the RAM for each token, or stay cooler. I am looking into both.
 
-1. **Finish the test of DFlux.** In a count, it got 17% more tokens per check than DFlash on facts, summaries and stories, and 9% more on code and maths. In its first timed round, with short answers, it was 2.79x as fast as default llama.cpp, and DFlash 2.43x. One round is not enough to be sure.
-2. **Check my changes to llama.cpp.** First I make sure that nothing is calculated wrongly. Then I time whole answers. All speeds in the tables above come from official versions.
-3. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer. I expect about 3x (calculated).
-4. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
-5. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 4 and 5 is ready and takes about 40 hours.
-6. **Final check** of the best setup, with 20 new prompts and the full quality test.
+1. **Test whether heat slows the RAM.** I heat up the chip on purpose and watch the speed.
+2. **Repeat DFlux's long run,** and let the big model check all answers from the long runs.
+3. **Check my changes to llama.cpp.** First I make sure that nothing is calculated wrongly. Then I time whole answers. All speeds in the tables above come from official versions.
+4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer.
+5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
+6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes one to two days.
+7. **Final check** of the best setup, with 20 new prompts and the full quality test.
 
 More: [plan](experiments/PLAN.md) and [open ideas](experiments/IDEAS.md).
 
@@ -114,12 +141,12 @@ This starts the DFlash setup on Windows. You need a graphics chip that works wit
 3. Open a terminal in this folder and run:
 
    ```
-   .\llama-server -m Qwen3.5-9B-Q4_K_M.gguf -md qwen3.5-9b-zlab-dflash-Q4_0-raw-d2t98k-Q4_0.gguf --spec-type draft-dflash --spec-draft-n-max 7 --spec-draft-p-min 0 -dev Vulkan0 -ngl all -ngld all -c 4096 -np 1 --reasoning off --port 8080
+   .\llama-server -m Qwen3.5-9B-Q4_K_M.gguf -md qwen3.5-9b-zlab-dflash-Q4_0-raw-d2t98k-Q4_0.gguf --spec-type draft-dflash --spec-draft-n-max 7 --spec-draft-p-min 0 -dev Vulkan0 -ngl all -ngld all -c 4096 -np 1 --temp 0 --reasoning off --port 8080
    ```
 
 4. Open http://127.0.0.1:8080 in your browser and ask something.
 
-To compare it with the default, stop the server and run `.\llama-server -m Qwen3.5-9B-Q4_K_M.gguf --reasoning off --port 8080`. The speeds will differ a little from my tables, because my scripts let the laptop cool down first.
+To compare it with the default, stop the server and run `.\llama-server -m Qwen3.5-9B-Q4_K_M.gguf -c 4096 -np 1 --temp 0 --reasoning off --port 8080`. The speeds will differ a little from my tables, because my scripts let the laptop cool down first.
 
 ## How I test
 

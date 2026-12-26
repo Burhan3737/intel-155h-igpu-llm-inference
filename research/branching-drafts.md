@@ -83,7 +83,7 @@ Each step stops the rest if it fails. All minutes are estimates, except for the 
 | 2 | `python -I -B engines\patches\branches\build.py trees --approved` | 5-7 | `ggml-vulkan.dll` compiles |
 | 3 | `python -I -B engines\patches\branches\test_branches.py nodes --engine llama.cpp-b13683-shared-trees` | 1 | The two new GPU programs alone |
 | 4 | `python -B engines\patches\check_shared.py --engine llama.cpp-b13683-shared-trees` | 3-20 | P12 is unchanged in the new DLL |
-| 5 | `python -I -B engines\patches\branches\build.py llama --approved` | 6 | `llama.dll` compiles |
+| 5 | `python -I -B engines\patches\branches\build.py llama --approved` | 6 | `llama.dll` compiles. It also holds the patches for N19 (0005 to 0008), switched off in all tests of the branches. If one of these four does not compile: `build.py llama-short` |
 | 6 | `python -I -B engines\patches\branches\test_branches.py engine`, then `engine --big` | 1 + 3 | Attention, positions, running state and undoing: every row against a plain chain. After a fault: `--plain`, or the processor version (`build.py cpu`, 5 minutes) |
 | 7 | `python -I -B research\branch_rounds.py count --prompts 5`, then all 20 | 6 + 20 | Same texts, usable tokens per round. The laptop may be busy |
 | 8 | `python -I -B research\branch_rounds.py timed` | 25 | Time per round and speed against the chain, on the hot laptop. A diagnosis, not a result |

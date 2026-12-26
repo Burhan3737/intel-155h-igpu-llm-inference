@@ -84,7 +84,8 @@ PROBE = {"name": "probe", "n_prompt": [4], "n_gen": [], "n_depth": [], "repetiti
 # The same passes in a real run: the server reads the last 4 tokens of every prompt in a pass of their own. The normal values come from rounds
 # 1 and 2 of the official session. Its normal runs were within 0.6% of them, its slow ones at least 4.4% above (2026-12-25, research/stops.md).
 NORMAL_MS = {"server-default": 175.0, "server-igpu-dflash": 176.3, "server-igpu-mtp45k-n3": 178.9,  # for any other setup: the highest of them
-             "server-igpu-dflux-blocktime1": 176.5, "server-both-dflux-all": 153.4, "server-both-dflux-no-n10": 172.6}  # results/own-builds/plan.md
+             "server-igpu-dflux-blocktime1": 176.5, "server-both-dflux-all": 153.4, "server-both-dflux-no-n10": 172.6,  # results/own-builds/plan.md
+             "server-p12-dflux-all": 158.7, "server-p12-dflux-off": 177.4}  # results/confirm-own-builds/plan.md
 SLOWER = 0.02  # a run whose passes took longer than normal by more than this had slow memory
 ON_GPU_MIB = 4000  # with so many MiB of weights on the GPU, the 9B is there
 

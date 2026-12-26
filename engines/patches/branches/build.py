@@ -4,7 +4,11 @@ r"""Builds new versions of single DLLs of llama.cpp b13683, one in each step, in
                                                                       needs only git and no consent
     python -I -B engines\patches\branches\build.py gpu --approved     ggml-vulkan.dll with patches 0001, 0002, 0003 and 0014. 7 to 9 minutes
     python -I -B engines\patches\branches\build.py trees --approved   the same DLL with 0009 as well. 5 to 7 minutes. Needs gpu
-    python -I -B engines\patches\branches\build.py llama --approved   llama.dll with patches 0004 and 0010. About 6 minutes. Needs trees
+    python -I -B engines\patches\branches\build.py llama --approved   llama.dll with patches 0004 to 0008 and 0010. About 6 minutes.
+                                                                      Needs trees
+    python -I -B engines\patches\branches\build.py llama-short --approved
+                                                                      only if llama does not compile because of 0005, 0006, 0007 or 0008:
+                                                                      llama.dll with 0004 and 0010 alone. Needs trees
     python -I -B engines\patches\branches\build.py cpu --approved     only to trace errors: ggml-cpu.dll with patch 0012. About 5 minutes.
                                                                       Needs llama
     python -I -B engines\patches\branches\build.py stop               ends any of them within seconds, from anywhere
@@ -20,6 +24,8 @@ What the patches are for. None of them changes anything without its switch:
     0014             a GPU program that reads from fewer rows at the same time (P12)
     0009             trees of guesses on the graphics unit (N25, like 0010 and 0012)
     0004 0010        the small copy of the word table (N10), and trees of guesses in llama.dll
+    0005 0006 0008   faster work with that copy (N16, N20), and an exact score for each guess (N21a)
+    0007             the helper DFlux uses the small copy, too (N19)
     0012             trees of guesses on the processor
 
 The folders. No existing engine folder is ever changed. Each new one is a copy of another one, in which only the new DLL differs:
@@ -27,6 +33,7 @@ The folders. No existing engine folder is ever changed. Each new one is a copy o
     engines\llama.cpp-b13683-shared-trees\    from trees: the one above with the next ggml-vulkan.dll
     engines\llama.cpp-b13683-branches\        from llama: the one above with the new llama.dll. With LLAMA_BRANCHES=1, this llama.dll only works
                                               together with the ggml-vulkan.dll of trees
+    engines\llama.cpp-b13683-branches-short\  from llama-short: the same with fewer patches
     engines\llama.cpp-b13683-branches-cpu\    from cpu: the one above with one ggml-cpu.dll instead of all official ggml-cpu-*.dll. Another
                                               compiler made it, so it is slower. Never use this folder for a timed run
     engines\build\b13683-branches\            for each DLL a copy of the source with the patches, the compiled parts, logs and build-*.json
@@ -82,13 +89,16 @@ P12 = "0001", "0002", "0003", "0014"
 STEPS = {  # step: the step before it, its patches, what is compiled (also the name of the DLL), more options, its engine folder
     "gpu": (None, P12, "ggml-vulkan", GPU_OPTIONS, "llama.cpp-b13683-shared"),
     "trees": ("gpu", (*P12, "0009"), "ggml-vulkan", GPU_OPTIONS, "llama.cpp-b13683-shared-trees"),
-    "llama": ("trees", ("0004", "0010"), "llama", {}, "llama.cpp-b13683-branches"),
+    "llama": ("trees", ("0004", "0005", "0006", "0007", "0008", "0010"), "llama", {}, "llama.cpp-b13683-branches"),
+    "llama-short": ("trees", ("0004", "0010"), "llama", {}, "llama.cpp-b13683-branches-short"),
     "cpu": ("llama", ("0012",), "ggml-cpu", CPU_OPTIONS, "llama.cpp-b13683-branches-cpu"),
 }
 MARKS = {  # patch: texts that it brings into its DLL, such as its switch. No official DLL and no other patch for the same DLL has them
     "0001": ("GGML_VK_MMV_MAX_COLS",), "0002": ("GGML_VK_RM_KQ_INT",), "0003": ("GGML_VK_GDN_DIRECT_STATE",),
     "0014": ("GGML_VK_MMVQ_SHARED_FROM",), "0009": ("passes over trees of guesses", "ggml_backend_tree_version"),
-    "0004": ("LLAMA_WORD_TABLE",), "0010": ("LLAMA_BRANCHES",), "0012": ("ggml_backend_tree_version", "!tree || (src_pk && K == 1"),
+    "0004": ("LLAMA_WORD_TABLE",), "0005": ("LLAMA_WORD_TABLE_IN_PLACE",), "0006": ("LLAMA_WORD_TABLE_SHORT_LIST",),
+    "0007": ("LLAMA_WORD_TABLE_HELPER",), "0008": ("LLAMA_WORD_TABLE_GUESS",), "0010": ("LLAMA_BRANCHES",),
+    "0012": ("ggml_backend_tree_version", "!tree || (src_pk && K == 1"),
 }
 NEW_FUNCTIONS = {"llama_batch_ext_set_parent", "llama_memory_seq_commit_path", "llama_supports_branches"}
 
@@ -186,7 +196,7 @@ class Step(base.Build):
 
     def links(self):
         """Every function that one of the files takes from another one has to exist there."""
-        if self.step == "llama":
+        if self.target == "llama":
             result = super().links()
             if not NEW_FUNCTIONS <= set(result["only_ours"]):
                 raise Ended(f"llama.dll does not offer the functions of patch 0010, only {result['only_ours']}")
@@ -254,6 +264,7 @@ class Step(base.Build):
         shared, test = "python -B engines\\patches\\check_shared.py", "python -I -B engines\\patches\\branches\\test_branches.py "
         checks = {"gpu": [shared], "trees": [shared, test + "nodes"], "cpu": [test + "nodes --cpu", test + "engine --cpu"],
                   "llama": [test + "engine", test + "engine --big", "python -I -B research\\branch_rounds.py count"]}
+        checks["llama-short"] = checks["llama"]
         return [f"{program} --engine {self.out.name}" for program in checks[self.step]]
 
 

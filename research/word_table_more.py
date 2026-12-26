@@ -12,6 +12,8 @@ r"""Tests for three more changes of the engine. How they work, and what is expec
     python -I -B research\word_table_more.py full              patch 0006 with the 9B, at all 14,113 positions of E046. 6 minutes, 13,500 MiB
     python -I -B research\word_table_more.py guesses           patch 0007 with the 9B and DFlux: does the engine lose only the guesses
                                                                that "count" says? 11 minutes with the recording, 13,500 MiB
+    python -I -B research\word_table_more.py guesses --new      the same with 20 other prompts, those of E046. The engine first writes
+                                                               their answers. About 17 minutes
     python -I -B research\word_table_more.py guesses --only summary
                                                                the same for one prompt, to look into a fault: about 1 minute. It proves
                                                                nothing about the others. The result gets a file of its own
@@ -34,9 +36,21 @@ Limits, fixed on 25 December 2026, before any run
 - tiny, full: at every position, the list holds exactly the scores of the whole row. With patch 0008, every guess gets an exact score, a right
   one always wins, and a wrong one changes nothing.
 - guesses: no fault of the engine, and at most 0.2 percentage points more of the usable tokens are lost than "count" says.
+  Changed on 26 December 2026, AFTER a failed run, see below.
 - times: a pass of the helper takes at least 3.0 ms less, and the choice of each further token at least 0.25 ms less.
 
-The results go into results\word-table\ (helper-count.json, short-list.json, helper-engine.json, more-times.json), without any text or token.
+"guesses" was changed after it had failed
+- The run of 26 December 2026, 08:45, had one fault and stays failed (helper-engine.json). The check calculated without any rounding how many
+  tokens have a better rough score than a candidate. Up to 10% beyond the 512 tokens with exact scores, it blamed rounding. One candidate was
+  there although 565 tokens were better.
+- But the engine rounds the inputs of the small copy to 8 bits, as its source says (quantize_q8_1.comp). With that, 509 tokens are better.
+- Now the check calculates with this rounding. The 10% stay, and so does the limit "no fault". What the old check would have said is printed.
+- A new limit makes up for the closer look: at most 0.8 candidates per 100 places may be on the wrong side of the end of the list, however
+  close. Calculated with the 9B's states: 0.01-0.3 from what is left of the rounding, but 4 if the list were 12 tokens too short.
+- The old prompts have led to this change, so they cannot confirm it. That takes --new. word_table_more_check.py plants mistakes, and the
+  check has to find them.
+
+The results go into results\word-table\ (helper-count.json, short-list.json, helper-engine-*.json, more-times.json), without any text or token.
 DFlux is made by SJTU-DAI-Sys (Shanghai Jiao Tong University, arXiv 2611.33004). Its weights state no licence, so never pass them on.
 """
 import argparse
@@ -67,7 +81,7 @@ LIST, SHARE, KEEP = "LLAMA_WORD_TABLE_SHORT_LIST", "LLAMA_WORD_TABLE_HELPER", "L
 SHARE_PROOF = b"the helper finds its candidates with the small copy (LLAMA_WORD_TABLE_HELPER="
 PROOFS = {e.SWITCH: e.PROOF, w.SWITCH: w.PROOF, LIST: b"samplers get only the tokens with exact logits (LLAMA_WORD_TABLE_SHORT_LIST=1)",
           KEEP: b"the guess of a helper always gets its exact logit (LLAMA_WORD_TABLE_GUESS=1)"}  # what the log says if a switch is on
-STEPS = {"count": (12500, 20), "tiny": (6000, 6), "full": (13500, 12), "guesses": (13500, 25), "times": (13500, 6)}  # free MiB, minutes
+STEPS = {"count": (12500, 20), "tiny": (6000, 6), "full": (13500, 12), "guesses": (13500, 30), "times": (13500, 6)}  # free MiB, minutes
 
 # The rule for patch 0007. All of it is calculated, for a round with DFlux and one RAM stick
 SIZES = (128, 256, 512, 1024)  # so many tokens per guess get an exact score
@@ -75,6 +89,7 @@ SAVED, DEARER = (4.8, 167), (0.47, 14)  # ms of work and MB from the RAM per rou
 ROUND = 250                    # ms per round, so 1% fewer usable tokens cost 2.5 ms
 WORTH, LIST_WORTH = 3.0, 0.25  # ms that patch 0007 has to save per round, and patch 0006 per further token
 AROUND = 0.1                   # within 10% of the last place that gets an exact score, rounding may decide
+EDGE = 0.008                   # candidates per place that may be on the wrong side of the end of the list
 PLACES = 300                   # places of a text at which patch 0008 is tried
 
 old.FUNCTIONS += [
@@ -145,9 +160,23 @@ class Engine(r.Engine):
         super().run(which)
 
 
-def texts(engine, only=None):
-    """The 20 tuning prompts with their answers: name, tokens of the prompt, tokens of the answer, and the 9B's states for all of them. The
-    answers come from the recording. Without one, the engine writes them. only: the name of one prompt."""
+def planned(fresh=False):
+    """The names of the 20 tuning prompts, or of the 20 prompts of E046, which no part of N19 has used before. Never held-out ones."""
+    if not fresh:
+        return [name for name, *_ in r.finished_counts()[0]]
+    return [f"{kind}-e046-{i // len(new.RESERVES) + 1}" for i, (kind, *_) in enumerate(new.chosen()[0])]
+
+
+def texts(engine, only=None, fresh=False):
+    """The prompts with their answers: name, tokens of the prompt, tokens of the answer, and the 9B's states for all of them. The answers to
+    the 20 tuning prompts come from the recording. All others are written by the engine. only: the name of one prompt. fresh: those of E046."""
+    if fresh:
+        for name, (_, source, text) in zip(planned(True), new.chosen()[0]):
+            if only in (None, name):
+                prompt = engine.tokenize(old.CHAT.format(bench.tagged(text, 900000 + source)))  # as in E046
+                answer, _, states = r.write_answer(engine, prompt)
+                yield name, prompt, answer, states
+        return
     recording = r.Recording(r.OUT)
     for name, number, size in r.finished_counts()[0]:
         if only not in (None, name):
@@ -229,10 +258,10 @@ def right(ids, scores, answer, keep=None):
 
 def eight_bits(x):
     """The numbers as the engine's programs for 2 or more tokens round them: groups of 32, each with 8 bits and one common step
-    (quantize_q8_1.comp)."""
+    (quantize_q8_1.comp). The step itself is stored with 16 bits."""
     blocks = x.reshape(-1, 32)
     step = np.abs(blocks).max(1, keepdims=True) / 127
-    return (np.round(blocks / np.where(step > 0, step, 1)) * step).reshape(x.shape).astype(np.float32)
+    return (np.round(blocks / np.where(step > 0, step, 1)) * step.astype(np.float16)).reshape(x.shape).astype(np.float32)
 
 
 def line(answer, ways):
@@ -354,44 +383,36 @@ class Pair(Engine):
 def differences(rough, n, ids, final, changed):
     """Why candidates of today (ids) are missing among the changed ones. Too far back: their rough score sorts them out, as intended.
     Near-tie: a token with almost the same exact score has their place. Everything else is a fault of the engine, and so is a candidate that
-    should be missing but is not, one that the helper does not know, and one that is there twice."""
-    unknown = ~np.isin(changed, rough.tokens)
-    if unknown.any():
-        return {"too far back": 0, "near-tie": 0, "FAULT": int(unknown.sum())}
-    there, places = (ids[..., None] == changed[..., None, :]).any(-1), rough.places(final, ids)
-    late = places >= (1 - AROUND) * n
-    faults = (there & (places >= (1 + AROUND) * n)).sum() + (np.diff(np.sort(changed)) == 0).sum()
-    found = {"too far back": int((late & ~there).sum()), "near-tie": 0, "FAULT": int(faults)}
-    for i, k, c in np.argwhere(~late & ~there):
-        lost, *others = rough.exact(final[i, k], np.r_[ids[i, k, c], changed[i, k]])
-        found["near-tie" if lost - min(others) <= old.HARD else "FAULT"] += 1
-    return found
-
-
-def closer(rough, n, ids, final, changed):
-    """Details beside differences(), which alone decides. A candidate that is there was among the best n of the engine, and one that is
-    missing without a near-tie was not. Does the calculation say so, too, without and with the engine's rounding? Returns the faults one by
-    one, and for both calculations how far from place n the candidates are that are on the wrong side, as shares of n."""
-    if not np.isin(changed, rough.tokens).all():
-        return [{"kind": "a token that the helper does not know"}], {}
+    should be missing but is not, one that the helper does not know, and one that is there twice. Returns
+    - how many there are of each kind. The rough scores are calculated with the engine's rounding
+    - the faults one by one
+    - how many candidates are on the wrong side of place n, without and with the rounding, and how far the furthest are, as shares of n
+    - how many faults the check would have found before 26 December 2026, without the rounding"""
+    unknown = int((~np.isin(changed, rough.tokens)).sum())
+    if unknown:
+        return {"too far back": 0, "near-tie": 0, "FAULT": unknown}, [{"kind": "a token that the helper does not know"}] * unknown, {}, unknown
     there = (ids[..., None] == changed[..., None, :]).any(-1)
-    ways = {"exact": rough.places(final, ids), "rounded": rough.places(final, ids, True)}
-    gap, clear = np.full(ids.shape, np.nan), there.copy()
+    exact, rounded = rough.places(final, ids), rough.places(final, ids, True)
+    better = np.full(ids.shape, np.inf)  # than the worst of the 16 that the engine offers now
     for i, k, c in np.argwhere(~there):
         lost, *others = rough.exact(final[i, k], np.r_[ids[i, k, c], changed[i, k]])
-        gap[i, k, c] = lost - min(others)
-        clear[i, k, c] = gap[i, k, c] > old.HARD
-    wrong = {way: np.sort(np.abs(places / n - 1)[clear & (there != (places < n))])[::-1] for way, places in ways.items()}
-    exact = ways["exact"]
-    late = there & (exact >= (1 + AROUND) * n)
-    early = ~there & (exact < (1 - AROUND) * n) & (gap > old.HARD)
+        better[i, k, c] = lost - min(others)
+    tie, twice = ~there & (better <= old.HARD), int((np.diff(np.sort(changed)) == 0).sum())
+
+    def wrong(places):
+        return there & (places >= (1 + AROUND) * n) | ~there & ~tie & (places < (1 - AROUND) * n)
+
+    late = rounded >= (1 - AROUND) * n
     faults = [{"kind": "there, but too far back" if there[at] else "missing, but not too far back", "place": int(at[0]), "guess": int(at[1]) + 1,
-               "rough_place": int(exact[at]), "rough_place_with_the_rounding": int(ways["rounded"][at]),
-               "better_than_the_worst_of_16_by": None if there[at] else round(float(gap[at]), 3)}
-              for at in map(tuple, np.argwhere(late | early))]
-    twice = int((np.diff(np.sort(changed)) == 0).sum())
-    faults += [{"kind": "a token that is there twice"}] * twice
-    return faults, {way: [len(x), *np.round(x[:5].astype(float), 3).tolist()] for way, x in wrong.items()}
+               "rough_place": int(exact[at]), "rough_place_with_the_rounding": int(rounded[at]),
+               "better_than_the_worst_of_16_by": None if there[at] else round(float(better[at]), 3)}
+              for at in map(tuple, np.argwhere(wrong(rounded)))] + [{"kind": "a token that is there twice"}] * twice
+    found = {"too far back": int((late & ~there).sum()), "near-tie": int((tie & ~late).sum()), "FAULT": len(faults)}
+    sides = {}
+    for way, places in (("exact", exact), ("rounded", rounded)):
+        far = np.sort(np.abs(places / n - 1)[~tie & (there != (places < n))])[::-1]
+        sides[way] = [len(far), *(round(float(x), 3) for x in far[:5])]
+    return found, faults, sides, int(wrong(exact).sum()) + twice
 
 
 def apart(ids, scores, other_ids, other_scores):
@@ -404,18 +425,19 @@ def apart(ids, scores, other_ids, other_scores):
     return far
 
 
-def guesses(minutes, only=None):
-    """only: the name of one prompt."""
+def guesses(minutes, only=None, fresh=False):
+    """only: the name of one prompt. fresh: the prompts of E046 instead of the tuning prompts."""
     earlier = counted()
     if not earlier:
         raise SystemExit('Not started: the step "count" has not passed yet')
     begin, why, n, lines, far, same, every = time.monotonic(), None, earlier["best"], {}, 0.0, 0, 0
     differ, details = dict.fromkeys(("too far back", "near-tie", "FAULT"), 0), {}
+    edge = before = 0  # candidates on the wrong side of the end of the list, and faults by the check before 26 December 2026
     rough, pair = Rough(), Pair(limit(minutes), n)
     pair.lib.llama_set_embeddings(pair.contexts[1], True)  # also gives the final states of the helper
     print(f"loaded after {time.monotonic() - begin:.0f} s, {n} exact scores per guess", flush=True)
     try:
-        for name, prompt, answer, states in texts(pair, only):
+        for name, prompt, answer, states in texts(pair, only, fresh):
             r.begin(pair.short, prompt, states)
             usual, changed = [], []
             for place, *offer in offers(pair, prompt, answer, states):
@@ -424,9 +446,10 @@ def guesses(minutes, only=None):
                 pair.short.store(states[place:place + 1], [place])
             ids, scores, final = map(np.array, zip(*usual))
             ids2, scores2 = map(np.array, zip(*changed))
-            differ = {k: differ[k] + v for k, v in differences(rough, n, ids, final, ids2).items()}
-            faults, wrong = closer(rough, n, ids, final, ids2)
-            details[name] = {"faults": faults, "on_the_wrong_side_of_the_list": wrong}
+            found, faults, wrong, by_the_old_check = differences(rough, n, ids, final, ids2)
+            differ = {k: differ[k] + v for k, v in found.items()}
+            edge, before = edge + wrong.get("rounded", [0])[0], before + by_the_old_check
+            details[name] = {"faults": faults, "on_the_wrong_side_of_the_list": wrong, "faults_by_the_old_check": by_the_old_check}
             for a, x, b, y in zip(ids, scores, ids2, scores2):
                 far = max(far, apart(a, x, b, y))
                 first, second = ([int(some[k][c]) for k, c in enumerate(r.chain(table))] for some, table in ((a, x), (b, y)))
@@ -441,16 +464,21 @@ def guesses(minutes, only=None):
     if not lines:
         raise SystemExit(f"ended before the first answer was compared: {why}")
 
-    (usable, loss, median), plan = together(lines, n), r.finished_counts()[0]
+    (usable, loss, median), plan = together(lines, n), planned(fresh)
     allowed = max(0.0, earlier["lost"][str(n)]) + 0.002  # for all prompts together
-    print(f"\nAll 7 guesses the same at {same:,} of {every:,} places. Largest difference between two scores of the same tokens: {far:.3f}")
+    print(f"\nAll 7 guesses the same at {same:,} of {every:,} places. Largest difference between two scores of the same tokens: {far:.3f}\n"
+          f"The check before 26 December 2026, without the engine's rounding, would have found {before} faults")
     limits = [(f"all {len(plan)} prompts", str(len(lines)), len(lines) == len(plan)),
               ("no fault of the engine", str(differ["FAULT"]), not differ["FAULT"]),
+              (f"at most {EDGE * every:.0f} candidates on the wrong side of the end of the list", str(edge), edge <= EDGE * every),
               (f"at most {allowed:.2%} of the usable tokens lost", f"{loss:.2%}", loss <= allowed)]
-    return finish(f"helper-engine-only-{only}" if only else "helper-engine", limits, begin, {
+    name = "helper-engine-" + ("new" if fresh else "tuning") + (f"-only-{only}" if only else "")  # helper-engine.json is the failed run
+    return finish(name, limits, begin, {
         "what": "Guesses of DFlux in the patched engine: with its own word table, and with the small copy and exact scores for the best",
         "exact_scores": n, "missing_candidates": differ, "places": every, "same_guesses": same, "largest_difference_of_a_score": far,
-        "usable": usable, "lost": loss, "median_of_the_answers": median, "answers": lines, "details": details}, why, fault=bool(differ["FAULT"]))
+        "usable": usable, "lost": loss, "median_of_the_answers": median, "answers": lines, "details": details,
+        "prompts": "E046" if fresh else "tuning", "on_the_wrong_side_of_the_list": edge, "faults_by_the_old_check": before,
+        "switches": {k: v for k, v in sorted(os.environ.items()) if k.startswith("GGML_VK_")}}, why, fault=bool(differ["FAULT"]))
 
 
 # ---------------------------------------------------------------- patches 0006 and 0008
@@ -646,9 +674,10 @@ def main():
     parser.add_argument("--work", type=Path, metavar="DIR", help="for tiny: a folder for its side file")
     parser.add_argument("--engine", default=ENGINE, metavar="FOLDER", help="a folder in engines\\. count always uses the official one")
     parser.add_argument("--only", metavar="PROMPT", help="for guesses: one of the 20 prompts, for example summary")
+    parser.add_argument("--new", action="store_true", help="for guesses: 20 prompts that N19 has not used yet")
     args = parser.parse_args()
-    if args.only and (args.step != "guesses" or args.only not in [name for name, *_ in r.finished_counts()[0]]):
-        raise SystemExit("--only is for guesses, with the name of one of the 20 prompts")
+    if args.step != "guesses" and (args.only or args.new) or args.only and args.only not in planned(args.new):
+        raise SystemExit("--new and --only are for guesses, --only with the name of one of the 20 prompts")
     e.NAME = NAME  # stop() looks for this name in the engine lock
     if args.step == "stop":
         return print(e.stop())
@@ -682,7 +711,7 @@ def main():
             emergency.daemon = True
             emergency.start()
             good = {"count": lambda: count(minutes), "tiny": lambda: tiny(args.work.resolve(), has), "full": lambda: full(minutes),
-                    "guesses": lambda: guesses(minutes, args.only), "times": lambda: times(minutes, has)}[args.step]()
+                    "guesses": lambda: guesses(minutes, args.only, args.new), "times": lambda: times(minutes, has)}[args.step]()
     except (bench.RunError, r.LoadError, TimeoutError) as error:
         raise SystemExit(f"Ended: {error}") from None
     raise SystemExit(0 if good else 1)

@@ -310,6 +310,7 @@ The count of 25 December used the 14,113 final states of E046, on the processor 
 | `tiny --work DIR` | N20 and N21a with Qwen3.5-0.8B: do the switches work, are the scores in the lists right, does a right guess always win? | 3 minutes | 6,000 MiB | No |
 | `full` | N20 with the 9B, at all 14,113 positions of E046: do the lists hold the scores of the whole rows? | 6 minutes | 13,500 MiB | No |
 | `guesses` | N19 with the 9B and DFlux: does the engine lose only the guesses that `count` says? | 11 minutes with the recording | 13,500 MiB | No |
+| `guesses --new` | The same with the 20 prompts of E046. The check was changed after a failed run, so the old prompts cannot confirm it (E140, E144) | 17 minutes | 13,500 MiB | No |
 | `times` | How much time do N19 and N20 save? | 2 minutes | 13,500 MiB | **Yes** |
 | `stop` | Ends the others within seconds, except `tiny` | | | |
 
@@ -320,6 +321,7 @@ The count of 25 December used the 14,113 final states of E046, on the processor 
 - `count`: the rule above.
 - `tiny` and `full`: exactly the same scores at every position. With N21a, a right guess always wins, and a wrong one changes nothing.
 - `guesses`: no fault of the engine, and at most 0.2 percentage points more lost usable tokens than `count` says.
+  - **Changed on 26 December 2026, after a failed run:** the check now rounds as the engine does. New limit: at most 0.8 candidates per 100 places on the wrong side of the end of the list. `research\word_table_more_check.py` plants mistakes that the check has to find.
 - `times`: at least 3.0 ms less per pass of the helper, and at least 0.25 ms less for each further token.
 
 **Predictions, written on 25 December at about 02:30, before any of this has run:**

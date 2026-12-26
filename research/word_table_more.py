@@ -12,6 +12,9 @@ r"""Tests for three more changes of the engine. How they work, and what is expec
     python -I -B research\word_table_more.py full              patch 0006 with the 9B, at all 14,113 positions of E046. 6 minutes, 13,500 MiB
     python -I -B research\word_table_more.py guesses           patch 0007 with the 9B and DFlux: does the engine lose only the guesses
                                                                that "count" says? 11 minutes with the recording, 13,500 MiB
+    python -I -B research\word_table_more.py guesses --only summary
+                                                               the same for one prompt, to look into a fault: about 1 minute. It proves
+                                                               nothing about the others. The result gets a file of its own
     python -I -B research\word_table_more.py times             how much time do 0006 and 0007 save? 2 minutes, 13,500 MiB. THE ONLY PART
                                                                THAT NEEDS A QUIET LAPTOP: nobody uses it, and no other program works
     python -I -B research\word_table_more.py stop              ends the others within seconds, but not "tiny"
@@ -142,11 +145,13 @@ class Engine(r.Engine):
         super().run(which)
 
 
-def texts(engine):
+def texts(engine, only=None):
     """The 20 tuning prompts with their answers: name, tokens of the prompt, tokens of the answer, and the 9B's states for all of them. The
-    answers come from the recording. Without one, the engine writes them."""
+    answers come from the recording. Without one, the engine writes them. only: the name of one prompt."""
     recording = r.Recording(r.OUT)
     for name, number, size in r.finished_counts()[0]:
+        if only not in (None, name):
+            continue
         x = recording.get(name) if recording.has(name) else None
         prompt = x["prompt"].tolist() if x else engine.tokenize(old.question(name, number))
         if len(prompt) != size:
@@ -186,15 +191,16 @@ class Rough:
         for s in old.parts(rows, 8192):
             self.copy[s] = new.unpack(side.copy[0][self.tokens[s]])
 
-    def places(self, states, ids):
+    def places(self, states, ids, rounded=False):
         """For every candidate: how many of the helper's tokens have a better rough score. The last axis of ids are the candidates of one
-        state."""
+        state. rounded: with the rounding of the engine's own program for the small copy."""
         states, rows = states.reshape(-1, old.DIM), self.row[ids].reshape(-1, ids.shape[-1])
         if (rows < 0).any():
             raise SystemExit("the helper has a candidate that is not in its own table")
         out = np.empty(rows.shape, np.int32)
         for s in old.parts(len(states)):
-            rough = states[s] @ self.turn @ self.copy.T
+            short = states[s] @ self.turn
+            rough = (eight_bits(short) if rounded else short) @ self.copy.T
             for scores, mine, place in zip(rough, np.take_along_axis(rough, rows[s], 1), out[s]):
                 place[:] = (scores[scores > mine.min()][:, None] > mine).sum(0)
         return out.reshape(ids.shape)
@@ -219,6 +225,14 @@ def right(ids, scores, answer, keep=None):
             real = [c if c >= 0 and keep[i][k][c] else -1 for k, c in enumerate(real)]
         out.append(r.right_in_path(r.chain(table), real))
     return out
+
+
+def eight_bits(x):
+    """The numbers as the engine's programs for 2 or more tokens round them: groups of 32, each with 8 bits and one common step
+    (quantize_q8_1.comp)."""
+    blocks = x.reshape(-1, 32)
+    step = np.abs(blocks).max(1, keepdims=True) / 127
+    return (np.round(blocks / np.where(step > 0, step, 1)) * step).reshape(x.shape).astype(np.float32)
 
 
 def line(answer, ways):
@@ -354,6 +368,32 @@ def differences(rough, n, ids, final, changed):
     return found
 
 
+def closer(rough, n, ids, final, changed):
+    """Details beside differences(), which alone decides. A candidate that is there was among the best n of the engine, and one that is
+    missing without a near-tie was not. Does the calculation say so, too, without and with the engine's rounding? Returns the faults one by
+    one, and for both calculations how far from place n the candidates are that are on the wrong side, as shares of n."""
+    if not np.isin(changed, rough.tokens).all():
+        return [{"kind": "a token that the helper does not know"}], {}
+    there = (ids[..., None] == changed[..., None, :]).any(-1)
+    ways = {"exact": rough.places(final, ids), "rounded": rough.places(final, ids, True)}
+    gap, clear = np.full(ids.shape, np.nan), there.copy()
+    for i, k, c in np.argwhere(~there):
+        lost, *others = rough.exact(final[i, k], np.r_[ids[i, k, c], changed[i, k]])
+        gap[i, k, c] = lost - min(others)
+        clear[i, k, c] = gap[i, k, c] > old.HARD
+    wrong = {way: np.sort(np.abs(places / n - 1)[clear & (there != (places < n))])[::-1] for way, places in ways.items()}
+    exact = ways["exact"]
+    late = there & (exact >= (1 + AROUND) * n)
+    early = ~there & (exact < (1 - AROUND) * n) & (gap > old.HARD)
+    faults = [{"kind": "there, but too far back" if there[at] else "missing, but not too far back", "place": int(at[0]), "guess": int(at[1]) + 1,
+               "rough_place": int(exact[at]), "rough_place_with_the_rounding": int(ways["rounded"][at]),
+               "better_than_the_worst_of_16_by": None if there[at] else round(float(gap[at]), 3)}
+              for at in map(tuple, np.argwhere(late | early))]
+    twice = int((np.diff(np.sort(changed)) == 0).sum())
+    faults += [{"kind": "a token that is there twice"}] * twice
+    return faults, {way: [len(x), *np.round(x[:5].astype(float), 3).tolist()] for way, x in wrong.items()}
+
+
 def apart(ids, scores, other_ids, other_scores):
     """The largest difference between two offers, over all pairs of tokens that both of them have."""
     far, before = 0.0, ([0], [0])  # for the first guess, there is only one token before
@@ -364,17 +404,18 @@ def apart(ids, scores, other_ids, other_scores):
     return far
 
 
-def guesses(minutes):
+def guesses(minutes, only=None):
+    """only: the name of one prompt."""
     earlier = counted()
     if not earlier:
         raise SystemExit('Not started: the step "count" has not passed yet')
     begin, why, n, lines, far, same, every = time.monotonic(), None, earlier["best"], {}, 0.0, 0, 0
-    differ = dict.fromkeys(("too far back", "near-tie", "FAULT"), 0)
+    differ, details = dict.fromkeys(("too far back", "near-tie", "FAULT"), 0), {}
     rough, pair = Rough(), Pair(limit(minutes), n)
     pair.lib.llama_set_embeddings(pair.contexts[1], True)  # also gives the final states of the helper
     print(f"loaded after {time.monotonic() - begin:.0f} s, {n} exact scores per guess", flush=True)
     try:
-        for name, prompt, answer, states in texts(pair):
+        for name, prompt, answer, states in texts(pair, only):
             r.begin(pair.short, prompt, states)
             usual, changed = [], []
             for place, *offer in offers(pair, prompt, answer, states):
@@ -384,12 +425,16 @@ def guesses(minutes):
             ids, scores, final = map(np.array, zip(*usual))
             ids2, scores2 = map(np.array, zip(*changed))
             differ = {k: differ[k] + v for k, v in differences(rough, n, ids, final, ids2).items()}
+            faults, wrong = closer(rough, n, ids, final, ids2)
+            details[name] = {"faults": faults, "on_the_wrong_side_of_the_list": wrong}
             for a, x, b, y in zip(ids, scores, ids2, scores2):
                 far = max(far, apart(a, x, b, y))
                 first, second = ([int(some[k][c]) for k, c in enumerate(r.chain(table))] for some, table in ((a, x), (b, y)))
                 same, every = same + (first == second), every + 1
             lines[name] = line(answer, {"now": right(ids, scores, answer), n: right(ids2, scores2, answer)})
             print(f"  {name}: {len(ids)} places after {time.monotonic() - begin:.0f} s. Missing candidates so far: {differ}", flush=True)
+            if only or faults:
+                print(f"    faults: {faults}\n    on the wrong side of the list, how many and how far from its end: {wrong}", flush=True)
     except TimeoutError as error:
         why = str(error)
     pair.close()
@@ -397,15 +442,15 @@ def guesses(minutes):
         raise SystemExit(f"ended before the first answer was compared: {why}")
 
     (usable, loss, median), plan = together(lines, n), r.finished_counts()[0]
-    allowed = max(0.0, earlier["lost"][str(n)]) + 0.002
+    allowed = max(0.0, earlier["lost"][str(n)]) + 0.002  # for all prompts together
     print(f"\nAll 7 guesses the same at {same:,} of {every:,} places. Largest difference between two scores of the same tokens: {far:.3f}")
     limits = [(f"all {len(plan)} prompts", str(len(lines)), len(lines) == len(plan)),
               ("no fault of the engine", str(differ["FAULT"]), not differ["FAULT"]),
               (f"at most {allowed:.2%} of the usable tokens lost", f"{loss:.2%}", loss <= allowed)]
-    return finish("helper-engine", limits, begin, {
+    return finish(f"helper-engine-only-{only}" if only else "helper-engine", limits, begin, {
         "what": "Guesses of DFlux in the patched engine: with its own word table, and with the small copy and exact scores for the best",
         "exact_scores": n, "missing_candidates": differ, "places": every, "same_guesses": same, "largest_difference_of_a_score": far,
-        "usable": usable, "lost": loss, "median_of_the_answers": median, "answers": lines}, why, fault=bool(differ["FAULT"]))
+        "usable": usable, "lost": loss, "median_of_the_answers": median, "answers": lines, "details": details}, why, fault=bool(differ["FAULT"]))
 
 
 # ---------------------------------------------------------------- patches 0006 and 0008
@@ -600,7 +645,10 @@ def main():
     parser.add_argument("step", choices=(*STEPS, "stop"))
     parser.add_argument("--work", type=Path, metavar="DIR", help="for tiny: a folder for its side file")
     parser.add_argument("--engine", default=ENGINE, metavar="FOLDER", help="a folder in engines\\. count always uses the official one")
+    parser.add_argument("--only", metavar="PROMPT", help="for guesses: one of the 20 prompts, for example summary")
     args = parser.parse_args()
+    if args.only and (args.step != "guesses" or args.only not in [name for name, *_ in r.finished_counts()[0]]):
+        raise SystemExit("--only is for guesses, with the name of one of the 20 prompts")
     e.NAME = NAME  # stop() looks for this name in the engine lock
     if args.step == "stop":
         return print(e.stop())
@@ -634,7 +682,7 @@ def main():
             emergency.daemon = True
             emergency.start()
             good = {"count": lambda: count(minutes), "tiny": lambda: tiny(args.work.resolve(), has), "full": lambda: full(minutes),
-                    "guesses": lambda: guesses(minutes), "times": lambda: times(minutes, has)}[args.step]()
+                    "guesses": lambda: guesses(minutes, args.only), "times": lambda: times(minutes, has)}[args.step]()
     except (bench.RunError, r.LoadError, TimeoutError) as error:
         raise SystemExit(f"Ended: {error}") from None
     raise SystemExit(0 if good else 1)

@@ -9,6 +9,12 @@ r"""Does the engine with patch 0004 find the same tokens as with the full word t
                                                                   results\word-table\engine.json, without any text
     python -I -B research\word_table_engine.py full --work DIR    a dry run of "full" with the 0.8B and 1,500 tokens. Little load, about
                                                                   2 minutes
+    python -I -B research\word_table_engine.py full --engine FOLDER --pass 8
+                                                                  the same check for another build in engines\ and for passes of 8
+                                                                  tokens, as with a helper. Such passes run other GPU programs than
+                                                                  passes of 256. Variables like GGML_VK_... count as they are set. At
+                                                                  least 14,000 tokens, about 15-20 minutes (calculated). The result
+                                                                  gets a file of its own, engine-FOLDER-8.json
     python -I -B research\word_table_engine.py stop               ends "full" within seconds. What it has counted so far is kept in
                                                                   results\word-table\engine-part.json
 
@@ -49,6 +55,7 @@ SIDE, TESTED = ROOT / "models" / "gguf" / "word-table.gguf", "1dad030115c8e582d3
 NAME, REQUEST = "word_table_engine.py", old.OUT / "STOP"  # while this file exists, "full" ends and does not start
 WANTED, LOSSES = 30000, 0.0005     # positions, and the share of lost tokens that is allowed. Hard ones and faults: none
 PASS, CONTROL = 256, 1500          # tokens per pass. Control: so many positions twice without the switch, in passes of 256 and of 8
+SHORT = 14000                      # positions wanted with shorter passes: all texts of E046
 SAMPLE = 100                       # one of so many positions is compared with the plain calculation, even if both ways agree
 DRY = 1500                         # positions in a dry run with the 0.8B
 SWITCH, PROOF = "LLAMA_WORD_TABLE", b"small copy of the word table in use"
@@ -312,7 +319,7 @@ def plan(both):
         yield "further new texts", kind, forms(source, text)[0], {}, []
 
 
-def full(minutes, small=None, load=Both):
+def full(minutes, small=None, load=Both, name="engine"):
     """small: a folder for the side file of the 0.8B, for a dry run with that model."""
     begin, positions, judge, texts, why, control = time.monotonic(), 0, Judge(), [], None, None
     model, side = (SMALL, small_side_file(small)) if small else (old.MODEL, SIDE)
@@ -320,7 +327,7 @@ def full(minutes, small=None, load=Both):
         old.DIM = 1024
     elif bench.sha256_file(side) != TESTED:
         raise SystemExit("models\\gguf\\word-table.gguf is not the file that was tested in E046")
-    both, enough = load(model, side, outputs=PASS, room=6144), DRY if small else WANTED
+    both, enough = load(model, side, outputs=256, room=6144), DRY if small else WANTED if PASS == 256 else min(WANTED, SHORT)
     as_before, official = [0, 0], [0, 0]
     print(f"loaded after {time.monotonic() - begin:.0f} s", flush=True)
 
@@ -367,7 +374,7 @@ def full(minutes, small=None, load=Both):
                 break
         # How many best tokens change without the switch, only because the same text is read in smaller passes?
         tokens, seen = both.tokenize((old.SOURCE / old.FIT_FILES[0]).read_text("utf-8", "replace")[:20000])[:64 if small else CONTROL], []
-        for size in (PASS, 8):
+        for size in (256, 8):
             both.forget()
             seen.append([])
             for a in range(0, len(tokens), size):
@@ -377,7 +384,11 @@ def full(minutes, small=None, load=Both):
         control = {"positions": len(tokens), "other_best_token": sum(x != y for x, y in zip(*seen))}
     except TimeoutError as e:
         why = str(e)
+    said = sorted({line.decode("utf-8", "replace").strip() for line in getattr(both, "log", ()) if b"shared inputs" in line})
     both.close()
+    switches = {k: v for k, v in sorted(os.environ.items()) if k.startswith("GGML_VK_")}
+    if PASS <= 16 and int(switches.get("GGML_VK_MMVQ_SHARED_FROM") or 0) in range(1, PASS + 1) and not any("in use for" in s for s in said):
+        raise SystemExit("NOT VALID: GGML_VK_MMVQ_SHARED_FROM is set, but the engine never said that shared inputs are in use")
 
     judge.explain(new.Side(side))
     number = {"near-tie": 0, "miss": 0, "hard miss": 0, "FAULT": 0}
@@ -403,15 +414,17 @@ def full(minutes, small=None, load=Both):
               "where": [{"text": r["form"][0], "place": r["form"][1], "why": r["why"], "better_by": round(r["gap"], 3)}
                         for r in judge.rows if r["why"] != "same"],
               "minutes": round((time.monotonic() - begin) / 60, 1), "peak_ram_mib": old.peak_ram(),
+              "tokens_per_pass": PASS, "engine": old.ENGINE.name, "switches": switches, "log": said,
+              "vulkan_sha256": bench.sha256_file(old.ENGINE / "ggml-vulkan.dll"),
               "engine_sha256": bench.sha256_file(old.ENGINE / "llama.dll"), "side_file_sha256": bench.sha256_file(side)}
-    file = (small or old.OUT) / ("engine.json" if limits[0][2] else "engine-part.json")  # a part never replaces a whole result
+    file = (small or old.OUT) / (f"{name}.json" if limits[0][2] else f"{name}-part.json")  # a part never replaces a whole result
     file.with_suffix(".tmp").write_text(json.dumps(result, indent=1), encoding="utf-8", newline="\n")
     os.replace(file.with_suffix(".tmp"), file)
     print("\n| Limit | Result | Met |\n|---|---|---|")
     for text, found, met in limits:
         print(f"| {text} | {found} | {'yes' if met else 'NO'} |")
     print(f"\n{verdict}{f', ended early: {why}' if why else ''}. Near-ties: {number['near-tie']} ({result['near_ties_share']:.2%}). "
-          f"Full table twice, in passes of {PASS} and of 8 tokens: {control}.\nWith the switch, the same token as calculated in E046: "
+          f"Full table twice, in passes of 256 and of 8 tokens: {control}.\nWith the switch, the same token as calculated in E046: "
           f"{as_before[0]:,} of {as_before[1]:,}. Without it, the same as the official engine wrote there: {official[0]:,} of {official[1]:,}."
           f"\nThe 512 agree with the calculation by {result['least_agreement_of_the_512'] or 0:.1%} or more, in "
           f"{len(sample)} positions without and {len(judge.rows) - len(sample)} with a difference.\n{result['minutes']} minutes, at most "
@@ -434,14 +447,25 @@ def stop():
 
 
 def main():
+    global PASS
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=("tiny", "full", "stop"))
     parser.add_argument("--work", type=Path, metavar="DIR", help="for tiny, and for a dry run of full with the 0.8B")
     parser.add_argument("--minutes", type=float, default=25)
+    parser.add_argument("--engine", default=old.ENGINE.name, metavar="FOLDER", help="for full: a folder in engines\\")
+    parser.add_argument("--pass", type=int, default=PASS, choices=(8, 256), dest="size", help="for full: tokens per pass")
     args = parser.parse_args()
+    usual = (args.engine, args.size) == (old.ENGINE.name, PASS)
+    if not usual and args.step == "tiny":
+        raise SystemExit("--engine and --pass are only for full")
+    name, PASS = "engine" if usual else f"engine-{args.engine}-{args.size}", args.size
+    old.ENGINE = ROOT / "engines" / args.engine
     if args.step == "stop":
         return print(stop())
     if args.step == "full":
+        dll = old.ENGINE / "llama.dll"
+        if not dll.exists() or SWITCH.encode() not in dll.read_bytes():
+            raise SystemExit(f"Not started: engines\\{args.engine}\\ does not contain patch 0004")
         if reason := new.hindrance():
             raise SystemExit(f"Not started: {reason}")
         if bench.other_engines() or winsys.memory()["available_mib"] < 12000:
@@ -453,7 +477,7 @@ def main():
             emergency = threading.Timer(60 * args.minutes + 120, os._exit, [3])
             emergency.daemon = True
             emergency.start()
-            raise SystemExit(0 if full(args.minutes, args.work and args.work.resolve()) else 1)
+            raise SystemExit(0 if full(args.minutes, args.work and args.work.resolve(), name=name) else 1)
     if not args.work:
         raise SystemExit("tiny needs --work DIR")
     quietly()

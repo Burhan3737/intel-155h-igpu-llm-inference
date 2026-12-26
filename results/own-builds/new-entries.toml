@@ -56,7 +56,7 @@ source = "own builds, see engines/VERSIONS.md"
 more_patches = ["branches/0014-*.patch"]  # in this ggml-vulkan.dll, beside 0001 to 0003. Only the tests read this line, to find every switch
 
 [engines.both-shared.own_files]
-"ggml-vulkan.dll" = "not built yet"  # after the build, its SHA-256 takes the place of these words. Until then, every run is refused
+"ggml-vulkan.dll" = "bf7b45ace26eaac6b85eeb388d944256ea0c68d10f879ac66189a4a7f7853808"
 "llama.dll" = "b1fa3557f052f225d918666f4d5561119f9378476df9297933ee59b801fd8586"
 "models/gguf/word-table.gguf" = "1dad030115c8e582d3587ca230345aa5fadd40e9b2696be302c44d01128c1a12"
 
@@ -98,6 +98,11 @@ server-both-dflux-no-p7   = { row = 11, base = "server-both-dflux-all", env = { 
 server-both-dflux-no-p10  = { row = 11, base = "server-both-dflux-all", env = { GGML_VK_GDN_DIRECT_STATE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
 server-both-dflux-no-n10  = { row = 11, base = "server-both-dflux-all", env = { LLAMA_WORD_TABLE = "0", LLAMA_WORD_TABLE_IN_PLACE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
 # server-both-dflux-no-n16  = { row = 11, base = "server-both-dflux-all", env = { LLAMA_WORD_TABLE_IN_PLACE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
+
+# results/confirm-own-builds: the set with P12 under a name of its own, so that server-both-dflux-all stays the setup with P7 of the first session.
+# The second one is its control: the same files with every change off.
+server-p12-dflux-all = { row = 11, base = "server-both-dflux-set-p12", to_beat = "server-igpu-dflux-blocktime1" }
+server-p12-dflux-off = { row = 11, base = "server-p12-dflux-all", env = { GGML_VK_RM_KQ_INT = "0", GGML_VK_RM_STDQ_INT = "0", GGML_VK_MMVQ_LARGE_M = "0", GGML_VK_MMVQ_SUBGROUP = "0", GGML_VK_MMVQ_SHARED_FROM = "0", GGML_VK_GDN_DIRECT_STATE = "0", LLAMA_WORD_TABLE = "0", LLAMA_WORD_TABLE_IN_PLACE = "0" } }
 
 [runs.smoke-server-both]  # the first start of the folder without P12, with the tiny model and one switch that it can use
 engine = "llama-server"

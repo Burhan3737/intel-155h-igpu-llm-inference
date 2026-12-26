@@ -4,6 +4,8 @@ Written in the night of 24 to 25 December 2026, before any of these runs. The re
 
 **Changed on 25 December 2026, still before any of these runs.** After an [outside review](../../research/study-review.md) (section 3): 7 timed runs instead of 8, in an order that cancels a steady drift ([What waits](#what-waits)), and a gain now also has to be at least 3% ([rules](../../experiments/RULES.md#noise)). After E127: a second set of changes, with P12 ([The two sets](#the-two-sets)).
 
+**Closed as unfinished on purpose, 26 December 2026, 07:55 (UTC-5). No verdict.** Five of seven timed runs were done when the session was interrupted at 04:20 that day. It is not continued. Reason: P12 takes the place of the setup of this session, its default ran in the unusual slow state, and the [confirming session](../confirm-own-builds/plan.md) measures all of it again. **This was decided after its figures were known.** Its figures are never quoted as a result. `state.json` and the run records stay as they are. What follows below is the plan as it was; nothing in it is still to be done.
+
 **Question:** how much faster do the own engine changes together make whole answers in continuous writing? And how much of that comes from N10, the change that saves the most bytes?
 
 | Change | Set | What it does | Switches | Has to pass first |

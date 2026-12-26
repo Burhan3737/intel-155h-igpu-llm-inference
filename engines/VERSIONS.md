@@ -9,8 +9,9 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
 | Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for short timings of single passes and steps (E036, E037, E084, E085). Its results passed llama.cpp's check of single steps on 25 December, in the second run (E038) |
 | Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | **Only with a small model,** where it did what it should. No speed measured |
-| Vulkan with both of our DLLs | `llama.cpp-b13683-both/` | Test row 11, all changes together (E089-E093) | **Yes:** started on 25 December, and it passed the ten questions (25-26 December). No timed run yet |
+| Vulkan with both of our DLLs | `llama.cpp-b13683-both/` | Test row 11, all changes together (E089-E093) | **Yes:** started on 25 December, and it passed the ten questions (25-26 December). Timed in five runs of a session that was closed as unfinished (26 December) |
 | Vulkan with our DLL with shared inputs | `llama.cpp-b13683-shared/` | P12 (E128, E133) | Allowed since 26 December, first run still to come |
+| Vulkan with shared inputs and our `llama.dll` | `llama.cpp-b13683-both-shared/` | P12 in whole answers | **No.** Its first start is still to come |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
 **Vulkan**
@@ -121,6 +122,18 @@ Built on 26 December 2026, 07:24-07:29, with `engines\patches\branches\build.py 
 
 - **What is ours:** `llama.cpp-b13683-shared\` is a copy of the official Vulkan folder. Only `ggml-vulkan.dll` differs. Patches 0001 to 0003 are the files listed under "Our own Vulkan DLL".
 - **Built** on the 8 efficiency cores at low priority, 6 compilers at once. The record is `build\b13683-branches\ggml-vulkan\build-llama.cpp-b13683-shared.json`.
+
+## Shared inputs and the word table in one folder (P12)
+
+Put together on 26 December 2026, without building anything. `llama.cpp-b13683-both-shared\` is a copy of `llama.cpp-b13683-shared\` with the `llama.dll` of `llama.cpp-b13683-word-table\` in it.
+
+| File in `engines\` | Bytes | SHA-256 |
+|---|---|---|
+| `llama.cpp-b13683-both-shared\ggml-vulkan.dll` | 8,570,368 | `bf7b45ace26eaac6b85eeb388d944256ea0c68d10f879ac66189a4a7f7853808` |
+| `llama.cpp-b13683-both-shared\llama.dll` | 3,847,168 | `b1fa3557f052f225d918666f4d5561119f9378476df9297933ee59b801fd8586` |
+
+- **What is ours:** these two files, with patches 0001-0004 and 0014. Compared file by file with the official Vulkan folder, the other 51 of the 53 files have the same hashes.
+- **Not started yet.** Its `ggml-vulkan.dll` passed `check_shared.py official` and `states` on 26 December, in the folder above (the same hash).
 
 ## Source code for our own builds
 

@@ -7,44 +7,46 @@ task = "Own engine changes, three rounds, please keep the laptop quiet (results\
 intro = """The plan, with the prediction and limits: [plan.md](plan.md).
 
 **One RAM stick, tuning prompts, thinking off.** It is not the final check on held-out prompts. "Change" is always better above 1.00x. From 1.5x \
-on, it is measured against the fastest run of the other setup. Only `server-both-dflux-all` against `server-default` has three rounds; every other \
+on, it is measured against the fastest run of the other setup. Only `server-p12-dflux-all` against `server-default` has three rounds; every other \
 comparison has one, so a difference under 10% says nothing there. `compare` in the harness shows every comparison in full."""
 
 [[block]]
 id = "questions"
 title = "The own engine answers the ten questions"
-ledger = ["E089", "E093"]
+ledger = ["E139", "E093"]
 quality = [
+    { run = "server-p12-dflux-all", min = 5 },
     { run = "server-both-dflux-all", min = 5 },
-    { run = "server-both-dflux", min = 5 }, # the control: every change off
+    { run = "server-p12-dflux-off", min = 5 }, # the control: every change off
 ]
 
 [[block]]
 id = "headline"
 title = "Continuous writing"
-ledger = ["E089", "E093"]
+ledger = ["E139", "E093"]
 kind = "headline"
 after = ["questions"]
 repeat_disturbed = true
 rule = "see plan.md"
-runs = [ # default and all changes take turns. The single runs sit near the ends, so both have nearly the same middle in time
+runs = [ # default and the P12 setup take turns. The single runs sit near the ends, so both have nearly the same middle in time
     { run = "server-default", min = 37.5 },
     # The partner of the control, see plan.md.
     { run = "server-igpu-dflux-blocktime1", min = 37.5 },
-    { run = "server-both-dflux", vs = "server-both-dflux-all", min = 37.5, passed = true },
-    { run = "server-both-dflux-all", min = 37.5, passed = true },
+    { run = "server-p12-dflux-off", vs = "server-p12-dflux-all", min = 37.5, passed = true },
+    { run = "server-p12-dflux-all", min = 37.5, passed = true },
     { run = "server-default", vs = "", min = 37.5 },
-    { run = "server-both-dflux-all", min = 37.5, passed = true },
+    { run = "server-p12-dflux-all", min = 37.5, passed = true },
     { run = "server-default", vs = "", min = 37.5 },
-    { run = "server-both-dflux-all", min = 37.5, passed = true },
-    { run = "server-cpu", min = 37.5 },
+    { run = "server-p12-dflux-all", min = 37.5, passed = true },
+    # The setup with P7 of the first session: the link to that night, and what P12 brings.
+    { run = "server-both-dflux-all", vs = "server-p12-dflux-all", min = 37.5, passed = true },
 ]
 
 [[block]]
 id = "read-back"
 title = "Reading the texts back"
-ledger = ["E089"]
+ledger = ["E139"]
 after = ["headline"]
 programs = [
-    { run = "-I -B research/read_back.py count", of = "headline", runs = ["server-default", "server-both-dflux-all"], min = 60 },
+    { run = "-I -B research/read_back.py count", of = "headline", runs = ["server-default", "server-p12-dflux-all"], min = 60 },
 ]

@@ -26,7 +26,7 @@ def engine(plan, run, program, *args):
         "layers"                        in how many layers the first tiny matrix runs without the second one: 7 in the real log
         "guess"                         how many percent longer the matrices of the helpers take
         "states", "matrices", "merged"  the numbers of the steps that fail in this part of the check
-        "sizes"                         the names of the real sizes that fail
+        "sizes", "sizes-1"              the names of the real sizes that fail with 8 tokens, and with 1
         "guard", "lost"                 the names of the real sizes with a NaN in a guard, and of those that crash
         "proof"                         how the log lines that confirm the switches end. None: they are missing
         "sleep", "exit"                 seconds to wait at the start, and the exit code of a crash
@@ -70,7 +70,8 @@ def real_size(lines, entry):
     name = lines[0].split()[-1]
     if name in entry.get("lost", []):
         return 3
-    guard, fails = name in entry.get("guard", []), name in entry.get("sizes", [])
+    part = "sizes" if lines[0].split()[3] == "8" else f"sizes-{lines[0].split()[3]}"
+    guard, fails = name in entry.get("guard", []), name in entry.get(part, [])
     print("[NONE] NaN at index 61 (Vulkan0=-nan CPU=-nan) " * guard + "[MUL_MAT] ERR = 0.1 > 0.0005 " * fails +
           f"  MUL_MAT(name={name}): \033[1;3{'1mFAIL' if guard or fails else '2mOK'}\033[0m")
     print(f"  {0 if guard or fails else 1}/1 tests passed")
@@ -544,7 +545,7 @@ class Check(WithStandIn):
         for part in (f"`{switched_on}`", "| merged | with | 10/10 passed |", "| merged-large | with | 9/10 passed |", "**Not passed:**",
                      "Fail only with the switches (merged-large), 1 in total"):
             self.assertIn(part, self.summary("check"))
-        self.assertEqual(len(self.steps()), 10)
+        self.assertEqual(len(self.steps()), 12)
 
     def test_the_real_sizes(self):
         """A shape with larger groups for all of the 9B's matrices, but not for its word table."""
@@ -559,6 +560,18 @@ class Check(WithStandIn):
         rows = [int(x[2]) for x in cases if x[-1].startswith("q6_K")]
         self.assertEqual({len(x) for x in cases}, {27})
         self.assertTrue(max(rows) > 12288 >= sorted(rows)[-2], "both programs for this format have to run")
+
+    def test_the_real_sizes_with_1_token(self):
+        """Other programs compute a pass of 1 token. The cases with 8 tokens stay as they were."""
+        self.plan = {self.USUAL: {"sizes-1": ["q4_K_4096x4096"]}}
+        self.command("check")
+        for part in ("| sizes | with | 18/18 passed |", "| sizes-1 | without | 18/18 passed |", "| sizes-1 | with | 17/18 passed |",
+                     "Fail only with the switches (sizes-1), 1 in total", "**Not passed:**"):
+            self.assertIn(part, self.summary("check"))
+        eight, one = ([x.split() for x in next(passes.RESULTS.glob(f"*/{f}")).read_text(encoding="utf-8").splitlines()]
+                      for f in ("sizes.txt", "sizes-1.txt"))
+        self.assertEqual([(len(x), x[3], x[19]) for x in eight], [(27, "8", "8")] * 18)
+        self.assertEqual(one, [[*x[:3], "1", *x[4:19], "1", *x[20:]] for x in eight])
 
     def test_no_verdict_if_a_real_size_gave_no_result(self):
         """Also if the same one is missing on both sides: 17 of 17 would look like a pass."""
@@ -595,7 +608,7 @@ class Check(WithStandIn):
         self.assertIn(f"`{self.USUAL}`", self.summary("check"))
         self.assertIn("**Passed:**", self.summary("check"))
         self.assertEqual(self.steps(),
-                         [f"{part}-{name}" for part in ("matrices", "merged", "sizes", "states") for name in ("with", "without")])
+                         [f"{part}-{name}" for part in ("matrices", "merged", "sizes-1", "sizes", "states") for name in ("with", "without")])
 
     def test_the_larger_limit_wins(self):
         self.chosen("choice.json", "GGML_VK_MMVQ_LARGE_M=12288")

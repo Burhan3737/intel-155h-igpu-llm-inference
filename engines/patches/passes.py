@@ -10,7 +10,7 @@ After a build with build.cmd:
     python -B engines\patches\passes.py tiny      patch 0002: larger groups for the 48 matrices       1 minute
                                                   with only 32 rows, together with the shape that was
                                                   chosen last. After break, before check
-    python -B engines\patches\passes.py check     are the results still right? With what break and    unknown, 100 minutes at most
+    python -B engines\patches\passes.py check     are the results still right? With what break and    unknown, 110 minutes at most
                                                   tiny chose last. Both also take NAME=VALUE ... instead
     python -B engines\patches\passes.py helper    does the shape that was chosen last make guessing   under 2 minutes
                                                   slower? Also takes NAME=VALUE ... instead
@@ -72,12 +72,13 @@ FORMATS = ["-p", "type_a=(q4_K|q5_K|q6_K|q8_0|q4_0)"]
 MERGED = ["-o", "MUL_MAT_ADD,MUL_MAT_EPILOGUE,MUL_MAT_BRANCHES", *FORMATS]
 CHECKED = {"states": (15, ["-o", "GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION"]),
            "sizes": (10, None),  # the real sizes, see below
+           "sizes-1": (10, None),  # the same with 1 token, which other programs compute
            "matrices": (15, ["-o", "MUL_MAT", *FORMATS]),
            "merged": (10, MERGED),
            "merged-large": (10, MERGED)}  # again with larger groups for up to MERGED_ROWS rows, if they are on, but for fewer rows
 MERGED_ROWS = 2048  # the cases for merged steps have 64 to 2048
 
-# The matrices in their real sizes, (format, rows, columns), always with 8 tokens. 16384 rows stand in for the word tables with 248320 and
+# The matrices in their real sizes, (format, rows, columns), checked with 8 tokens and with 1. 16384 rows stand in for the word tables with 248320 and
 # 98304: above the limit for larger groups, every number of rows runs the same program. The helpers' sizes come with how often each occurs
 # in one guess of our DFlash and of DFlux. A short word table is six times 16384 rows.
 SIZES = [("q8_0", 32, 4096), ("q4_K", 1024, 4096), ("q6_K", 1024, 4096), ("q4_K", 4096, 4096), ("q5_K", 4096, 4096), ("q4_K", 4096, 12288),
@@ -484,12 +485,12 @@ def size_name(kind, rows, columns):
     return f"{kind}_{rows}x{columns}"
 
 
-def size_file(s, sizes):
+def size_file(s, sizes, tokens=8):
     """Writes these sizes as cases for llama.cpp's own check. Each line has the number of the step, the format and size of its result, its
     parameters (none), then format, size and four zeros for both inputs, which stands for "stored without gaps", and a name."""
-    lines = [f"{MUL_MAT} 0 {rows} 8 1 1 0 2 {FORMAT_NUMBERS[kind]} {columns} {rows} 1 1 0 0 0 0 0 {columns} 8 1 1 0 0 0 0 "
+    lines = [f"{MUL_MAT} 0 {rows} {tokens} 1 1 0 2 {FORMAT_NUMBERS[kind]} {columns} {rows} 1 1 0 0 0 0 0 {columns} {tokens} 1 1 0 0 0 0 "
              f"{size_name(kind, rows, columns)}\n" for kind, rows, columns in sizes]
-    file = s.folder / "sizes.txt"
+    file = s.folder / ("sizes.txt" if tokens == 8 else f"sizes-{tokens}.txt")
     file.write_text("".join(lines), encoding="utf-8", newline="\n")
     return str(file)
 
@@ -607,7 +608,8 @@ def check(extra):
         lines, found, logs, both = ["| Steps | Switches | Result | Minutes |", "|---|---|---|---|"], {}, "", (("without", {}), ("with", extra))
         try:
             for steps, (minutes, args) in parts.items():
-                file = size_file(s, [*SIZES, *HELPERS]) if steps == "sizes" else None
+                tokens = {"sizes": 8, "sizes-1": 1}.get(steps)
+                file = size_file(s, [*SIZES, *HELPERS], tokens) if tokens else None
                 for name, switches in both:
                     if steps == "merged-large" and switches:
                         switches = {**switches, "GGML_VK_MMVQ_LARGE_M": str(MERGED_ROWS)}

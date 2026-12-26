@@ -10,6 +10,8 @@ of branches that can be timed, before anybody builds them into llama-server.
     python -I -B research\branch_rounds.py timed --cool --prompts 5
                                                       with a pause before each answer until the laptop is cool. About 30 minutes, and up to 2
                                                       hours with all 20 prompts
+    python -I -B research\branch_rounds.py blocks     each way alone (E145): 20 prompts with the chain, 20 with branches, 20 with branches, 20 with the
+                                                      chain, after 8 minutes to get warm and without pauses. About 35 minutes, quiet laptop
     python -I -B research\branch_rounds.py show FOLDER [--text PROMPT]
                                                       the report of a saved run once more. With a prompt: its two texts
     python -I -B research\branch_rounds.py stop       ends a run within seconds. Finished answers stay in its folder
@@ -42,6 +44,12 @@ the end it writes the first answer once more, which shows how much the laptop ha
 of them alone would make it, this does not show. The states pass through main memory, and Python picks the guesses, so both are a little slower
 than a server would be. That is why the speeds are a diagnosis, never a result.
 
+Why the step blocks: in E141, branches drew 1.9 W more than the chain, and in turns both share that heat. The passes there had two levels, with fast
+and with slow RAM, and branches had more of the fast ones. Blocks show whether both stay so if each way writes alone for about 6 minutes. A
+pass counts as fast below 200 ms with 8 rows and below 232 ms with 16. Between these levels, E141 had hardly any passes. Other sizes are left
+out. The share of fast passes explains a result, but decides nothing. What the RAM recovers while a prompt is read belongs to the result. The
+texts are read back with research\branch_read_back.py.
+
 Each run gets a folder in results\branches\: summary.md and run.json with figures only. The .npz and .gz files hold the texts, the single
 rounds and the sensors. They stay out of the public repository, because some answers are about news articles. DFlux is made by SJTU-DAI-Sys
 (Shanghai Jiao Tong University, arXiv 2611.33004). Its weights state no licence, so never pass them on.
@@ -58,9 +66,11 @@ import math
 import os
 import statistics
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +103,10 @@ NEW = [("llama_batch_ext_set_parent", B, P, I, I), ("llama_memory_seq_commit_pat
 GUESSES, LIMIT = rr.GUESSES, rr.LIMIT           # 7 places ahead, 256 tokens per answer
 PARTS = ("guess", "choose", "pass", "accept", "store")
 NEEDS_MIB, WORD_TABLE_MIB = 12500, 2500         # the small copy of the word table belongs to a context of the 9B, and there are two
-OTHERS_PCT, WARM_S = 5, 300                     # what other programs may use of the processor before a timed run
+OTHERS_PCT, WARM_S = 5, {"timed": 300, "blocks": 480}  # what other programs may use of the processor before a timed run, and its warm-up
+BLOCKS = (*WAYS, *WAYS[::-1])                   # the step blocks: who writes all prompts, one after the other. Blocks 1 and 2 are a pair, 3 and 4, too
+FAST_MS = {GUESSES + 1: 200, 16: 232}           # rows of a pass -> it had fast RAM if it took less. From E141, fixed before the first run of blocks
+AT_LEAST = 0.05                                 # the limit of E145 for the gain over all blocks. In addition, each pair has to be above 0
 SCAN = dt.time(3, 25), dt.time(4, 20)           # Windows may scan for viruses then
 COOL = {"start_temp_c": {"TZS0": 52, "TZS1": 45}, "start_load_pct": 5, "cooldown_limit_s": 15}  # the rule of the harness, in steps of 15 s
 COOL_S = 600                                    # so long at most
@@ -410,8 +423,14 @@ def save(folder, run, rounds, sensors, texts):
     np.savez(folder / "texts.npz", **texts)
 
 
+def fast_passes(rows):
+    """How many passes of an answer had fast RAM, and how many have a size that can be judged."""
+    limits = [(FAST_MS[row[1]], row[3 + PARTS.index("pass")]) for row in rows if row[1] in FAST_MS]
+    return sum(ms < limit for limit, ms in limits), len(limits)
+
+
 def carry_out(args, folder, switches):
-    timed, begin, clean = args.step == "timed", time.monotonic(), bench.Sanitizer()
+    timed, blocks, begin, clean = args.step in WARM_S, args.step == "blocks", time.monotonic(), bench.Sanitizer()
     run = {"what": "Branches against the chain of 7 guesses, own program. A diagnosis: no speed from it is a result, and after the step count, no time in "
                    "here means anything",
            "step": args.step, "made": f"{dt.datetime.now().astimezone():%Y-%m-%d %H:%M (UTC%z)}", "ram_sticks": 1, "cool": args.cool,
@@ -434,16 +453,19 @@ def carry_out(args, folder, switches):
         if timed and not args.cool:
             warm = time.monotonic()
             for (_, prompt), name in zip(itertools.cycle(plan), itertools.cycle((*WAYS, *WAYS[::-1]))):
-                if time.monotonic() - warm > WARM_S:
+                if time.monotonic() - warm > WARM_S[args.step]:
                     break
                 write_answer(ways[name], prompt, watch.go_on)
             print(f"wrote for {time.monotonic() - warm:.0f} s to get warm", flush=True)
 
         turns = [(i, name) for i in range(len(plan)) for name in (WAYS[::-1] if i % 2 else WAYS)]
-        if timed:
+        if blocks:
+            turns = [(i, name) for name in BLOCKS for i in range(len(plan))]
+        elif timed:
             turns.append((0, "chain"))
         for number, (i, name) in enumerate(turns, 1):
-            (prompt, tokens), again = plan[i], number > 2 * len(plan)
+            prompt, tokens = plan[i]
+            again = (prompt, name) in written
             waited = watch.cool() if args.cool else 0
             answer, seconds, rows = write_answer(ways[name], tokens, watch.go_on)
             end, table = time.time(), np.array(rows, float).reshape(-1, 3 + len(PARTS))
@@ -451,6 +473,10 @@ def carry_out(args, folder, switches):
             line = {"prompt": prompt, "way": name, "again": again, "tokens": len(answer), "seconds": round(seconds, 4), "rounds": len(rows),
                     "usable": int(table[:, 2].sum()), "long_passes": int((table[:, 1] > GUESSES + 1).sum()), "waited_s": waited,
                     "ms": dict(zip(PARTS, table[:, 3:].mean(0).round(3).tolist())) if rows else None, **watch.during(end - seconds, end)}
+            if blocks:
+                line |= {"block": (number - 1) // len(plan) + 1, "fast_passes": fast_passes(rows), "same_text": not again or answer == written[prompt, name]}
+                if not line["same_text"]:
+                    texts[f"{prompt}.{name}.again.tokens"] = np.array(answer, np.int32)
             run["answers"].append(line)
             if not again:
                 written[prompt, name] = answer
@@ -459,7 +485,7 @@ def carry_out(args, folder, switches):
             print(f"  {number} of {len(turns)}: {prompt}, {name}: {len(answer)} tokens" + (
                 f", {per_round(line):.2f} usable per round" + (f", {round_ms(line):.0f} ms, {speed(line):.2f} tokens/s" if timed else "") if rows else ""),
                 flush=True)
-        for prompt, tokens in plan:  # nothing here is timed any more
+        for prompt, tokens in () if blocks else plan:  # nothing here is timed any more. The texts of blocks are read back as a whole
             watch.go_on()
             run["texts"][prompt] = parting(ways["chain"], tokens, *(written[prompt, name] for name in WAYS))
         run["ended_early"] = None
@@ -477,12 +503,14 @@ def carry_out(args, folder, switches):
 
 
 def start(args):
-    timed, folder = args.step == "timed", ROOT / "engines" / args.engine
+    timed, folder = args.step in WARM_S, ROOT / "engines" / args.engine
     minutes = (180 if args.cool else 60) if timed else 90
     if not (folder / "llama.dll").exists():
         raise Ended(f"not started: there is no engine in {folder}. It comes from engines\\patches\\branches\\build.py")
     if not 1 <= args.places <= 15 or not 1 <= args.prompts <= 20:
         raise Ended("not started: --places goes from 1 to 15, and --prompts from 1 to 20")
+    if args.cool and args.step == "blocks":
+        raise Ended("not started: blocks are for the hot laptop, so they have no pauses")
     switches = {k: v for k, v in (SWITCHES | dict(x.split("=", 1) for x in args.switches)).items() if v}
     if why := refusal(timed, minutes, NEEDS_MIB + WORD_TABLE_MIB * ("LLAMA_WORD_TABLE" in switches)):
         raise Ended(f"not started: {why}")
@@ -498,8 +526,11 @@ def start(args):
         emergency.start()
         out = OUT / f"{dt.datetime.now():%Y-%m-%d-%H%M}-{args.step}"
         out.mkdir(parents=True)
+        if args.step == "blocks":  # if the process is ended from outside, this text stays
+            (out / "summary.md").write_text(f"# INCOMPLETE: this run did not reach its end\n\nWhat is finished is saved. `python -I -B research\\{NAME} show` "
+                                            "with this folder shows it.\n", encoding="utf-8", newline="\n")
         run = carry_out(args, out, switches)
-    lines = report(run)
+    lines = reported(run)
     (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print("\n".join(["", *lines, "", str(out)]))
     return not run["ended_early"]
@@ -607,9 +638,100 @@ def report(run):
     return lines
 
 
+def added(run, pairs, summaries=True):
+    """The step blocks: prompt -> way -> its answers in these pairs of blocks, added up. A pair counts for a prompt only if both ways have finished it."""
+    lines, found = {(a["prompt"], (a["block"] + 1) // 2, a["way"]): a for a in run["answers"] if a["rounds"]}, {}
+    for prompt in dict.fromkeys(a["prompt"] for a in run["answers"]):
+        both = [pair for pair in pairs if all((prompt, pair, way) in lines for way in WAYS)]
+        if both and (summaries or rr.kind(prompt) != "summary"):
+            found[prompt] = {}
+            for way in WAYS:
+                parts = [lines[prompt, pair, way] for pair in both]
+                found[prompt][way] = {"tokens": sum(a["tokens"] - 1 for a in parts), "ms": sum(round_ms(a) * a["rounds"] for a in parts), "parts": parts,
+                                      **{k: sum(a[k] for a in parts) for k in ("seconds", "rounds", "usable")}}
+    return found
+
+
+PER_PROMPT = {"Tokens per second": ("tokens", "seconds", ".2f"), "Usable tokens per round": ("usable", "rounds", ".2f"), "ms per round": ("ms", "rounds", ".0f")}
+
+
+def changes(sums, figure="Tokens per second"):
+    """prompt -> (chain, branches) for one of the figures above."""
+    over, under, _ = PER_PROMPT[figure]
+    return {prompt: tuple(ways[way][over] / ways[way][under] for way in WAYS) for prompt, ways in sums.items()}
+
+
+def blocks_pass(run):
+    """Whether the limits of E145 for the speed hold. None: there is no verdict, because the run is incomplete or had fewer prompts."""
+    if run["ended_early"] or len(added(run, (1, 2))) != 20 or len(run["answers"]) != 80:
+        return None
+    middle = {pairs: change(changes(added(run, pairs)).values())[0] for pairs in ((1, 2), (1,), (2,))}
+    return middle[1, 2] >= AT_LEAST and middle[1,] > 0 and middle[2,] > 0
+
+
+def report_blocks(run):
+    def pct(x):
+        return f"{100 * x:+.1f}%"
+
+    done, prompts, passed = len(run["answers"]), len(run["prompt_tokens"]) if "prompt_tokens" in run else 0, blocks_pass(run)
+    lines = [f"# {'INCOMPLETE: b' if run['ended_early'] else 'B'}ranches against the chain, each way alone in blocks, {run['made']}", "",
+             f"Engine `{run['engine']}`, one RAM stick. Blocks: {', '.join(BLOCKS)}, {prompts} prompts each, up to {run['tokens_per_answer']} tokens per answer, "
+             f"temperature 0, thinking off. Without pauses, after {WARM_S['blocks'] // 60} minutes to get warm. At most {run['places']} guesses per round, and only 7 "
+             f"if the others are worth less than {run['worth']} tokens. **A diagnosis: no speed from it is a result.**", ""]
+    if run["ended_early"]:
+        lines += [f"**INCOMPLETE. It ended early:** {run['ended_early']}. {done} of {len(BLOCKS) * prompts} answers are finished. What follows holds only prompts "
+                  "that both ways have finished in the same pair of blocks, and there is no verdict.", ""]
+    else:
+        lines += ["**Limits of E145 for the speed** (at least +5% at the median over all blocks, and each pair above 0): " +
+                  ("no verdict, because it was not the whole test." if passed is None else "**PASSED.**" if passed else "**FAILED.**"), ""]
+    for title, pairs in {"All blocks": (1, 2), "First pair, chain then branches": (1,), "Second pair, branches then chain": (2,)}.items():
+        sums = added(run, pairs)
+        lines += [f"## {title}", ""]
+        if not sums:
+            lines += ["No prompt was finished by both ways.", ""]
+            continue
+        lines += [f"| {len(sums)} prompts | Chain of 7 | Branches | Change, median of the prompts | 90% range |", "|---|---|---|---|---|"]
+        rows = [(name, name, sums) for name in PER_PROMPT]
+        if less := added(run, pairs, summaries=False):
+            rows.insert(1, ("The same without summaries", "Tokens per second", less))
+        for label, name, some in rows:
+            values, form = changes(some, name).values(), PER_PROMPT[name][2]
+            middle, (low, high) = change(values)
+            lines.append(f"| {label} | {statistics.median(a for a, _ in values):{form}} | {statistics.median(b for _, b in values):{form}} | {pct(middle)} | "
+                         f"{pct(low)} to {pct(high)} |")
+        parts = {way: [a for ways in sums.values() for a in ways[way]["parts"]] for way in WAYS}
+        shares = [(sum(a["fast_passes"][0] for a in parts[way]), sum(a["fast_passes"][1] for a in parts[way])) for way in WAYS]
+        lines.append("| Passes with fast RAM | " + " | ".join(f"{fast / judged:.0%}" if judged else "-" for fast, judged in shares) + " | | |")
+        for key, name in (("gbs", "GB/s in the RAM"), ("chip_w", "Chip, W"), ("tzs1_c", "TZS1, °C")):
+            means = []
+            for way in WAYS:  # long answers count more
+                known = [(a[key], a["seconds"]) for a in parts[way] if a[key] is not None]
+                means.append(f"{sum(x * s for x, s in known) / sum(s for _, s in known):.1f}" if known else "-")
+            lines.append(f"| {name} | " + " | ".join(means) + " | | |")
+        kinds = {}
+        for name, (a, b) in changes(sums).items():
+            kinds.setdefault(rr.kind(name), []).append(b / a - 1)
+        lines += ["", "Tokens per second, change by type, median: " + ", ".join(f"{kind} {pct(statistics.median(x))}" for kind, x in kinds.items()) + ".", ""]
+    by_block = {(a["block"], a["prompt"]): speed(a) for a in run["answers"] if a["rounds"]}
+    for way, first, last in (("chain", 1, 4), ("branches", 2, 3)):
+        if later := [by_block[last, p] / by_block[first, p] - 1 for b, p in by_block if b == first and (last, p) in by_block]:
+            lines.append(f"- {way}: block {last} against block {first}, tokens per second: {pct(statistics.median(later))} (median)")
+    other = [f"{a['prompt']} ({a['way']})" for a in run["answers"] if not a["same_text"]]
+    lines += [f"- Second texts that differ from the first ones of the same way: {', '.join(other) or 'none'}"]
+    lines += ["", "| Prompt | Tokens/s, first pair: chain, branches | Second pair: chain, branches | Change over all blocks |", "|---|---|---|---|"]
+    one, two = (changes(added(run, (pair,))) for pair in (1, 2))
+    for name, (a, b) in changes(added(run, (1, 2))).items():
+        lines.append(f"| {name} | " + " | ".join("{:.2f}, {:.2f}".format(*x[name]) if name in x else "-" for x in (one, two)) + f" | {pct(b / a - 1)} |")
+    return lines
+
+
+def reported(run):
+    return (report_blocks if run["step"] == "blocks" else report)(run)
+
+
 def show(folder, prompt):
     if not prompt:
-        return print("\n".join(report(json.loads((folder / "run.json").read_text(encoding="utf-8")))))
+        return print("\n".join(reported(json.loads((folder / "run.json").read_text(encoding="utf-8")))))
     with np.load(folder / "texts.npz") as f:
         for way in WAYS:
             print(f"--- {prompt}, {way}\n{f[f'{prompt}.{way}.text']}\n")
@@ -631,6 +753,12 @@ class Pretend(Way):
 
     def finish(self):
         pass
+
+    def close(self):
+        pass
+
+    def text(self, tokens):
+        return " ".join(map(str, tokens))
 
     def is_end(self, token):
         return token == rr.END
@@ -709,13 +837,96 @@ def check():
     assert abs(middle - (42 / 294) / (30 / 280) + 1) < 1e-9  # a third faster
     assert all(x in text for x in ("+33.3%", "MORE THAN A NEAR-TIE", "not compared", "-9.1%", "within 2%"))
     assert "MORE THAN 2% APART" in "\n".join(report(run | {"step": "count", "finished_count": dict.fromkeys(names, 3.1)}))
-    print("The report gives the right figures for made-up answers.\nAll checks passed.")
+    print("The report gives the right figures for made-up answers.")
+    check_blocks(line, [text for text, _ in prompts], [plain for _, plain in prompts])
+    print("All checks passed.")
+
+
+def check_blocks(line, prompts, plain):
+    """The step blocks, from the first answer to the report, with the made-up model in the place of the engine and of the sensors."""
+    names = [f"{kind}{n}" for n in ("", "-2", "-3") for kind in ("code", "factual", "summary", "creative")]
+    plan = list(zip(names, prompts, strict=True))
+
+    class NoSensors:
+        """Lets the run go on for so many answers after the warm-up."""
+        def __init__(self, answers=10 ** 9):
+            self.rows, self.why, self.left, self.asked = [], None, answers, []
+
+        def go_on(self):
+            if self.left < 0:
+                self.why = "somebody stopped it"
+                raise Ended(self.why)
+
+        def during(self, begin, end):
+            self.left -= 1
+            return {"gbs": 25.0, "chip_w": 20.0, "gpu_mhz": 2000.0, "tzs1_c": None}
+
+        def close(self):
+            pass
+
+    def load_made_up(ways, models, places, worth):
+        ways |= {"chain": Pretend(False), "branches": Pretend(True, places, worth)}
+
+    def whole(step, watch):
+        args = argparse.Namespace(step=step, cool=False, places=15, worth=0.32, prompts=len(plan))
+        with tempfile.TemporaryDirectory(dir=scratch) as folder, mock.patch.multiple(
+                sys.modules[__name__], load=load_made_up, questions=lambda way, count: (plan, dict.fromkeys(names, [(3, 1)])), get_ready=lambda *_: ([], {}),
+                Watch=lambda timed: watch, WARM_S=dict.fromkeys(WARM_S, 0)), mock.patch.multiple(
+                bench, fill_ram=lambda: 0, sha256_file=lambda path: ""), mock.patch.multiple(old, conditions=lambda _: {}), mock.patch.object(
+                rr, "usable", lambda count: 3.0), mock.patch.object(time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
+            run = carry_out(args, Path(folder), {})
+            with np.load(Path(folder) / "texts.npz") as f:
+                saved = {k: f[k].tolist() for k in f.files if k.endswith(".tokens")}
+            return run, json.loads((Path(folder) / "run.json").read_text(encoding="utf-8")), saved
+
+    scratch = ROOT / ".agentTempWork"
+    scratch.mkdir(exist_ok=True)
+    run, saved, texts = whole("blocks", NoSensors())
+    n = len(plan)
+    assert [a["way"] for a in run["answers"]] == [way for way in BLOCKS for _ in names], "the order of the blocks"
+    assert [a["prompt"] for a in run["answers"]] == names * 4 and [a["block"] for a in run["answers"]] == [b for b in (1, 2, 3, 4) for _ in names]
+    assert texts == {f"{name}.{way}.tokens": x for name, x in zip(names, plain) for way in WAYS} and all(a["same_text"] for a in run["answers"])
+    assert not saved["ended_early"] and blocks_pass(saved) is None and "INCOMPLETE" not in "\n".join(reported(saved)), "fewer than 20 prompts give no verdict"
+    turns = whole("timed", NoSensors())[0]["answers"]
+    assert [(a["prompt"], a["way"], a["again"]) for a in turns] == [
+        (name, way, False) for i, name in enumerate(names) for way in (WAYS[::-1] if i % 2 else WAYS)] + [(names[0], "chain", True)] and "block" not in turns[0]
+    for finished in (3, n + 5, 3 * n):  # stopped in the first, in the second and before the last block
+        run, saved, texts = whole("blocks", NoSensors(finished - 1))
+        text = "\n".join(reported(saved))
+        assert len(saved["answers"]) == finished and saved["ended_early"] == "somebody stopped it" and blocks_pass(saved) is None, "a run that was cut off"
+        assert text.startswith("# INCOMPLETE") and f"{finished} of {4 * n} answers" in text and len(texts) == min(finished, 2 * n), "its report"
+        assert len(added(saved, (1, 2))) == max(0, min(finished - n, n)) and not added(saved, (2,)), "only whole pairs count"
+    print("blocks: the right order and texts, and a run that is cut off stays saved and is called incomplete.")
+
+    assert fast_passes([[0, 8, 1, 0, 0, 199, 0, 0], [0, 8, 1, 0, 0, 200, 0, 0], [0, 16, 1, 0, 0, 231, 0, 0], [0, 5, 1, 0, 0, 9, 0, 0]]) == (2, 3)
+    names = [f"{kind}{n}" for n in ("", "-2", "-3", "-4") for kind in ("code", "factual", "summary", "creative", "reasoning")]
+
+    def made(first, second, ms=280, **changed):
+        """first and second: usable tokens of branches in the two pairs, against 30 of the chain, both in 10 rounds."""
+        answers = []
+        for block, way in enumerate(BLOCKS, 1):
+            for x in names:
+                usable = 30 if way == "chain" else 30 if x.startswith("summary") else first if block == 2 else second
+                answers.append(line(x, way, 10, usable, ms) | {"block": block, "same_text": True, "fast_passes": (2, 8) if way == "chain" else (4, 8)})
+        return {"step": "blocks", "made": "now", "engine": "made up", "places": 15, "worth": 0.32, "tokens_per_answer": 256, "ended_early": None, "texts": {},
+                "prompt_tokens": dict.fromkeys(names, 9), "answers": answers} | changed
+
+    good = made(36, 33)
+    text = "\n".join(reported(good))
+    assert blocks_pass(good) and "**PASSED.**" in text
+    assert [round(change(changes(added(good, pairs)).values())[0], 9) for pairs in ((1, 2), (1,), (2,))] == [0.15, 0.2, 0.1]
+    assert all(x in text for x in ("| Tokens per second | 10.71 | 12.32 | +15.0% |", "| The same without summaries |", "| Passes with fast RAM | 25% | 50% |",
+                                   "| GB/s in the RAM | 25.0 | 25.0 |", "| TZS1, °C | - | - |", "summary +0.0%", "chain: block 4 against block 1"))
+    assert blocks_pass(made(31, 31)) is False, "3.3% is not enough"
+    assert blocks_pass(made(40, 30)) is False and blocks_pass(made(29, 40)) is False, "both pairs have to be above 0"
+    assert blocks_pass(made(36, 33, ended_early="stopped")) is None
+    print("blocks: the right figures, and the limits of E145 hold.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("check", "count", "timed", "show", "stop"))
-    parser.add_argument("switches", nargs="*", metavar="NAME=VALUE", help="for count and timed. For show: the folder")
+    parser.add_argument("step", choices=("check", "count", "timed", "blocks", "show", "stop"))
+    parser.add_argument("switches", nargs="*", metavar="NAME=VALUE", help="for count, timed and blocks. For show: the folder")
     parser.add_argument("--cool", action="store_true")
     parser.add_argument("--prompts", type=int, default=20)
     parser.add_argument("--places", type=int, default=15)

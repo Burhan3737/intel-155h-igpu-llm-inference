@@ -80,13 +80,12 @@ Both were faster than the default in all three rounds and on all 20 prompts. Whi
 
 ## Promising, but not proven yet
 
-These are changes to llama.cpp itself. So far, I have only timed single steps, not whole answers. I also still have to check that the graphics chip calculates correctly with them.
+These are changes to llama.cpp itself. So far, I have only timed single steps, not whole answers. The graphics chip calculates correctly with them in every check so far.
 
 - **A new graphics program for the warm laptop.** When the RAM is slow, it matters how the graphics chip reads. The new program works on eight rows of the model's tables together and reads from fewer places at the same time. In a test outside of llama.cpp, the RAM then delivered 27 to 29 instead of 23 GB per second, and the main calculation took 16% less time than with my best program so far, two times out of two. It should also make it cheap to check more than 7 guesses. It is now part of my own copy of llama.cpp. A first test there, with single steps on the warm laptop, went well too. Whole answers are not timed with it yet.
 - **Checking guesses faster.** The graphics chip now works on two rows of the model's tables at a time, in larger groups. Checking 7 guesses then takes 178 instead of 194 milliseconds, 8% less, in 4 of 4 repeats. It extends a patch from the yoga-ai project.
 - **One copy less.** The model keeps a summary of the text so far. The graphics chip now writes it straight to its place instead of copying it there. That saves about 4 milliseconds per check, 2%, also in 4 of 4 repeats.
 - **A smaller word list in the big model.** A rough copy of the list picks 512 candidates, and only those are scored exactly. I have now tested this in the changed program itself: in 30,576 cases, it never lost the best word. Half of these texts had helped to make the copy, so only the other half counts as proof. It means at most 1 lost word in about 5,000 (95% sure), and I have only tested English and code. It needs about 1.2 GB more RAM, and with a helper, writing should get about 6% faster (both calculated).
-- **More than one guess for the same word.** I wrote a small test program in which the graphics chip checks up to 15 guesses, some of them different choices for the same word. I expect about 10% faster writing from this on the warm laptop, but that still has to be confirmed. It is a small test program and not a result, and the llama.cpp server cannot do this yet.
 
 ## What does not look worth it
 
@@ -97,6 +96,7 @@ The last column shows how I know. *Timed* means whole answers, a *short test* on
 | Processor instead of the graphics chip | About the same writing speed, but it reads long prompts only half as fast | Timed, three rounds |
 | OpenVINO version of llama.cpp, with DFlash | Only 1.25x, and slower than the default on 4 of 20 prompts. It also needed 18.9 GB of RAM while starting | Timed, one round |
 | More than 7 guesses at once | Checking 8 guesses takes three times as long as checking 7. A fix would make maths and code only about 4% faster | Short test, the 4% calculated |
+| Several guesses for the same word, up to 15 at once | About 20% more words out of each round, but each round takes 16% longer. That left 3% more speed, and I had asked for 5% | Timed in a small test program of my own, 20 prompts |
 | A small Qwen model (0.8B) as the helper | No gain as it is, and at most 1.45x with a change to llama.cpp | Calculated |
 | DFlash and MTP together | Slower on facts and summaries, at most 5% faster on creative writing | Calculated |
 | A smaller DFlash file | At most 0.5% faster | Calculated |

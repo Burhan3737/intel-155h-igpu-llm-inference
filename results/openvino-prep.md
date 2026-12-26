@@ -15,7 +15,7 @@
 
 - **OpenVINO:** Intel's software for running models on its chips. Row 27 uses it inside llama.cpp, with our own model file. Row 15 uses Intel's own server, with a converted model.
 - **Drafting:** a small helper guesses the next few tokens, and the main model checks them all at once. DFlash and MTP are two such helpers.
-- **Compiling:** before its first answer, OpenVINO builds a version of the model for this chip, a bit like the production build of a web app. This is the moment that needs the most RAM.
+- **Compiling:** before its first answer, OpenVINO builds a version of the model for this chip. This is the moment that needs the most RAM.
 - **Graph:** the list of calculations that is compiled. A different list means another compile.
 
 ## Results

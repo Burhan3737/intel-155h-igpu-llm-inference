@@ -128,7 +128,7 @@ Gains are for generation unless stated.
 **3. Integrated GPU.** It has more compute than the CPU but shares the same memory, so it mainly helps prompts.
 
 - llama.cpp: `-dev Vulkan0 -ngl all`. Get the device name from `--list-devices`.
-- Ollama: set `OLLAMA_IGPU_ENABLE=1`. This makes a good intermediate step for a write-up, because beginners can copy it.
+- Ollama: set `OLLAMA_IGPU_ENABLE=1`. This is a simple intermediate step that is easy to repeat.
 - **Hybrid worth testing:** `-ngl 0` on the Vulkan build. Batches of 32 or more tokens are still sent to the GPU [doc: [S22]], so prompts may run on the GPU while the CPU generates. Its benefit on this chip is [unconfirmed].
 
 **4. Threads and pinning.** All threads wait for the slowest one, so slow cores can drag down fast ones.
@@ -284,7 +284,7 @@ It warms up by default and reports average and standard deviation. JSON output k
 ### Real use: llama-server
 
 ```powershell
-# Tuned CPU server; thread values are placeholders for your sweep winners
+# Tuned CPU server; thread values are placeholders for the best values of the sweep
 .\llama-server.exe -m model.gguf --no-mmproj -dev none -t 6 -tb 14 -c 4096 -np 1 --port 8080
 
 # Same, with MTP

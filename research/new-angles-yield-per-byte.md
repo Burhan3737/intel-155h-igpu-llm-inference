@@ -14,7 +14,7 @@
 ## Words and marks
 
 - **Helper:** a small model that guesses the next tokens. DFlux is one, by SJTU-DAI-Sys (Shanghai Jiao Tong University). **Pass:** one run of the big model. It can check 8 tokens at once for little more than the price of one. **Round:** one guess plus one checking pass. **Usable tokens:** what a round adds to the text.
-- **Vulkan, SYCL, OpenVINO:** three ways to program Intel graphics, a bit like three drivers for the same database.
+- **Vulkan, SYCL, OpenVINO:** three ways to program Intel graphics.
 - **M** measured by others, **V** measured by a vendor, **H** measured on this laptop, **C** calculated, **G** guessed. **All yields are calculated** from the speeds beside them, always for one chat. The table for input words is left out, because a pass does not read it. Some file sizes are estimates, so a yield may be off by 0.03, or by 0.1 with a helper.
 
 ## Without a helper
@@ -80,7 +80,7 @@ They read only part of their weights for each token; the GB per token are calcul
 | SYCL and OpenVINO | ThinkPad with this chip | 52 and 55 | M, **speaks against it** |
 
 - **Real?** Probably. For it: on one newer Intel laptop, SYCL and OpenVINO both wrote 17.5 tok/s and Vulkan 14.6 with the same 7B (M, [comparison](https://github.com/ggml-org/llama.cpp/discussions/23313)). Against it: the thin ThinkPad, which may simply lack power (G), and [a forum post](https://forum.level1techs.com/t/intel-258v-whats-the-point-ai/254478) that calls Vulkan twice as fast as SYCL on a Core Ultra 7 258V, without model or settings (M).
-- **How?** SYCL sorts the weights by kind when it loads them, like a column store instead of a row store. Then the graphics unit reads long straight pieces. No such option was found for Vulkan.
+- **How?** SYCL sorts the weights by kind when it loads them. Then the graphics unit reads long straight pieces. No such option was found for Vulkan.
 - **Here (C):** a pass of 1 token has little to gain, because the RAM is nearly busy already. Checking 8 tokens takes 193 ms, or 177 with this project's patch P7 (H), but the RAM alone would need only about 165. So a round with DFlux could shrink from 235 to about 200 ms at best, against about 213 with patches P7 and P10. In long texts, this brings nearly nothing: the hot RAM delivers less than the program could use.
 
 **2. 27B models with a yield of 2.3 and more.** Plausible, but the 2.5 rests on a single prompt, and Intel does not state RAM speed, answer length or thinking mode. The likely reason: a helper hardly grows with the big model. On Intel's laptop, a round costs 1.25-1.35 plain passes with the 27B and 1.5-1.6 with the 9B (C). That should work here, too (test 4).

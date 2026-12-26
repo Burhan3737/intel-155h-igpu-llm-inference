@@ -1,6 +1,7 @@
 # Entries that the plan of Phase 1 needs and bench\config.toml does not have yet. To add them: copy everything below [runs] into its table
 # [runs], above the line "smoke tests". They change no existing entry. config.toml is not part of the harness hash, so the passed tests
-# stay valid. test_session.py checks that the harness accepts them.
+# stay valid. test_session.py checks that the harness accepts them. The list "untried" at the top of config.toml then also needs
+# "GGML_SYCL_ENABLE_OPT", because no run has shown yet that this variable does anything.
 
 [runs]
 # Row 27: passes of 1 to 33 tokens in the OpenVINO build, to be compared with passes-official. Without a jump at 9 tokens, longer drafts
@@ -26,3 +27,21 @@ bench-cpu-performance     = { row = 4, base = "bench-cpu" }
 bench-default-efficiency  = { row = 4, base = "bench-default" }
 bench-cpu-efficiency      = { row = 4, base = "bench-cpu" }
 server-default-extreme    = { row = 4, base = "server-default" }
+
+# Row 19 (E111): passes of 1 and 8 tokens with 4, 3 and 6 bits per weight. All three files have equally many weights, but 5.7, 4.7 and 7.5 GB.
+# So they show whether the RAM or the graphics unit is the limit. Block 19 runs them as 4, 3, 6, 4, 6, 3, 4.
+passes-q4 = { row = 19, base = "bench-gpu", n_prompt = [1, 8], n_gen = [], repetitions = 40 }
+passes-q3 = { row = 19, base = "passes-q4", model = "main-q3", track = "C" }
+passes-q6 = { row = 19, base = "passes-q4", model = "main-q6", track = "C" }
+
+# Row 25 (E115): the same passes in the SYCL build. The variable lets it sort the weights by kind when it loads them. 1 is written out, so
+# that every record shows it.
+passes-sycl        = { row = 25, base = "passes-q4", build = "sycl", add = ["-dev", "SYCL0"], env = { GGML_SYCL_ENABLE_OPT = "1" } }
+passes-sycl-no-opt = { row = 25, base = "passes-sycl", env = { GGML_SYCL_ENABLE_OPT = "0" } }
+
+# Row 24 with a helper (E114): the settings of server-igpu-dflux with the prompts and the context of long-default, against which it runs in
+# block C3. If the long runs of E047 keep DFlash as the helper, the base becomes server-igpu-dflash, and the name long-dflash.
+long-dflux = { row = 24, base = "server-igpu-dflux", prompt_set = "long", context = 10240 }
+
+# Row 17 (E070): 8-bit chat memory in single passes of 8 tokens, at up to 8,192 tokens in the chat, against k1-gpu in block 3.
+k1-gpu-kv8 = { row = 17, base = "k1-gpu", add = ["-ctk", "q8_0", "-ctv", "q8_0"] }

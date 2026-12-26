@@ -196,7 +196,7 @@ Only three rounds could answer this. The rule was fixed before the session: "A c
 
 - **DFlash was ahead in every round,** by 5.5%, 4.4% and 4.6% at the median, and on 12, 12 and 11 of the 20 prompts.
 - **But the ranges overlap.** The slowest and the fastest run of each helper are 12.8% apart, because round 3 was slower. This test could only have confirmed a gap of 13% or more.
-- **`compare` calls it "No effect"** with DFlash as the base (MTP 0.949x, within the noise), and "Inconclusive" with MTP as the base (DFlash 1.055x). There, only two rounds count, because DFlash always ran before MTP.
+- **`compare` calls it "No effect" either way:** MTP 0.949x with DFlash as the base, and DFlash 1.055x with MTP as the base, both within the noise. Until 25 December, it said "Inconclusive" for the second one, because it counted only two rounds there: DFlash always ran before MTP. Since then, a base run right after a run counts as well.
 - **The prompts decide.** On 19 of 20, the same helper won all three rounds. MTP is confirmed as slower on eight (all four reasoning prompts, three code prompts and one creative prompt) and as faster on one, our own creative prompt. By type, DFlash writes 1.52x as fast as MTP on reasoning and 1.39x on code, the same on summaries, and 3-6% slower on factual and creative prompts. On our own five prompts, MTP is 4% ahead, on the 15 drawn ones DFlash 9%.
 
 ### Round 3 was slower

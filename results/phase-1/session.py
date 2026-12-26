@@ -1,7 +1,7 @@
 r"""Works through the open tests of Phase 1, block after block. What is tested, and why: results\phase-1\plan.md. It also does the list in
 another folder, such as that for E047 and E048: results\e047-e048\plan.md.
 
-    python -B results\phase-1\session.py                 every block of blocks.toml that is not finished yet, in that order
+    python -B results\phase-1\session.py                 every block of blocks.toml that is not finished yet and does not wait, in that order
     python -B results\phase-1\session.py 13a 13b         only these blocks
     python -B results\phase-1\session.py --folder DIR    the list in this folder. DIR comes before everything else, then as here
     python -B results\phase-1\session.py --until 07:30   the same, but begins no block that would end later
@@ -21,6 +21,9 @@ Every test is an ordinary run of the harness in bench\. This script adds:
 - no timed run touches the time from 03:30 to 04:20, when Windows may scan for viruses. Blocks that time nothing are done then, if there
   are any that can begin. Otherwise it waits
 - a block can wait for others: for their end, for a passed check, or for a faster setup. Meanwhile, the next one on the list begins
+- a block marked "later" in blocks.toml starts only if its name is given, because a result has to call for it first. The plan says which one
+- a block marked "final" uses the held-out prompts, to confirm a finished choice. It begins afresh if one of its runs was ended from outside, because
+  "compare" refuses an interrupted session there
 - with --until, nothing goes ahead of a block that waits for the end of the closed hours if that one would then no longer be done in time
 - in blocks that ask for it, a run that other programs disturbed is repeated once at the end, followed by a baseline
 - after every block, it writes the tables to results.md (report.py)
@@ -67,6 +70,7 @@ MARGIN_MIN = 5  # a timed run has to be over this long before
 LAST_LINE_S = 6  # until watched_run.py has written what other programs did during the last answer
 SLOWEST_TPS = 4.6  # the least that server-default writes in continuous writing, by the prediction of E047
 UNFINISHED = 2  # so many answers of the count for E048 may reach the token limit, by experiments\RULES.md
+USABLE = 4.5  # usable tokens per round that this count has to find at the median, by the same rules. Otherwise the long comparison is not worth its night
 SPOILED = re.compile(r"AC power|\blid\b|throttled|another engine is running|the probe before the run|filling the RAM")  # errors that do not come from the setup
 
 
@@ -117,9 +121,9 @@ def save(state):
 # ---------------------------------------------------------------- the list
 
 def steps(block):
-    """Everything a block does, in order: its runs, its baselines once more, then the ten questions, or programs."""
-    runs = block.get("runs", [])
-    runs = runs * block.get("rounds", 1) + runs[:block.get("baselines", 1)]
+    """Everything a block does, in order: its runs, round after round (compare.in_turns), its baselines once more, then the ten questions, or
+    programs."""
+    runs = compare.in_turns(block.get("runs", []), block.get("rounds", 1), block.get("baselines", 1))
     return [dict(r, kind=block.get("kind")) for r in runs] + [dict(q, kind="quality") for q in block.get("quality", [])] + [
         dict(p, kind="program") for p in block.get("programs", [])]
 
@@ -139,11 +143,21 @@ def clocked(block, number):
     return number < timed(block) and not block.get("untimed")
 
 
+def done(block, state):
+    """The runs of this block that count. If somebody has changed its list since, a step only counts if it is still the same run."""
+    todo = steps(block)
+
+    def same(r):
+        s = todo[r["step"]] if r["step"] < len(todo) else None
+        return r["step"] == EXTRA or s and (r["name"], r["kind"]) == (command(s) if s["kind"] == "program" else s["run"], s["kind"])
+    return [r for r in state["blocks"].get(block["id"], {}).get("runs", []) if r["status"] != "repeat" and same(r)]
+
+
 def missing(block, state):
     """The numbers of the steps that still have to be done. Once all runs are there, the disturbed ones come again, each only once. If the
     last run is then none of the baseline, another baseline follows."""
     todo = steps(block)
-    runs = [r for r in state["blocks"].get(block["id"], {}).get("runs", []) if r["status"] != "repeat"]
+    runs = done(block, state)
     tried = collections.Counter(r["step"] for r in runs)
     left, ordinary = [i for i in range(len(todo)) if i not in tried], [r for r in runs if r["step"] < timed(block)]
     if ordinary and not any(i < timed(block) for i in left):
@@ -219,9 +233,10 @@ def overview(blocks, state=None):
     for b in blocks:
         todo = steps(b)
         asked = sum(1 + ("reference" in s) for s in todo if s["kind"] == "quality")
-        names = ", ".join(named(b, i, r) for i, r in enumerate(b.get("runs", []))) + (f"; all of it {b['rounds']} times" if "rounds" in b else "")
+        names = ", ".join(named(b, i, r) for i, r in enumerate(b.get("runs", [])))
+        names += f"; all of it {b['rounds']} times, every second time with the others in reverse order" if "rounds" in b else ""
         count = sum(clocked(b, i) for i in range(len(todo)))
-        cells = [b["id"], b["title"], ", ".join(b["ledger"]), b.get("set", ""),
+        cells = [b["id"], b["title"], ", ".join(b["ledger"]), ", ".join(x for x in (b.get("set"), b.get("final") and "held-out") if x),
                  f"{count}: {names}" if count else ", ".join([*([names] if names else []), *(f"`{command(p)}`" for p in b.get("programs", []))]),
                  str(asked or ""), f"{minutes(b):.0f}"]
         if state:
@@ -249,6 +264,8 @@ def problems(cfg, blocks):
         for s in (s for s in steps(b) if s["kind"] != "program"):
             run = prepared(cfg, b, s)
             why = bench.quality_problem(run, "reference" in s) if s["kind"] == "quality" else bench.headline_problem(run) if s["kind"] else None
+            if b.get("final") and s["kind"] != "quality":
+                why = why or bench.final_problem(cfg, run)
             if why:
                 out.append(f"block {b['id']}, {s['run']}: {why}")
     return out
@@ -293,6 +310,10 @@ def thinking_problem(rec, run):
     if len(cut) > UNFINISHED and run["max_tokens"] <= rec["config"]["max_tokens"]:
         return (f"{len(cut)} of the {len(answers)} answers of the count reached the limit of {rec['config']['max_tokens']} tokens. Raise it for both sides, "
                 "in the line thinking of config.toml: max_tokens = 8192, context = 12288, request_limit_s = 7200")
+    usable = ((rec.get("totals") or {}).get("all prompts") or {}).get("tokens_per_round") or 0
+    if usable < USABLE:
+        return (f"the count found {usable:g} usable tokens per round at the median, and the long comparison needs at least {USABLE:g}. Next is the short one, "
+                "indicative only (experiments\\RULES.md): bench.py run server-default+thinking server-igpu-dflash+thinking --set five --rerun-first")
     tokens = sum(run["max_tokens"] if r in cut else r["gen_tokens"] for r in answers)
     needed = 10 * math.ceil(tokens / SLOWEST_TPS / 600)
     if run["headline_minutes"] < needed:
@@ -306,7 +327,7 @@ def waits_for(cfg, block, blocks, state):
     every = {b["id"]: b for b in blocks}
 
     def over(name):  # disturbed runs may still have to be repeated
-        return state["blocks"].get(name) and {*range(len(steps(every[name])))} <= {r["step"] for r in state["blocks"][name]["runs"] if r["status"] != "repeat"}
+        return state["blocks"].get(name) and {*range(len(steps(every[name])))} <= {r["step"] for r in done(every[name], state)}
     for name in [*block.get("after", []), *block.get("worked", [])]:
         if not over(name):
             return f"block {name} comes first"
@@ -424,7 +445,7 @@ def perform(cfg, block, state, step, guard, repeat_slow=False):
     if step.get("passed") and not passed(state, step["run"]):
         return "skipped", "it has not passed the ten questions", None
     if step["kind"] != "quality":
-        rec = bench.execute(cfg, run, here["session"], step["kind"], repeat_slow=repeat_slow)
+        rec = bench.execute(cfg, run, here["session"], step["kind"], block.get("final", False), repeat_slow=repeat_slow)
     else:
         # A session name of its own: these runs have other settings, and one session must not hold the same name with two.
         session, model = f"{here['session']}-quality", cfg["models"][step.get("like", run["model"])]["sha256"]
@@ -515,12 +536,25 @@ def look_for_disturbances(here):
             r["disturbed"] = text.strip("*") if text.startswith("**") else ""
 
 
+def broken_off(block, here):
+    """Was a run of a block with held-out prompts ended from outside? "compare" then refuses the whole session. That includes a run without an end,
+    because this script was killed or the laptop went down."""
+    if not block.get("final"):
+        return False
+    ended = [read(r["run_id"]) for r in here["runs"] if r["run_id"] and r["kind"] != "quality"]
+    traces = [json.loads(p.read_text(encoding="utf-8")) for p in bench.raw_folder(False).glob("*.running") if not p.with_suffix(".json").exists()]
+    return any(r.get("stopped") for r in [*ended, *(t for t in traces if t["session"] == here["session"])])
+
+
 def afresh(cfg, block, state):
     """If the harness has changed since the first runs of an unfinished block, nothing can be added to them. Then the block begins again."""
     here = state["blocks"].get(block["id"])
     if not here or not any(r["run_id"] for r in here["runs"]) or not any(i < timed(block) for i in missing(block, state)):
         return False
-    changed = bench.join_problem(cfg, [prepared(cfg, block, s) for s in steps(block)[:timed(block)]], here["session"], bench.raw_folder(False), False)
+    changed = bench.join_problem(cfg, [prepared(cfg, block, s) for s in steps(block)[:timed(block)]], here["session"], bench.raw_folder(False),
+                                 block.get("final", False))
+    if not changed and broken_off(block, here):
+        changed = "one of its runs was ended from outside, and a result on the held-out prompts must not rest on an interrupted session"
     if changed:
         say(f"block {block['id']} starts afresh: {changed}")
         state["earlier"].append(dict(state["blocks"].pop(block["id"]), id=block["id"], ended=changed))
@@ -564,6 +598,9 @@ def work(cfg, block, state, guard, numbers):
         say(f"{label}: {status}" + (f", {why}" if why else ""))
         if slow:
             continue
+        if broken_off(block, here):
+            check_laptop()
+            raise Stop("a run with held-out prompts was ended from outside, so the next call begins this block afresh")
         if status == "repeat":
             check_laptop()
             if tries == 2:
@@ -684,9 +721,11 @@ def main(argv):
     if unknown or a.again and not a.blocks:
         say(f"not started: unknown blocks {', '.join(unknown)}" if unknown else "not started: --again needs the name of a block")
         return 3
-    wanted = [b for b in blocks if b["id"] in a.blocks or not a.blocks]
+    wanted = [b for b in blocks if b["id"] in a.blocks or not a.blocks and "later" not in b]
     if a.list:
         print(overview(wanted, state))
+        for b in (b for b in blocks if "later" in b and b not in wanted):
+            print(f"Waiting, starts only if its name is given: {b['id']} ({minutes(b):.0f} minutes). For: {b['later']}")
         return 0
     if a.again:
         try:

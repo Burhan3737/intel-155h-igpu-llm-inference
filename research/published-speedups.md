@@ -23,10 +23,10 @@ Section 9 lists what I could not confirm.
 | Weights | The numbers that make up the model file |
 | Reading speed | How fast the model processes your prompt. Mostly limited by computing power |
 | Writing speed | How fast the answer appears. Mostly limited by how fast RAM delivers the weights |
-| First-token wait | Time until the first word appears, like time to first byte |
-| Total output | All users' tokens added together, like a server's requests per second |
+| First-token wait | Time until the first word appears |
+| Total output | All users' tokens added together |
 | Drafting (speculative decoding) | A small helper guesses a few tokens ahead, and the main model checks them all in one pass. DFlash, MTP, EAGLE and Medusa are kinds of drafting |
-| Prefix caching | Reusing work on text already processed, like an HTTP cache |
+| Prefix caching | Reusing work on text already processed |
 | Kernel | A small math routine tuned for one type of chip |
 | Quantization | Storing weights with fewer bits, like saving a JPEG at lower quality. "16-bit" and "4-bit" are precision levels |
 | MoE (mixture of experts) | A model that uses only part of its weights for each token. A "dense" model, like ours, uses all of them |

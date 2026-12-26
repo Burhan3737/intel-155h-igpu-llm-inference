@@ -92,7 +92,7 @@ All times are calculated. They get longer if the time for E048 has to be raised,
 | `read-back` | `headline` is done, and `trial` found the wrong tokens that it had put into finished answers |
 | `e086` | `results\word-table\engine.json` does not exist yet. A test that ended early does not leave this file |
 | `e038` | the settings from E036 are saved |
-| `thinking` | the time and the token limit fit the answers of `count`, see below |
+| `thinking` | `count` found at least 4.5 usable tokens per round at the median, and the time and the token limit fit its answers, see below |
 | `thinking-read-back` | `thinking` is done, and `trial` worked |
 
 **Why `server-cpu` is in the headline round:** the final confirmation has to include it if it beats `server-default` in continuous writing. Short answers cannot show that, because the graphics chip slows down more than the processor once the laptop is hot. It is not read back, because it is no candidate.
@@ -106,6 +106,7 @@ All times are calculated. They get longer if the time for E048 has to be raised,
 3. **Decide about the limit and the time,** before anything is timed. Both follow from the count by rule, and the script refuses to begin until they fit. It prints what to write into the line `thinking` of `bench\config.toml`, which holds for both sides:
    - If more than 2 of the 20 answers reached the limit: `max_tokens = 8192`, `context = 12288`, `request_limit_s = 7200`.
    - `headline_minutes`: all tokens of the 20 answers divided by 4.6 tok/s, rounded up to the next ten minutes, and never less than 160.
+   - **With fewer than 4.5 usable tokens per round** at the median of the 20 prompts, the long comparison does not start ([rules](../../experiments/RULES.md), "DFlux and thinking on"; added on 25 December, before the count). A short one comes instead, indicative only: `python -B bench\bench.py run server-default+thinking server-igpu-dflash+thinking --set five --rerun-first`.
 4. **Headline** (block `thinking`, a night of its own): `server-default`, our DFlash, `server-default` again. Both sides are measured for the same time. Otherwise the faster side would be finished while the laptop is still cooler.
 5. **Read back** (block `thinking-read-back`): the first of the two quality checks.
 

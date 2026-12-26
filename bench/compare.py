@@ -12,6 +12,7 @@ ROUNDS = 3         # alternating rounds that a confirmed result needs
 BIG = 1.5           # from this speedup on, B is compared with the fastest run of A instead of A's usual speed
 UNSTABLE = 0.20     # runs of the baseline that are further apart than this: something probably changed on the laptop
 SMALL = 0.10        # in a single round, a difference below this says nothing at all
+LEAST = 0.03        # a smaller difference always counts as noise, also if the runs of the baseline agree better than that
 WARMER = 3.0        # °C between the usual start temperatures of the two sides that call for a warning
 BOARD = "TZS1"      # the thermal zone that is probably on the board. A hot laptop writes more slowly, but this zone is only a
 SIMILAR = 2.0       # rough sign of it (results/first-session.md). This many °C between the two sides call for a warning
@@ -299,8 +300,8 @@ def verdict(ratio, rounds, needed, noise, separate):
 def compare_metric(a_rounds, b_rounds, lower_is_better, rounds):
     """a_rounds and b_rounds hold {test: [values]} for each run of A (the baseline) and B, in order.
 
-    A gain below BIG has to exceed the spread of A's own runs in this session, which includes any drift of the baseline. From
-    BIG on, B is compared with A's fastest run instead, so drift can make the gain look smaller, but never larger. Why there is
+    A gain below BIG has to exceed LEAST and the spread of A's own runs in this session, which includes any drift of the baseline.
+    From BIG on, B is compared with A's fastest run instead, so drift can make the gain look smaller, but never larger. Why there is
     no separate limit for drift: simulate_rules.py."""
     mid = statistics.median
     every = [*a_rounds, *b_rounds]
@@ -322,8 +323,8 @@ def compare_metric(a_rounds, b_rounds, lower_is_better, rounds):
 
     def judge(ratio, a, b, noise_a, noise_b):
         """The verdict, its reason, and the smallest gain that would have been confirmed with the same scatter."""
-        needed = 0 if big else noise_a  # the fastest run already contains the noise
-        return *verdict(ratio, rounds, needed, max(noise_a, noise_b), apart(a, b)), max(1 + needed, ratio * max(a) / min(b))
+        needed = LEAST if big else max(noise_a, LEAST)  # the fastest run already contains the noise
+        return *verdict(ratio, rounds, needed, max(noise_a, noise_b, LEAST), apart(a, b)), max(1 + needed, ratio * max(a) / min(b))
 
     rows = []
     for t in tests:
@@ -350,11 +351,20 @@ def compare_metric(a_rounds, b_rounds, lower_is_better, rounds):
             "left_out": sorted({t for r in every for t in r} - set(tests))}
 
 
+def in_turns(runs, rounds, again):
+    """The order of the runs in a session: A B C, A C B, A B C, A. The baselines open every round and close the session, and in every second round the
+    others come in reverse order, so that no setup always gets the warmer laptop. again: so many runs, counted from the first, are baselines. With 0,
+    nothing comes once more at the end, but the first run still opens every round."""
+    first = max(again, 1)
+    return [r for n in range(rounds) for r in [*runs[:first], *(runs[first:][::-1] if n % 2 else runs[first:])]] + runs[:again]
+
+
 def rounds_of(records, names, by_hand=()):
     """(number of alternating rounds, notes).
 
-    A round is a finished run of B with at least one finished run of A, the baseline, since the finished run of B before it. So a
-    failed run or an extra baseline costs no other round. Every finished run counts for the speeds, the spread and the drift.
+    A round is a finished run of B and a finished run of A, the baseline, right before or after it. Other setups may lie in between, and
+    every run belongs to one round only. So A B C B A holds two rounds for B and one for C, and a failed run or an extra baseline costs no
+    other round. Every finished run counts for the speeds, the spread and the drift.
     Only runs that the harness itself marked as failed or invalid are skipped, and each is named. That includes runs that
     somebody stopped, except in the final confirmation on the held-out prompts: there, such a run blocks the comparison.
     by_hand: runs that somebody took out instead; then nothing counts, either."""
@@ -367,15 +377,20 @@ def rounds_of(records, names, by_hand=()):
     if stopped:
         return 0, [*notes, f"WARNING: {', '.join(stopped)} did not run to the end. The final confirmation must not rest on an interrupted "
                    "session, so nothing can be confirmed. Repeat the whole session"]
-    rounds, baseline = 0, False
+    def no_round(run_id):
+        return f"{run_id} adds no round, because no baseline run of its own finished right before or after it"
+    rounds, spare, alone, last = 0, False, None, None  # spare: the last baseline run belongs to no round yet. alone: this run of B neither
     for r in (r for r in records if r["status"] == "ok"):
-        if r["config"]["name"] == names[0]:
-            baseline = True
-        elif baseline:
-            rounds, baseline = rounds + 1, False
+        last = r["config"]["name"]
+        if last == names[0]:
+            rounds, spare, alone = (rounds + 1, False, None) if alone else (rounds, True, None)
+        elif spare:
+            rounds, spare = rounds + 1, False
         else:
-            notes.append(f"{r['run_id']} adds no round, because no baseline run finished between it and the run of B before it")
-    if not baseline:
+            notes += [no_round(alone)] if alone else []
+            alone = r["run_id"]
+    notes += [no_round(alone)] if alone else []
+    if last != names[0]:
         notes.append("the baseline was not rerun at the end of the session (use run ... --rerun-first)")
     return rounds, notes
 

@@ -35,18 +35,20 @@ SMALL_PASS = 64  # tokens; for passes up to this size, the time is shown instead
 TITLE = "Phase 1: results of the open tests"
 INTRO = """What was tested, the predictions and the rule for "goes on": [plan.md](plan.md).
 
-**One RAM stick, a scan.** With one round, a difference under 10% says nothing. No figure here is a confirmed result. "Change" is always \
-better above 1.00x, also for waiting times."""
+**One RAM stick, a scan.** With one round, a difference under 10% says nothing, and no larger one is confirmed either. A run that other programs \
+disturbed and its repeat both count, so a comparison may show one round more than planned. Such an extra round never makes a result a confirmed one. \
+"Change" is always better above 1.00x, also for waiting times."""
 
 
 def pairs(block):
-    """[(run, what it is compared with)]. A baseline is compared with nothing unless vs names something."""
+    """[(run, what it is compared with)]. A baseline is compared with nothing unless vs names something. Every pair comes only once, because a
+    list may hold the same run twice, and a comparison takes all its runs."""
     out = []
     for i, r in enumerate(block.get("runs", [])):
         other = r.get("vs", "" if i < max(block.get("baselines", 1), 1) else block["runs"][0]["run"])
         if other:
             out.append((r["run"], other))
-    return out
+    return list(dict.fromkeys(out))
 
 
 def goes_on(c, outside=None):
@@ -65,10 +67,13 @@ def goes_on(c, outside=None):
 
 
 def verdict(r):
-    """In the words of "compare"."""
-    if r["verdict"] == "indicative":
-        return r["why"]
-    return f"{r['verdict']}, {r['why']}" + (f"; smallest gain it could show {r['smallest'] - 1:.1%}" if r["verdict"] == "no effect" else "")
+    """In the words of "compare". From 1.5x on, the change is the one against the fastest run of the other setup. Then the one against its usual
+    speed stands here, if it differs."""
+    text = r["why"] if r["verdict"] == "indicative" else f"{r['verdict']}, {r['why']}"
+    if r["verdict"] == "no effect":
+        text += f"; smallest gain it could show {r['smallest'] - 1:.1%}"
+    usual = f"{r['against']['usual']:.2f}x" if r.get("big") else None
+    return text + (f"; {usual} against its usual speed" if usual and usual != f"{r['ratio']:.2f}x" else "")
 
 
 def single(r):
@@ -149,8 +154,8 @@ def comparisons(block, here, raw, records):
 
 
 def by_length(records):
-    """For llama-bench runs with at least three lengths: how the speed, or the time of a small pass, changes with the length of the pass or of
-    the chat."""
+    """For llama-bench runs with at least three lengths, or two small passes: how the speed, or the time of a small pass, changes with the length of
+    the pass or of the chat."""
     lines = []
     for rec in (r for r in records if r["config"]["engine"] == "llama-bench" and r["status"] == "ok"):
         in_chat, found = bool(rec["config"].get("n_depth")), {}
@@ -161,7 +166,7 @@ def by_length(records):
             found.setdefault((what + (", by tokens already in the chat" if in_chat else ", by its tokens"), " ms" if small else ""), []).append(
                 (int(depth or 0) if in_chat else int(n), 1000 * int(n) / speed if small else speed))
         for (what, unit), values in found.items():
-            if len(values) > 2:
+            if len(values) > (1 if unit else 2):
                 values.sort()
                 shown = ", ".join(f"{length:,}: {v:.{0 if unit else 2}f}{unit} ({v / values[0][1]:.2f}x)" for length, v in values)
                 lines.append(f"| `{rec['config']['name']}` | {what} | {shown} |")
@@ -221,7 +226,8 @@ def tables(blocks, state, here_folder=HERE, listed=None):
         out += ["", f"## Block {block['id']}: {block['title']}", "",
                 f"{', '.join(block['ledger'])}. " + (f"Session `{here['session']}`, " if here["session"] else "")
                 + (f"finished {here['done']}." if here["done"] else "**not finished.**")
-                + (f" Prompts: {block['set']}." if "set" in block else "") + (" Continuous writing." if block.get("kind") == "headline" else ""), "",
+                + (f" Prompts: {block['set']}." if "set" in block else "") + (" Held-out prompts." if block.get("final") else "")
+                + (" Continuous writing." if block.get("kind") == "headline" else ""), "",
                 *comparisons(block, here, raw, records), *by_length(records), "", *every_run(here, records, log)]
     return "\n".join(out) + "\n"
 

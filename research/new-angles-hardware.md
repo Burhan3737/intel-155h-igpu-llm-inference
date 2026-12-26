@@ -60,13 +60,13 @@ The chip sensor read only 70-85 °C. When the board cooled from 62 to 58 °C in 
 
 ## The ideas, ranked
 
-| # | Idea | Prediction | Chance | Already yours? |
+| # | Idea | Prediction | Chance | Already in the plan? |
 |---|---|---|---|---|
 | 1 | Measure small passes on the hot laptop | DFlash 2.1-2.4x at the median in continuous writing, cool 1.9x | 60% | Partly: T1 (cool laptop) and T3, which suspects power or the GPU clock and expects an unchanged gain |
 | 2 | Rank helpers and patches by RAM read per usable token | Limits when hot: DFlash 2.4x, with the two-step word table 2.6x | 60% | Partly: the memory limits in `CONTEXT.md`, not for the hot laptop |
 | 3 | Make less heat while the GPU writes | 0-15% in continuous writing | 30% | Partly: rows 4 and 26 |
 | 4 | Cap the CPU clock for CPU-only writing | Continuous: 4.2-5.2 tok/s instead of 3.0-4.4. Short answers unchanged | 45% to beat the hot GPU by 10% | Partly: row 2 |
-| 5 | Both chips on the same matrix | At most 5-15%, short answers only | 20% | No, your checklist calls it "not applicable" |
+| 5 | Both chips on the same matrix | At most 5-15%, short answers only | 20% | No, `phase-1-checklist.md` calls it "not applicable" |
 | 6 | Vulkan SDK as a plain folder | None by itself; unblocks patches P2 and P7 | 80% that it works | No |
 
 None of them changes the model, its file format or the hardware. Ideas 1, 3, 4 and 6 change no answer by themselves. Drafting (idea 2), the two-step word table, K3 and idea 5 can change the wording slightly, because they calculate in another way. They need the quality check.
@@ -86,8 +86,8 @@ done
 
 - Each size runs for about a minute per turn. `test_time` is the start and `samples_ns` holds every single pass. Leave out the first 30 seconds of each size, because loading the model is a rest.
 - GPU writing needs 4-5 minutes to bring TZS1 to 58 °C and 11-13 minutes to reach 62 °C (from the logs). So the first turn shows the cool laptop and the last three the hot one.
-- Log beside it: GPU clock and watts with your new `gpu_sensors.py 1600`, temperatures (in kelvin) with `typeperf "\Thermal Zone Information(*)\Temperature" -si 1 -f CSV -o results\raw\hot-passes-temp.csv`, which is part of Windows.
-- **Control:** one last turn with `GGML_VK_FORCE_MMVQ=1` and `-p 1` (your K3). One-token passes use another GPU program here than passes of 2-8 tokens ([source, lines 8809-8855](https://github.com/ggml-org/llama.cpp/blob/b13683/ggml/src/ggml-vulkan/ggml-vulkan.cpp#L8809-L8855)). I expect less than 5% difference (80%).
+- Log beside it: GPU clock and watts with the new `gpu_sensors.py 1600`, temperatures (in kelvin) with `typeperf "\Thermal Zone Information(*)\Temperature" -si 1 -f CSV -o results\raw\hot-passes-temp.csv`, which is part of Windows.
+- **Control:** one last turn with `GGML_VK_FORCE_MMVQ=1` and `-p 1` (K3 in the idea list). One-token passes use another GPU program here than passes of 2-8 tokens ([source, lines 8809-8855](https://github.com/ggml-org/llama.cpp/blob/b13683/ggml/src/ggml-vulkan/ggml-vulkan.cpp#L8809-L8855)). I expect less than 5% difference (80%).
 
 | Result when hot | Meaning | Next step |
 |---|---|---|
@@ -163,7 +163,7 @@ powercfg /setactive SCHEME_CURRENT
 ### 6. Vulkan SDK as a plain folder
 
 - **How it works:** P2 and P7 are blocked because the SDK is a system install. Its installer has an option, `copy_only=1`, that "copies SDK files, but makes no registry changes and does not require administrative permissions" ([release notes](https://vulkan.lunarg.com/doc/view/1.3.296.0/windows/release_notes.html)).
-- **Prediction:** no gain by itself. Your own estimates are 20-30% faster reading in long chats (P2) and 0-8% faster writing (P7).
+- **Prediction:** no gain by itself. The estimates in the idea list are 20-30% faster reading in long chats (P2) and 0-8% faster writing (P7).
 - **Test, about 15 minutes:** unpack into `engines\` and compile one shader.
 - **What could go wrong:** the installer has changed since 2025, so check the option for the chosen version. **Needs its own decision:** the project rules name the SDK itself as off limits, and a plain folder does not change that.
 
@@ -192,4 +192,4 @@ powercfg /setactive SCHEME_CURRENT
 - **Lossless recompression** (2-3%), **compiler flags** (0-3%), **waiting threads** (0-3%).
 - **Swapping between CPU and GPU to spread the heat:** both share the same RAM and board.
 
-**On my own list, but already yours:** large pages (P5), the screen's RAM use (T11), the draft on the other chip (row 6), thread priority (row 26), splitting layers (row 1), leaving out the low-power cores (row 18), K3, and the second RAM module.
+**On my own list, but already in the plan:** large pages (P5), the screen's RAM use (T11), the draft on the other chip (row 6), thread priority (row 26), splitting layers (row 1), leaving out the low-power cores (row 18), K3, and the second RAM module.

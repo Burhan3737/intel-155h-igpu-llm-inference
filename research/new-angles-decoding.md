@@ -44,7 +44,7 @@ Calculated speedups per prompt type:
 
 Order: effect on the median, then the chance that it works, then effort. Token numbers are for the factual prompt, which is the median in most setups.
 
-| # | Idea | Usable tokens per round | Cost per round | Median | In b13683? | Already yours? |
+| # | Idea | Usable tokens per round | Cost per round | Median | In b13683? | Already in the plan? |
 |---|---|---|---|---|---|---|
 | 1 | Two-step word table in the 9B | Same | 0.10 less | 1.9 → 2.1x | Patch, about 100 lines | No, but the parallel hardware research lists it too |
 | 2 | Trim MTP's word table | 2.63 → 2.6 | 1.83 → 1.43-1.54 | MTP: 1.4 → 1.7-1.8x | **Yes,** with a new helper file | No |
@@ -57,7 +57,7 @@ Order: effect on the median, then the chance that it works, then effort. Token n
 
 ### 1. Two-step word table in the 9B
 
-- **How it works:** at the end of every pass, the 9B reads 0.83 GB to score all tokens. Instead, score them with a rough 2-bit copy (about 0.33 GB) and recompute only the best 64 exactly. It is like a database that scans a small index first and loads full rows only for the top hits. It helps every setup, also without drafting (about 10% faster).
+- **How it works:** at the end of every pass, the 9B reads 0.83 GB to score all tokens. Instead, score them with a rough 2-bit copy (about 0.33 GB) and recompute only the best 64 exactly. It helps every setup, also without drafting (about 10% faster).
 - **Can it change the answer?** Rarely. In a published test, the first choice stayed the same 99.8% of the time with 16 exact rows ([Hibana](https://arxiv.org/abs/2611.10469)). Falling back to the full table when the race is close would reduce this further. Declare it.
 - **Evidence:** Hibana uses this for its drafts on a device with shared memory. [FlashHead](https://arxiv.org/abs/2603.14591) replaces the table in another way and claims up to 1.75x on small models. The place to patch is [`qwen35.cpp` line 264](https://github.com/ggml-org/llama.cpp/blob/b13683/src/models/qwen35.cpp#L264). The GPU operations it needs exist in the [Vulkan backend](https://github.com/ggml-org/llama.cpp/blob/b13683/ggml/src/ggml-vulkan/ggml-vulkan.cpp#L20396).
 - **Test, 15 minutes, no patch, needs an unclamped CPU:** make a copy of the 9B in which only the word table is 2-bit: `llama-quantize --allow-requantize --output-tensor-type q2_k <9B file> <copy> Q4_K_M`. Run it with `--dry-run` first: only `output.weight` may change. Then alternate `llama-bench -p 0 -n 64` on both files. This shows the most the idea can bring. Below 5%, drop it. Delete the copy afterwards.
@@ -89,7 +89,7 @@ Order: effect on the median, then the chance that it works, then effort. Token n
 ### 3. Accept near-misses. CHANGES THE ANSWERS, report separately
 
 - **How it works:** today a guess counts only if it is exactly the 9B's first choice, even when the 9B is almost undecided between two tokens. Accept the guess if it is the 9B's second choice and nearly as good.
-- **An honest limit:** accept only where the gap is smaller than the shift that Q4_K_M compression itself causes. That can be measured against the Q6_K file you already have.
+- **An honest limit:** accept only where the gap is smaller than the shift that Q4_K_M compression itself causes. That can be measured against the Q6_K file that is already on the laptop.
 - **Evidence for:** at temperature 0 on Qwen3-8B, 5.03 → 5.71 tokens per round (14% more) and 9% more speed. Average test scores were equal (0.903 and 0.902), maths was slightly lower (0.959 → 0.950). At temperature 1: 17-24% more tokens on chat and news summaries ([MARS](https://arxiv.org/abs/2601.15498)). Hibana reports 26-43% more at temperature 1.
 - **Evidence against:** [a comparison](https://arxiv.org/abs/2607.08690) that included Qwen3.5-27B with its MTP layer found that most lenient rules made answers worse and longer. Only rules that stay close to the main model's own probabilities were useful. The rule above is of that kind.
 - **Patch:** [`sampling.cpp` lines 698-730](https://github.com/ggml-org/llama.cpp/blob/b13683/common/sampling.cpp#L698-L730).
@@ -120,9 +120,9 @@ Order: effect on the median, then the chance that it works, then effort. Token n
 - **Test, 20 minutes, valid while clamped:** compare the two logged runs wherever both start a round at the same token. How often was at least one first guess right?
 - **Could fail because** the second helper costs about as much as it brings. That is what I expect.
 
-### 7. Set the number of guesses by price (mostly yours)
+### 7. Set the number of guesses by price (mostly in the plan already)
 
-- **New here is only the calculation for your sweeps.** A guess is worth it if its chance of being used is higher than its cost times the current tokens per pass:
+- **New here is only the calculation for the planned sweeps.** A guess is worth it if its chance of being used is higher than its cost times the current tokens per pass:
 
 | Draft | Minimum chance of being used | Suggested start on prose |
 |---|---|---|
@@ -147,9 +147,9 @@ Order: effect on the median, then the chance that it works, then effort. Token n
 - The log then shows the draft's top three candidates with their probabilities for every guess. The response shows the 9B's own top ten for every token, [also for drafted ones](https://github.com/ggml-org/llama.cpp/blob/b13683/tools/server/server-context.cpp#L5456).
 - Only counts and probabilities are used, so it is valid while the CPU is clamped.
 
-**For your T1:** include 4, 8, 9, 16, 32 and 33 tokens. The [Vulkan code](https://github.com/ggml-org/llama.cpp/blob/b13683/ggml/src/ggml-vulkan/ggml-vulkan-types.h#L456) changes its method after 8 tokens, and by my reading again after 32.
+**For test T1:** include 4, 8, 9, 16, 32 and 33 tokens. The [Vulkan code](https://github.com/ggml-org/llama.cpp/blob/b13683/ggml/src/ggml-vulkan/ggml-vulkan-types.h#L456) changes its method after 8 tokens, and by my reading again after 32.
 
-## Already yours
+## Already in the plan
 
 - Cost of small passes and break-even (T1, T2), and the Vulkan switches K3-K5
 - Guess counts and confidence limit (rows 5 and 18), which is most of idea 7

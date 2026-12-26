@@ -1,7 +1,7 @@
 """Writes to so many MiB of new memory once. They are free again when this program ends, which is why it is a program of its own. bench.py
 starts it before every run whose speed counts, see check_memory() there.
 
-    python -I -B bench\\fill_ram.py 14336
+    python -I -B bench\\fill_ram.py 10240
 """
 import ctypes
 import sys

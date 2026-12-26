@@ -291,13 +291,15 @@ class Configuration(Folder):
         draft, mode = {"args", "draft_model"}, {"mode", "prompt_set"}
         allowed = {
             1: [{"args"}], 2: [{"args"}, {"args", "n_prompt"}],
-            3: [{"args"}, {"args", "n_prompt", "n_gen", "n_depth"}, {"n_prompt", "n_gen", "repetitions"}],
+            3: [{"args"}, {"args", "n_prompt", "n_gen", "n_depth"}, {"n_prompt", "n_gen", "repetitions"}], 4: [set()],
             5: [{"args"}, draft, {"args", "prompt_set"}, {"env"}], 6: [{"args"}, draft], 7: [{"args"}, {"prompt_set", "fresh_server", "request_limit_s"}], 8: [{"args"}],
             9: [{"parallel"}, mode], 11: [{"build", "env"}, {"args"}, {"env"}, {"env", "prompt_set"}, {"n_prompt", "n_gen", "repetitions"}],
-            15: [{"engine", "build", "model", "track", "args"}, {"args"}, {"draft_model", "guesses"}], 13: [{"args"}, {"env"}, {"model", "track"}], 16: [{"caching"}, {"disk_cache"}, mode | {"max_tokens"}],
-            17: [{"args"}], 19: [{"model", "track"}], 20: [{"args"}, draft, {"draft_model"}], 21: [{"args"}, draft], 22: [{"args"}],
+            15: [{"engine", "build", "model", "track", "args"}, {"args"}, {"draft_model", "guesses"}], 13: [{"args"}, {"env"}, {"model", "track"}],
+            16: [{"caching"}, {"disk_cache"}, mode | {"max_tokens"}, draft], 17: [{"args"}, {"n_prompt", "n_depth"}],
+            19: [{"model", "track"}, {"n_prompt", "n_gen", "repetitions"}], 20: [{"args"}, draft, {"draft_model"}], 21: [{"args"}, draft], 22: [{"args"}],
             23: [{"args"}, mode | {"max_tokens"}], 24: [{"args"}, {"context"}, {"prompt_set", "context"}, {"n_prompt", "n_depth"}],
-            25: [{"build", "args"}], 26: [{"args"}, {"env"}], 27: [{"build", "env"}, {"build", "env", "args"}, draft], 28: [{"args"}, draft],
+            25: [{"build", "args"}, {"build", "args", "env"}, {"env"}], 26: [{"args"}, {"env"}],
+            27: [{"build", "env"}, {"build", "env", "args"}, draft, {"n_prompt", "n_gen", "repetitions"}], 28: [{"args"}, draft],
             29: [{"args"}, mode | {"context", "max_tokens"}]}
         for name, run in CONFIG["runs"].items():
             if run["base"]:
@@ -1376,11 +1378,32 @@ class Comparing(Folder):
         self.assertIn(f"WARNING: {records[2]['run_id']} began although its probe took 177.3 ms per pass, normal is up to 176. ", warnings[0])
         self.assertEqual({key for key in c if c[key] != earlier[key]}, {"checks"}, "the figures and the verdict stay as they are")
 
-    def test_runs_must_alternate(self):
-        for plan, rounds in (("aabb", 1), ("aaabbb", 1), ("bababa", 2), ("ab ab ab bba", 3)):
+    def test_every_round_needs_a_baseline_run_of_its_own(self):
+        """That one may come right before or right after the run of B, because a list may be in a mirrored order, such as A B C B A."""
+        for plan, rounds, left_over in (("aabb", 1, 1), ("aaabbb", 1, 2), ("ab ab ab bba", 4, 1), ("abbba", 2, 1), ("abba", 2, 0), ("abba aba", 3, 0),
+                                        ("bababa", 3, 0)):
             c = self.compare(self.session(plan))
-            self.assertEqual((c["rounds"], c["metrics"]["gen_tps"]["verdict"]), (rounds, {1: "indicative", 2: "inconclusive", 3: "faster"}[rounds]), plan)
-            self.assertIn("adds no round", self.report)
+            self.assertEqual((c["rounds"], c["metrics"]["gen_tps"]["verdict"]), (rounds, {1: "indicative", 2: "inconclusive"}.get(rounds, "faster")), plan)
+            self.assertEqual(self.report.count("adds no round"), left_over, plan)
+
+    def test_the_baseline_opens_every_round_and_the_others_turn_around(self):
+        for runs, rounds, again, order in (("abc", 1, 0, "abc"), ("abc", 1, 1, "abca"), ("abc", 2, 1, "abcacba"), ("abc", 3, 1, "abcacbabca"),
+                                           ("abc", 4, 1, "abcacbabcacba"), ("abc", 3, 0, "abcacbabc"), ("abc", 1, 2, "abcab"), ("abc", 2, 2, "abcabcab"),
+                                           ("abcd", 2, 2, "abcdabdcab"), ("ab", 3, 1, "abababa")):
+            self.assertEqual("".join(compare.in_turns(list(runs), rounds, again)), order)
+        order = compare.in_turns(list("abc"), 3, 1)
+        middle = [statistics.median(n for n, x in enumerate(order) if x == name) for name in "abc"]
+        self.assertLessEqual(max(middle) - min(middle), 1, "a laptop that gets steadily slower favours none of them")
+        for other in "bc":  # and "compare" finds all rounds in it
+            c = self.compare(self.session("".join(order)), other=other)
+            self.assertEqual((c["rounds"], c["metrics"]["gen_tps"]["verdict"], c["notes"]), (3, "faster", []), other)
+
+    def test_less_than_3_percent_always_counts_as_noise(self):
+        """Baseline runs that agree by luck must not turn a tiny difference into a gain."""
+        for b, verdict in ((10.25, "no effect"), (9.75, "no effect"), (10.35, "faster"), (9.65, "slower")):
+            writing = self.compare(self.rounds(b=b, scatter=0.0))["metrics"]["gen_tps"]
+            self.assertEqual((writing["verdict"], {r["verdict"] for r in writing["rows"]}, writing["noise"]), (verdict, {verdict}, 0), b)
+            self.assertEqual(round(writing["smallest"], 6), 1.03)
 
     def test_five_setups_with_a_failed_and_repeated_run(self):
         plan = "abcde aBcde abcde a ba"
@@ -1404,8 +1427,9 @@ class Comparing(Folder):
             self.assertEqual((c["rounds"], round(c["metrics"]["gen_tps"]["drift"], 6)), (3, drift))
             self.assertIn(text, self.report)
 
-    def test_a_failed_baseline_costs_only_its_own_round(self):
-        for plan, rounds, rerun in (("ab Ab ab a", 2, True), ("ab Ab ab ab a", 3, True), ("ab ab ab A", 3, False), ("ab ab ab Aa", 3, True)):
+    def test_a_failed_baseline_costs_no_round_if_another_one_is_next_to_it(self):
+        for plan, rounds, rerun in (("ab Ab ab a", 3, True), ("ab Ab ab ab a", 4, True), ("ab ab ab A", 3, False), ("ab ab ab Aa", 3, True),
+                                    ("ab bA ab a", 3, True), ("ab bA", 1, False)):
             self.assertEqual(self.compare(self.session(plan))["rounds"], rounds, plan)
             self.assertEqual("not rerun at the end" not in self.report, rerun, plan)
 
@@ -1626,7 +1650,7 @@ class Comparing(Folder):
         self.assertEqual((c["rounds"], c["metrics"]["gen_tps"]["verdict"]), (3, "faster"))
         named = f"own build, changed code: x.dll {'d' * 16}, active: MAX=16"
         why = "the difference cannot be credited to the patch, because the two sides do not use the same DLL"
-        for text in ("changed: MAX: not set -> 16\n", "changed: build: llama_cpp -> own\n", f"B is our {named}\n", f"{why}\n", "control: our build with every change switched off against the official one, t -> c: writing 1.02x, inconclusive "
+        for text in ("changed: MAX: not set -> 16\n", "changed: build: llama_cpp -> own\n", f"B is our {named}\n", f"{why}\n", "control: our build with every change switched off against the official one, t -> c: writing 1.02x, no effect "
                      "(code 1.02x, factual 1.02x, summary 1.02x); reading 1.00x, no effect"):
             self.assertIn(text, self.report)
         self.assertEqual(self.report.count(f"| {named} | {why}"), 2, "beside every verdict")
@@ -2656,9 +2680,9 @@ class Filling(unittest.TestCase):
 
     def test_how_much_is_filled(self):
         program = str(bench.BENCH / "fill_ram.py")
-        for free, mib in ((30000.0, 14336), (10000.5, 7952), (2048.0, 0), (1000.0, 0)):
+        for free, mib in ((30000.0, 14336), (20000.5, 9760), (10240.0, 0), (1000.0, 0)):
             with self.subTest(free=free):
-                self.assertEqual(self.fill(free), (mib, [[program, str(mib)]] if mib else []), "2 GiB stay free for other programs")
+                self.assertEqual(self.fill(free), (mib, [[program, str(mib)]] if mib else []), "10 GiB stay free for other programs")
 
     def test_a_fault_while_filling(self):
         for outcome, reason in (({"return_value": SimpleNamespace(returncode=1, stderr="OSError: no room\n")}, "^filling the RAM failed: OSError: no room$"),
@@ -2767,6 +2791,25 @@ class RunMemory(Lab):
         for text in ("1 alternating round(s)", f"skipped, because the harness marked it as failed or invalid: {slow['run_id']}: slow memory: a pass of 4 tokens"):
             self.assertIn(text, self.out.getvalue())
         self.assertNotIn("by hand", self.out.getvalue())
+
+    def test_a_session_started_by_hand_repeats_a_slow_run_once(self):
+        """As the lists do it: the first run counts only with normal memory, the second one in any case."""
+        times, launch = {"server-default": [175.0, 175.0, 175.0], "server-gpu": [190.0, 191.0, 192.0]}, Standin.launch
+
+        def hook(engine, cmd):
+            engine.run = {**engine.run, "env": {**engine.run["env"], "LLAMA_FAKE_PASS_MS": str(times[engine.run["name"]].pop(0))}}
+            launch(engine, cmd)
+        with mock.patch.object(Standin, "launch", hook):
+            self.assertEqual(self.main("run", "server-default", "server-gpu", "--rerun-first"), 0, self.out.getvalue())
+            self.assertIn("\n3 ok, 0 failed\n", self.out.getvalue())
+            self.assertEqual([(r["run"], r["status"]) for r in self.summary("standard")], [("server-default", "ok"), ("server-gpu", "failed"),
+                                                                                           ("server-gpu", "ok"), ("server-default", "ok")])
+            self.assertEqual(self.main("compare", "server-default", "server-gpu"), 0, self.out.getvalue())
+            for text in ("1 alternating round(s)", "slow memory: a pass of 4 tokens took 191.0 ms"):
+                self.assertIn(text, self.out.getvalue())
+            self.assertEqual(self.main("run", "server-gpu", "--cooldown-limit", "0"), 0, self.out.getvalue())  # only counts tokens, so it never comes again
+        self.assertEqual([r["status"] for r in self.summary("standard")][4:], ["ok"])
+        self.assertEqual(times, {"server-default": [175.0], "server-gpu": []})
 
     def test_what_has_no_passes_to_check(self):
         for name, options in (("server-cpu", {}), ("bench-cpu", {"tps": 5000}), ("ovms-gpu", {})):  # their logs name no weights on this GPU
@@ -3010,6 +3053,11 @@ class RunCommands(Lab):
             self.assertIn(text, report)
         self.assertIn("GPU while busy: A 1950 MHz, slower than normal 0% of the time | B 1950 MHz", report)
         self.assertEqual(self.main("compare", "server-default", "server-gpu"), 1)
+
+    def test_three_setups_in_two_rounds(self):
+        a, b, c = names = ("server-default", "server-cpu", "server-gpu")
+        self.assertEqual(self.main("run", *names, "--rounds", "2", "--rerun-first", "--set", "short", "--cooldown-limit", "1"), 0, self.out.getvalue())
+        self.assertEqual([r["run"] for r in self.summary("standard")], [a, b, c, a, c, b, a])
 
     def test_adding_runs_to_an_earlier_session(self):
         quick = ("--set", "short", "--cooldown-limit", "1")

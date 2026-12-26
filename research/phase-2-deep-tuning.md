@@ -34,9 +34,9 @@ Phase 1 settings, exact flags and downloads are in `phase-1-checklist.md`. Kerne
 | KV cache | The model's notes about the chat so far. They grow with every token |
 | Running state | A second kind of memory in this model. 24 of its 32 layers keep one fixed-size summary, about 50 MiB, that cannot be rewound |
 | Snapshot | A saved copy of the running state. llama.cpp calls it a context checkpoint |
-| First-token wait | Time until the first word appears, like time to first byte |
+| First-token wait | Time until the first word appears |
 | Reference run | The default settings, rerun between candidates to catch drift |
-| Held-out prompts | Prompts the search never sees, like a test set kept out of your fixtures |
+| Held-out prompts | Prompts that the search never sees. They show whether a result also holds for new prompts |
 | Matrix units (XMX) | GPU hardware for multiplying large tables of numbers. **Our GPU has none** |
 
 ## 3. What the first baseline run already shows
@@ -202,7 +202,7 @@ Never use `ignore_eos` to force long answers. The model starts repeating itself,
 | Stage | What happens | Launches |
 |---|---|---|
 | 0. Measure the noise | The same settings under two names, 8 on the GPU and 8 on the CPU | 16 |
-| 1. Cheap screening | 24 mixtures per device, plus 7 references each. A fixed pattern turns 11 settings on or off, like testing 11 feature flags in one A/B test | 62 |
+| 1. Cheap screening | 24 mixtures per device, plus 7 references each. A fixed pattern turns 11 settings on or off, so that one set of runs tests all of them | 62 |
 | 2. Drop the weak | 16 candidates once, the best 8 twice, the best 4 four times, plus 15 references. Candidates are the best mixtures, their neighbours, the predicted best, and random mixtures | 63 |
 | 3. Confirm | 3 finalists and the reference, 6 rounds in random order, on held-out prompts | 24 |
 | 4. Ablation | The winner with one setting removed at a time, up to 6 settings, 4 rounds | 28 |

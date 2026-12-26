@@ -27,6 +27,7 @@ python bench\engine_checks.py                                                  #
 | Option | Effect |
 |---|---|
 | `--set NAME` | Another prompt set: `five` (our own prompts, twice each) to scan drafting settings, `short` for quick scans, `code-reasoning` (8 prompts) to count accepted guesses, `long` |
+| `--rounds N` | Goes through the list N times. The first run opens every round, and in every second round the others come in reverse order, so that no setup always gets the warmer laptop: A B C, A C B. With `--rerun-first`, the first run also closes the session |
 | `--final` | Uses the held-out prompts. Only to confirm a finished choice, never while tuning |
 | `--smoke` | Uses the tiny model, to see whether the engine accepts the flags. Not a result |
 | `--session ID` | Adds the runs to an earlier session, to repeat a failed run or to go on after a break. Refused if the harness or the settings have changed since |
@@ -52,6 +53,7 @@ python bench\bench.py headline server-default+thinking WINNER+thinking --rounds 
 ```
 
 - **`headline`** first writes for 5 minutes without counting. Then it goes through the 20 prompts for at least 25 minutes, or 160 with thinking on, until each was answered at least once. The laptop gets slower with time, so `compare` refuses headline runs with different times, and nobody can add such a run to a session. The speed of a prompt is its tokens divided by their writing time, over all its answers. The headline figure is the median of the 20 speedups. Drafting that remembers earlier answers cannot be measured this way, because it needs a new server for each answer.
+- **The final confirmation can also run as a block of a list,** with `kind = "headline"`, `rounds = 3` and `final = true` (`results/phase-1/session.py`). That avoids the time from 03:30 to 04:20, when Windows may scan for viruses, and remembers what is done. If one of its runs is ended from outside, the whole block begins afresh.
 - **`exam`** shows whether the setup still answers as well as `server-default`; see "The exam" below. The final confirmation needs it.
 - **`ties`:** drafting shifts the last decimals of the engine's arithmetic. If two words are almost equally likely, that is enough to pick the other one, and the rest of the answer differs, too. This check asks the plain setup how close its two likeliest words were where the answers first differ. A small gap is harmless. After an exam, it runs by itself for every wrong answer.
 - **The variations `random` and `long`** use our own five prompts, and one round counts as "indicative only". `random` uses the model card's settings, but without its presence penalty. `thinking` is a comparison of its own:
@@ -98,13 +100,13 @@ python bench\bench.py compare server-default+thinking server-igpu-dflash+thinkin
 
 - **Refused:** on battery, with a closed lid, while another `llama-*.exe` or `ovms.exe` runs, or while somebody else's `engines/IN-USE.txt` exists.
 - **Then it waits** until thermal zone TZS0 is at most 52 °C, TZS1 at most 45 °C and the processor under 5% busy, all for 10 seconds. After 25 minutes it starts anyway, with a warning and `started_warm` in the results. `watched_run.py` uses the same rule but starts nothing after 20 minutes.
-- **Every run whose speed counts also gets a check of the memory first.** On 25 December, some runs on the GPU turned out to be 5 to 15% slower from their first second on (`research/stops.md`). The likely reason is that the free memory was broken up into small pages. Filling the RAM once repaired it. So these steps are the same for every setup, `server-cpu` and OpenVINO included:
-  1. `fill_ram.py` writes to 14 GiB of RAM once and gives them back. 2 GiB always stay free for other programs.
+- **Every run whose speed counts also gets a check of the memory first.** On 25 December, some runs on the GPU turned out to be 5 to 15% slower from their first second on (`research/stops.md`). The likely reason is that the free memory was broken up into small pages. **Nobody has shown yet that filling the RAM repairs that:** in the only test (E099), the lasting slowdown was already gone, and filling only removed a short one in the first 4 to 5 seconds after loading. So the probe decides, not the filling. These steps are the same for every setup, `server-cpu` and OpenVINO included:
+  1. `fill_ram.py` writes to a part of the free RAM once and gives it back: at most 14 GiB, and 10 GiB always stay free for other programs. On this laptop, that makes about 10 GiB.
   2. After the wait for a cool laptop, the official `llama-bench` times 40 passes of 4 tokens with the 9B on the GPU (the probe).
   3. What counts is the time that only one in eight of the last 20 passes stays below. A load that is slow only in its first 25 passes or so does no harm to a long run, and another program that is busy for a moment slows down only some passes. Slow memory makes every pass longer, by at least 4.4% in the official session. 172 to 175 ms are normal. If it is above 176 ms, all of this happens again. After three slow probes, the run has failed. Nothing of the setup has been started by then, so nobody can pick runs by their result.
   4. After the probe, it waits for the start temperature once more, at least 20 seconds.
 - **No probe** for the ten questions, the exam, the near-tie check, runs with `--cooldown-limit 0` and smoke tests. If a run starts its engine several times, there is only one probe, because the state of the memory lasted from one load to the next.
-- **After a run, its own log shows whether it had slow memory after all,** because the probe loaded the model itself. The server reads the last 4 tokens of every prompt in a pass of their own. The harness takes the time that only one in eight of these passes stays below, and compares it with the normal value of the same setup: 175.0 ms for `server-default`, 176.3 for `server-igpu-dflash`, 178.9 for `server-igpu-mtp45k-n3` and for every other setup. If the passes took over 2% longer, the run gets a warning. In the lists of `results/phase-1/session.py`, such a run is repeated once, right away, whatever its speed was. Then the first record says `failed` and `"repeated": true`, and `compare` skips it. The second run counts in any case. This check only exists for timed runs of `llama-server` with the 9B's usual file on the GPU, because no normal value is known for the others.
+- **After a run, its own log shows whether it had slow memory after all,** because the probe loaded the model itself. The server reads the last 4 tokens of every prompt in a pass of their own. The harness takes the time that only one in eight of these passes stays below, and compares it with the normal value of the same setup: 175.0 ms for `server-default`, 176.3 for `server-igpu-dflash`, 178.9 for `server-igpu-mtp45k-n3` and for every other setup. If the passes took over 2% longer, the run is repeated once, right away, whatever its speed was. Then the first record says `failed` and `"repeated": true`, and `compare` skips it. The second run counts in any case, with a warning if it was slow as well. With `--cooldown-limit 0`, there is only the warning. This check only exists for timed runs of `llama-server` with the 9B's usual file on the GPU, because no normal value is known for the others.
 
 **The lid:** while it is closed, this laptop holds the whole chip at about 8 W instead of 28 W. On 24 December that ended within two seconds after the lid was opened. So real runs also stop if it closes. Smoke tests only warn.
 
@@ -188,8 +190,8 @@ All setups with a narrow fail get the same second questions.
 
 By the rules in `experiments/RULES.md`:
 
-- **Confirmed** needs three alternating rounds, ranges that do not overlap, and a gap larger than identical baseline runs were apart in the same session.
-- **A round** is a finished run of the other setup with at least one finished baseline run since that setup's finished run before. So a failed run that is repeated later, or an extra baseline before a break, costs no other round. Every finished run counts for the speeds, the spread and the drift.
+- **Confirmed** needs three alternating rounds, ranges that do not overlap, and a gap larger than identical baseline runs were apart in the same session. The gap also has to be at least 3%, because less always counts as noise.
+- **A round** is a finished run of the other setup and a finished baseline run right before or after it. Further setups may lie in between, and every run belongs to one round only. So A B C B A holds two rounds for B and one for C, and a failed run that is repeated later, or an extra baseline before a break, costs no other round. Every finished run counts for the speeds, the spread and the drift.
 - **Warnings:** the report lists every warning of the compared runs, with the name of the run. They do not change the verdict, so read them.
 - **The probe:** the report shows for every run how long a pass of the probe took right before it. It warns if there was none, as in all runs before 25 December 2026, or if it was too slow. This does not change the verdict either.
 - **Skipped** are only runs that the harness itself marked as failed or invalid. The report names each with its reason, including runs that somebody stopped. On the held-out prompts, a stopped run blocks the comparison: the final figure must not rest on an interrupted session. If a run was taken out by hand, so that its record is gone or its status differs from the summary table, nothing in that comparison is confirmed.
@@ -212,7 +214,7 @@ Until 24 December 2026, a session was discarded if the baseline moved more than 
 | 4.8% | 44% | 54% / 99% | 0.1% / 0.1% |
 | 2.4% | 13% | 85% / 100% | 0% / 0% |
 
-So the old rule mostly threw away good sessions. It prevented a few false gains, but only by discarding nearly everything. The real protection is that a gain has to exceed the spread of all baseline runs, and that every winner is measured again. Columns 2 and 4 are for a setting without any effect, 4,000 sessions each; column 3 has 400.
+So the old rule mostly threw away good sessions. It prevented a few false gains, but only by discarding nearly everything. The real protection is that a gain has to exceed the spread of all baseline runs, and that every winner is measured again. Columns 2 and 4 are for a setting without any effect, 4,000 sessions each; column 3 has 400. Since 25 December 2026, less than 3% always counts as noise. Simulated again with that rule, all figures in this table stay the same.
 
 ### Tokens per drafting round
 

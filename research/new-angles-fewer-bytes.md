@@ -56,7 +56,7 @@
 
 ### 3. An index for the small copy
 
-**How it works:** as in a database, the 248,320 rows form about 15,500 groups of 16 similar ones. The processor scores one centre per group, then only the rows of the best groups, and only for the 3.59 places that count. The graphics unit no longer reads the small copy.
+**How it works:** the 248,320 rows form about 15,500 groups of 16 similar ones. The processor scores one centre per group, then only the rows of the best groups, and only for the 3.59 places that count. The graphics unit no longer reads the small copy.
 
 - **Bytes:** 143 MB become 43: 9 for the centres and 9.4 per place, if 6.6% of the rows are read. From 28% on, nothing is saved. The graphics unit works 6.7 ms less, the processor 3.2 ms more.
 - **Against it:** FlashHead, the closest published method, reads 6.4% of the rows and keeps the best token in 97-100% of cases, depending on the model (documented). N10 needs at least 99.95% and no hard miss.

@@ -73,7 +73,9 @@ LOW_POWER_W = 10  # with a closed lid, this laptop holds the whole chip at about
 PASS_MS = 176  # the limit for the probe, see check_memory(). Normal are 172 to 175 ms, by the measure of lowest()
 PROBES = 3  # at most, then the run has failed
 LAST = 20  # of its 40 passes decide. A load that is slow only in its first 25 passes or so does no harm to a long run
-FILL_MIB, LEAVE_MIB = 14336, 2048  # so much RAM is filled once, but so much always stays free for other programs
+# So much RAM is filled once, but so much always stays free for other programs. With only 2 GiB left free, a running program was ended from outside on
+# 25 December 2026 because the RAM was nearly full, so since then it is 10 GiB
+FILL_MIB, LEAVE_MIB = 14336, 10240
 REST_S = 10  # after the probe. With the STEADY_S that every wait takes at least, that makes 20 s
 PROBE_LIMIT_S = 120  # it usually takes about 12 s
 # The probe is the same for every setup: 40 passes of 4 tokens, with the flags of engines/patches/passes.py
@@ -1243,8 +1245,8 @@ def check_memory(cfg, run, rec):
 
 def check_passes(rec, log, repeat_slow):
     """Did this run have slow memory? The probe before it loaded the model itself, so it cannot tell for sure. Only for timed runs with the 9B on
-    the GPU: for other files and for the processor, no normal value is known. repeat_slow: such a run does not count, because session.py
-    repeats it at once. Otherwise it counts, with a warning. Its writing speed plays no part in this."""
+    the GPU: for other files and for the processor, no normal value is known. repeat_slow: such a run does not count, because it is repeated at
+    once. Otherwise it counts, with a warning. Its writing speed plays no part in this."""
     run = rec["config"]
     if (rec["kind"] not in ("standard", "headline") or run["engine"] != "llama-server" or run["model"] != "main"
             or rec["model_buffers_mib"].get("Vulkan0", 0) < ON_GPU_MIB):
@@ -2156,6 +2158,14 @@ def headline_problem(run):
     return None
 
 
+def final_problem(cfg, run):
+    """Why this run cannot use the held-out prompts, or None."""
+    missing = [p for p in cfg["prompt_sets"][run["prompt_set"]] if not (BENCH / "prompts" / HELD_OUT / f"{p}.txt").is_file()]
+    if run["engine"] != "llama-server" or run["mode"] not in ("standard", "parallel") or missing:
+        return f"there are no held-out prompts for {run['name']}"
+    return None
+
+
 def tie_job(raw, name_a, name_b, session):
     """(run, answers) for the near-tie check of two finished runs. The plain setup starts with the settings of its record."""
     records, session = compare.load(raw, [name_a, name_b], session)
@@ -2533,7 +2543,7 @@ def main(argv=None):
                       help="longest wait for a cool and quiet laptop in seconds, instead of the config value")
     order = argparse.ArgumentParser(add_help=False)
     order.add_argument("names", nargs="+")
-    order.add_argument("--rounds", type=int, default=1, help="repeat the whole list, in the order A B A B")
+    order.add_argument("--rounds", type=int, default=1, help="repeat the whole list, every second time with all but the first in reverse order: A B C A C B A B C")
     order.add_argument("--rerun-first", action="store_true", help="run the first name once more at the end")
     order.add_argument("--session", metavar="ID", help="add the runs to this earlier session: to repeat a failed run, or to go on after a break")
     order.add_argument("--final", action="store_true", help="use the held-out prompts; only to confirm a finished choice")
@@ -2601,14 +2611,12 @@ def main(argv=None):
             problem = headline_problem(r) if kind else None
             if problem:
                 ap.error(f"{r['name']}: {problem}")
-            missing = [p for p in cfg["prompt_sets"][r["prompt_set"]] if not (BENCH / "prompts" / HELD_OUT / f"{p}.txt").is_file()]
-            if a.final and (r["engine"] != "llama-server" or r["mode"] not in ("standard", "parallel") or missing):
-                ap.error(f"--final: there are no held-out prompts for {r['name']}")
+            if a.final and final_problem(cfg, r):
+                ap.error(f"--final: {final_problem(cfg, r)}")
         problem = a.session and join_problem(cfg, runs, a.session, raw_folder(cfg["models"][runs[0]["model"]].get("smoke")), a.final, kind)
         if problem:
             ap.error(f"--session: {problem}")
-        jobs = [(r, None) for r in runs] * a.rounds
-        jobs += jobs[:1] if a.rerun_first else []
+        jobs = [(r, None) for r in compare.in_turns(runs, a.rounds, int(a.rerun_first))]
     if a.cmd == "quality":
         runs, jobs = [smoke_version(cfg, r) if a.smoke else r for r in runs], []
         for r in runs:
@@ -2647,7 +2655,9 @@ def main(argv=None):
                         raw = raw_folder(m.get("smoke"))
                         against = {"name": which, "references": exam.references(raw, m["sha256"], which)}
                     final = against["final"] if a.cmd == "ties" else getattr(a, "final", False)
-                    rec = execute(cfg, run, session, kind, final, against)
+                    rec = execute(cfg, run, session, kind, final, against, repeat_slow=needs_probe(run, kind, a.smoke))
+                    if rec["repeated"]:  # slow memory. The second run counts in any case, see experiments/RULES.md
+                        rec = execute(cfg, run, session, kind, final, against)
                     ok = rec["status"] == "ok"
                     if ok and a.cmd == "exam" and rec["exam"].get("wrong"):  # the verdict stands; this looks for the reasons
                         plain, against = exam_tie_job(raw, exam.GPU, run["name"])

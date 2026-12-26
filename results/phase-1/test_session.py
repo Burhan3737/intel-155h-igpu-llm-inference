@@ -32,6 +32,7 @@ import winsys  # noqa: E402
 
 HERE, ROOT = session.HERE, session.ROOT
 BLOCKS = session.load_blocks()
+NOW = [b for b in BLOCKS if "later" not in b]  # the others start only if their name is given
 NIGHT = ROOT / "results/e047-e048"
 PLAN = (HERE / "plan.md").read_text(encoding="utf-8")
 LEDGER = (ROOT / "experiments/LEDGER.md").read_text(encoding="utf-8")
@@ -52,6 +53,16 @@ def full_config(folder):
     return bench.load_config(path), wanted
 
 
+def section(title):
+    """This part of the plan, up to the next heading of the same level."""
+    return PLAN.split(f"\n## {title}", 1)[1].split("\n## ", 1)[0]
+
+
+def named_in(title):
+    """The runs in the first column of the tables of this part."""
+    return {name for cell in re.findall(r"^\| ([^|]+) \|", section(title), re.M) for name in re.findall(r"`([\w-]+)`", cell)}
+
+
 def bench_tests(run):
     """The tests of a llama-bench run: (kind, tokens, tokens already in the chat)."""
     return {(key, n, depth) for key in ("n_prompt", "n_gen") for n in run.get(key) or [] for depth in run.get("n_depth") or [0]}
@@ -69,7 +80,7 @@ class Lists(test_bench.Folder):
         self.assertEqual(len({b["id"] for b in BLOCKS}), len(BLOCKS))
         for b in BLOCKS:
             todo = session.steps(b)
-            self.assertLessEqual(session.minutes(b), 120, b["id"])
+            self.assertLessEqual(session.minutes(b), 300 if b.get("rounds", 1) > 2 else 120, b["id"])
             self.assertEqual(todo[0]["run"], todo[session.timed(b) - b.get("baselines", 1)]["run"], "the baseline comes again")
             self.assertGreater(session.timed(b), 2)
             for s in todo[:session.timed(b)]:
@@ -93,16 +104,16 @@ class Lists(test_bench.Folder):
 
     def test_the_new_entries_are_all_used(self):
         self.assertGreater(len(self.new), 5)
-        used, by_hand = {r["run"] for b in BLOCKS for r in b["runs"]}, PLAN.split("## Row 4", 1)[1].split("\n## ", 1)[0]
+        used, by_hand = {r["run"] for b in BLOCKS for r in b["runs"]} | named_in("What waits"), section("Row 4")
         self.assertEqual([n for n in self.new if n not in used and not re.search(rf" {n} ", by_hand)], [])
 
     def test_the_plan_shows_this_list(self):
-        self.assertTrue(session.overview(BLOCKS) in PLAN, "the table in plan.md is not the current one")
+        self.assertTrue(session.overview(NOW) in PLAN, session.overview(NOW))
 
     def test_the_first_contact_with_a_real_engine(self):
         """The command in the plan covers every flag that is marked as untried, except those that need a real helper."""
         names = re.search(r"bench\.py run ([^\n]+) --smoke", PLAN)[1].split()
-        used = {s["run"] for b in BLOCKS for s in session.steps(b)}
+        used = {s["run"] for b in NOW for s in session.steps(b)}
         self.assertEqual(set(names) - used, set())
 
         def flags(name):
@@ -113,14 +124,15 @@ class Lists(test_bench.Folder):
         self.assertEqual({x for x in later if f"`{x}`" not in PLAN.split("## Start", 1)[0]}, set())
 
     def test_nothing_is_left_out_silently(self):
-        """Every entry of Phase 1 is in a block or named in the plan's list of what is left out."""
-        left_out = PLAN.split("## Left out", 1)[1].split("\n## ", 1)[0]
-        named = {name for cell in re.findall(r"^\| ([^|]+) \|", left_out, re.M) for name in re.findall(r"`([\w-]+)`", cell)}
-        used = {s["run"] for b in BLOCKS for s in session.steps(b)}
+        """Every entry of Phase 1 is in a block, or the plan says why it waits or is left out."""
+        waits, left_out = named_in("What waits"), named_in("Left out")
+        used = {s["run"] for b in BLOCKS for s in session.steps(b)}  # the blocks that wait are among them
         entries = {name for name, run in self.cfg["runs"].items() if run.get("row") in ROWS - {4}}  # row 4 is done by hand
-        self.assertEqual(entries - used - named, set())
-        self.assertEqual(named & used, set(), "both left out and in a block")
-        self.assertEqual(named - entries, set(), "unknown names")
+        self.assertEqual(entries - used - waits - left_out, set())
+        self.assertEqual((waits & left_out, (waits | left_out) & used), (set(), set()), "named twice, or named and still in a block")
+        self.assertEqual((waits | left_out) - entries, set(), "unknown names")
+        blocks = dict(re.findall(r"^\| ([\w-]+) \| (\d+) \|", section("What waits"), re.M))
+        self.assertEqual(blocks, {b["id"]: f"{session.minutes(b):.0f}" for b in BLOCKS if b not in NOW}, "the blocks that wait, with their minutes")
         self.assertEqual({row for row in ROWS if not re.search(rf"^\| {row}(, K\d)? \|", PLAN, re.M)}, set(), "rows that the plan does not mention")
 
     def test_every_block_has_its_predictions(self):
@@ -254,6 +266,19 @@ class Work(Calls):
         self.assertIsNone(self.state("b"))
         self.assertIsNotNone(self.state("a"))
         self.assertEqual(self.go("--again"), 3, "never everything at once")
+
+    def test_a_block_that_waits_starts_only_by_its_name(self):
+        (self.here / "blocks.toml").write_text(SMALL.replace('title = "Second"\n', 'title = "Second"\nlater = "a result of block a"\n'), encoding="utf-8")
+        self.assertEqual(self.go("--list"), 0)
+        self.assertIn("\nWaiting, starts only if its name is given: b (8 minutes). For: a result of block a\n", self.out.getvalue())
+        self.assertNotIn("| b |", self.out.getvalue())
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+        self.assertEqual((bool(self.state("a")["done"]), self.state("b")), (True, None))
+        self.assertEqual(self.go("b"), 0, self.out.getvalue())
+        self.assertEqual(len(self.ran("b")), 7)
+        self.assertEqual(self.go("--list", "b"), 0)
+        self.assertIn("| b |", self.out.getvalue())
+        self.assertNotIn("Waiting", self.out.getvalue())
 
     def test_stops_after_the_current_run_and_goes_on_later(self):
         self.during("server-fa-off", lambda _: (self.here / "STOP").touch())
@@ -434,6 +459,36 @@ runs = [{ run = "server-default", min = 1 }, { run = "server-fa-off", min = 1 },
         self.assertEqual([x[0] for x in self.ran("a")], [0, 1, 2, 3, 4, 5])
         kept = json.loads((self.here / "state.json").read_text(encoding="utf-8"))["earlier"]
         self.assertEqual([(k["id"], k["session"], len(k["runs"])) for k in kept], [("a", first, 2)])
+
+    def test_a_block_with_held_out_prompts(self):
+        """Its result must not rest on an interrupted session. So after a run that was ended from outside, the block begins afresh."""
+        only_a = SMALL.split("quality = [")[0].replace('set = "short"\n', 'set = "short"\nfinal = true\n')
+        (self.here / "blocks.toml").write_text(only_a, encoding="utf-8")
+        self.cfg["runs"]["server-fa-off"]["env"]["LLAMA_FAKE_TPS"] = "30"  # more than a second per answer
+        self.during("server-fa-off", lambda _: threading.Timer(2, lambda: (self.here / "STOP").write_text("now", encoding="utf-8")).start())
+        self.assertEqual(self.go(), 1)
+        self.assertIn("STOPPED: a file named STOP asks for it", self.out.getvalue())
+        first = self.state("a")["session"]
+        (self.here / "STOP").unlink()
+        self.assertEqual(self.go(), 0, self.out.getvalue())
+        self.assertIn("block a starts afresh: one of its runs was ended from outside", self.out.getvalue())
+        self.assertNotEqual(self.state("a")["session"], first)
+        self.assertEqual(self.ran("a"), [(0, "server-default", "ok"), (1, "server-fa-off", "ok"), (2, "server-ctx32k", "ok"), (3, "server-default", "ok")])
+        records = [json.loads(p.read_text(encoding="utf-8")) for p in self.records()]
+        self.assertEqual({(r["final"], x["prompt"]) for r in records for x in r["repetitions"] if x["phase"] == "measured"}, {(True, "held-out/factual")})
+        text = (self.here / "results.md").read_text(encoding="utf-8")
+        self.assertIn("Prompts: short. Held-out prompts.", text)
+        self.assertNotIn("w0 w1", text + self.out.getvalue(), "no answers")
+        # The script itself may have to end a run, too
+        (self.here / "blocks.toml").write_text(only_a.replace('"server-fa-off", min = 1', '"server-fa-off", min = -9.97'), encoding="utf-8")
+        (self.here / "state.json").unlink()
+        self.cfg["runs"]["server-fa-off"]["env"]["LLAMA_FAKE_TPS"] = "5"
+        self.assertEqual(self.go(), 1)
+        self.assertEqual(self.ran("a")[-1], (1, "server-fa-off", "failed"))
+        self.assertIn("STOPPED: a run with held-out prompts was ended from outside, so the next call begins this block afresh", self.out.getvalue())
+        (self.here / "blocks.toml").write_text(SMALL.replace("rounds = 3\n", "rounds = 3\nfinal = true\n"), encoding="utf-8")
+        self.assertEqual(self.go("b"), 3)
+        self.assertIn("block b, bench-default: there are no held-out prompts for bench-default", self.out.getvalue())
 
     def test_refusals(self):
         self.assertEqual(self.go("nonsense"), 3)
@@ -661,6 +716,10 @@ class NightRehearsal(NightCalls):
         # The second night
         self.set_clock("21:05")
         self.assertEqual(self.go("thinking", "thinking-read-back"), 1)
+        self.assertIn("block thinking: the count found 2.025 usable tokens per round at the median, and the long comparison needs at least 4.5",
+                      self.out.getvalue())
+        with mock.patch.object(session, "USABLE", 2):
+            self.assertEqual(self.go("thinking", "thinking-read-back"), 1)
         self.assertIn("block thinking: server-default may need 10 minutes for 20 answers of this length", self.out.getvalue())
         with mock.patch.object(session, "thinking_problem", return_value=None):
             self.assertEqual(self.go("thinking", "thinking-read-back"), 0, self.out.getvalue())
@@ -816,11 +875,11 @@ class Rehearsal(Calls):
             asked = name in [q["run"] for q in block.get("quality", []) if "reference" not in q]
             self.assertEqual("| passed |" in row, asked, row)
         self.assertNotIn("The report failed", text)
-        self.assertEqual("| diagnosis |" in text, block["id"] in ("T2-gpu", "T2-cpu"))
-        self.assertEqual("| another model file |" in text, block["id"] in ("13a", "13b", "25"))
+        self.assertEqual("| diagnosis |" in text, "diagnosis" in block)
+        self.assertEqual("| another model file |" in text, block["id"] in ("13a", "13b", "19b"))
         self.assertEqual("by tokens already in the chat" in text, block["id"] in ("3", "24"))
-        self.assertEqual("time for a pass, by its tokens" in text, block["id"] == "27b")
-        self.assertEqual("a round costs" in text, block["id"] in ("T2-gpu", "T2-cpu", "7", "20", "20-cpu", "27a"))
+        self.assertEqual("time for a pass, by its tokens" in text, block["id"] in ("19", "25-passes", "27b"))
+        self.assertEqual("a round costs" in text, block["id"] in ("T2-gpu", "T2-cpu", "7", "20", "20-cpu", "27a", "C3"))
 
     def commands(self, section):
         """The harness commands of one section of the plan, each as a list of arguments."""
@@ -876,7 +935,7 @@ class Small(unittest.TestCase):
         block = {"id": "x", "runs": [{"run": "a", "min": 1}, {"run": "b", "min": 1}, {"run": "c", "min": 1}]}
 
         def left(*runs, resumed=False):
-            state = {"blocks": {"x": {"runs": [{"step": n, "status": s, "disturbed": d} for n, s, d in runs]}}}
+            state = {"blocks": {"x": {"runs": [{"step": n, "name": "abca"[n], "kind": None, "status": s, "disturbed": d} for n, s, d in runs]}}}
             return (session.resumed if resumed else session.missing)(block, state)
         fine = [(n, "ok", "") for n in range(4)]
         self.assertEqual((left(), left(*fine)), ([0, 1, 2, 3], []))
@@ -890,9 +949,26 @@ class Small(unittest.TestCase):
         self.assertEqual(left(*disturbed, (1, "ok", ""), (2, "ok", ""), (-1, "ok", "")), [])
         self.assertEqual(left((0, "ok", "9 of 20"), *fine[1:]), [0], "this is a baseline itself")
 
+    def test_a_list_that_somebody_has_changed_since(self):
+        """A step only counts if it is still the same run. More rounds change nothing of what is done."""
+        runs = [{"run": x, "min": 1} for x in "abc"]
+        state = {"blocks": {"x": {"runs": [{"step": n, "name": x, "kind": None, "status": "ok"} for n, x in enumerate("abca")]}}}
+        for change, left in (({}, []), ({"rounds": 3}, [*range(4, 10)]), ({"runs": [*runs, {"run": "a", "min": 1}, {"run": "b", "min": 1}]}, [4, 5]),
+                             ({"runs": [runs[0], runs[1], {"run": "d", "min": 1}, runs[2]]}, [2, 3, 4])):
+            block = {"id": "x", "runs": runs, **change}
+            self.assertEqual((session.missing(block, state), session.resumed(block, state)), (left, [-1, *left] if left else []), change)
+        self.assertEqual(session.missing({"id": "x", "runs": runs, "kind": "headline"}, state), [0, 1, 2, 3], "another kind of run")
+
+    def test_the_baselines_open_every_round(self):
+        runs = [{"run": x} for x in "abc"]
+        for more, order in (({}, "abca"), ({"rounds": 2}, "abcacba"), ({"rounds": 3}, "abcacbabca"), ({"baselines": 2}, "abcab"),
+                            ({"baselines": 2, "rounds": 2}, "abcabcab"), ({"baselines": 0}, "abc")):
+            self.assertEqual("".join(s["run"] for s in session.steps({"runs": runs, **more})), order, more)
+
     def test_when_thinking_on_may_be_timed(self):
-        def rec(*tokens):
-            return {"config": {"max_tokens": 4096}, "repetitions": [{"phase": "warmup", "gen_tokens": 9999, "stop_reason": "limit"}, *(
+        def rec(*tokens, usable=5.0):
+            return {"config": {"max_tokens": 4096}, "totals": {"all prompts": {"tokens_per_round": usable}}, "repetitions": [
+                {"phase": "warmup", "gen_tokens": 9999, "stop_reason": "limit"}, *(
                 {"phase": "measured", "gen_tokens": n, "stop_reason": "limit" if n == 4096 else "eos"} for n in tokens)]}
         run = {"max_tokens": 4096, "headline_minutes": 160}
         self.assertIsNone(session.thinking_problem(rec(*[2000] * 20), run))  # 40,000 tokens at 4.6 tok/s are 145 minutes
@@ -902,6 +978,11 @@ class Small(unittest.TestCase):
         self.assertIn("3 of the 20 answers of the count reached the limit of 4096 tokens", session.thinking_problem(rec(*[4096] * 3, *[1500] * 17), run))
         raised = session.thinking_problem(rec(*[4096] * 3, *[1500] * 17), {**run, "max_tokens": 8192})  # they may now take twice as long
         self.assertIn("may need 190 minutes", raised)
+        for usable, enough in ((4.5, True), (4.499, False), (None, False)):
+            why = session.thinking_problem(rec(*[2000] * 20, usable=usable), run)
+            self.assertEqual(why is None, enough, why)
+        self.assertIn("the count found 4.499 usable tokens per round at the median, and the long comparison needs at least 4.5. Next is the short one",
+                      session.thinking_problem(rec(*[2000] * 20, usable=4.499), run))
 
     def test_who_goes_on(self):
         def c(kind="standard", passed=True, **ratios):
@@ -920,6 +1001,8 @@ class Small(unittest.TestCase):
     def test_pairs(self):
         block = {"baselines": 2, "runs": [{"run": "a"}, {"run": "b"}, {"run": "c"}, {"run": "d", "vs": "b"}, {"run": "e", "vs": ""}]}
         self.assertEqual(report.pairs(block), [("c", "a"), ("d", "b")])
+        mirror = {"runs": [{"run": "a"}, {"run": "b"}, {"run": "c"}, {"run": "c", "vs": "b"}, {"run": "b"}, {"run": "a", "vs": ""}]}
+        self.assertEqual(report.pairs(mirror), [("b", "a"), ("c", "a"), ("c", "b")], "each only once, although the runs stand there twice")
 
     def test_disturbed_answers(self):
         start = dt.datetime(2026, 12, 25, 8, tzinfo=dt.timezone.utc)
@@ -950,6 +1033,8 @@ class Small(unittest.TestCase):
             return {"status": "ok", "config": {"name": "x", "engine": "llama-bench", "n_depth": depths},
                     "results": {t.replace("_", "@"): {"samples_tps": [v]} for t, v in speeds.items()}}
         self.assertEqual(report.by_length([rec(pp512=130.0, pp2048=125.0, tg128=6.0)]), [], "only two lengths")
+        self.assertEqual(report.by_length([rec(pp1=5.0, pp8=40.0)])[-1], "| `x` | time for a pass, by its tokens | 1: 200 ms (1.00x), 8: 200 ms (1.00x) |",
+                         "enough for small passes")
         self.assertEqual(report.by_length([rec(pp1=5.0, pp8=40.0, pp9=15.0)])[-1],
                          "| `x` | time for a pass, by its tokens | 1: 200 ms (1.00x), 8: 200 ms (1.00x), 9: 600 ms (3.00x) |")
         self.assertEqual(report.by_length([rec([0, 2048, 4096], tg128=6.0, tg128_d2048=5.4, tg128_d4096=3.0)])[-1],
@@ -958,6 +1043,9 @@ class Small(unittest.TestCase):
     def test_verdict(self):
         self.assertEqual(report.verdict({"verdict": "indicative", "why": "one round"}), "one round")
         self.assertEqual(report.verdict({"verdict": "faster", "why": "ranges apart"}), "faster, ranges apart")
+        big = {"verdict": "indicative", "why": "one round", "big": True, "ratio": 2.2, "against": {"usual": 2.31, "fastest": 2.2}}
+        self.assertEqual(report.verdict(big), "one round; 2.31x against its usual speed")
+        self.assertEqual(report.verdict({**big, "ratio": 2.31}), "one round", "both figures are the same")
         self.assertEqual(report.verdict({"verdict": "no effect", "why": "within the noise", "smallest": 1.02}),
                          "no effect, within the noise; smallest gain it could show 2.0%")
 

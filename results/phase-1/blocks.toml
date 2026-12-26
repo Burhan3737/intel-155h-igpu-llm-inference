@@ -1,17 +1,48 @@
 # The open tests of Phase 1, block after block, in the order in which session.py works through them.
-# The reasons, the predictions and everything that is left out: plan.md.
+# The reasons, the predictions and everything that waits or is left out: plan.md.
 #
 # Every block is a session of its own. The predictions are in the rows of experiments\LEDGER.md that "ledger" names.
 # runs       run: its name in bench\config.toml. min: expected minutes, cooling included
 #            vs: what it is compared with, if not the first run. A baseline is compared with nothing unless vs says so. "": with nothing
 # baselines  so many runs, counted from the first, are repeated at the end (usually 1)
-# rounds     so often the whole list is measured, before the baselines are repeated (usually 1)
-# set        prompts of the llama-server runs that have none of their own: short (one question), five (our own prompts), standard (all 20)
+# rounds     so often the whole list is measured (usually 1). The baselines open every round and close the session, and in every second round the
+#            others come in reverse order: A B C, A C B, A B C, A
+# set        prompts of the llama-server runs that have none of their own: short (one question), five (the five prompts written for this
+#            study), standard (all 20)
 # change     settings that every run of the block gets, so both sides of every comparison
 # kind       "headline": continuous writing, without pauses
 # quality    the ten questions, after the last timed run, for setups with other code or another precision.
 #            reference: this processor run answers them twice and becomes the measure. like: judged by the reference of another model file
 # diagnosis  true: explains something and is never a result
+# later      what this block waits for. It only starts if its name is given: session.py 13b
+# final      true: the held-out prompts, only to confirm a finished choice. If one of its runs is ended from outside, the block begins afresh
+# repeat_disturbed  true: a run that other programs disturbed comes again at the end, once, followed by a baseline. Both runs then count
+# rule       what the report shows instead of the rule for what goes on
+
+# ---------------------------------------------------------------- 25 December
+
+[[block]]
+id = "19"
+title = "Single passes with the 4-bit, 3-bit and 6-bit file"
+ledger = ["E111"]
+rounds = 2
+diagnosis = true
+runs = [
+    { run = "passes-q4", min = 5 },
+    { run = "passes-q3", min = 5 },
+    { run = "passes-q6", min = 5 },
+]
+
+[[block]]
+id = "25-passes"
+title = "Single passes with the SYCL build"
+ledger = ["E115"]
+diagnosis = true
+runs = [
+    { run = "passes-q4", min = 5 },
+    { run = "passes-sycl", min = 12 },
+    { run = "passes-sycl-no-opt", min = 7 },
+]
 
 [[block]]
 id = "13a"
@@ -32,126 +63,27 @@ quality = [
     { run = "minicpm5-cmoe", min = 4 },
 ]
 
+# ---------------------------------------------------------------- 26 December
+
 [[block]]
-id = "13b"
-title = "MiniCPM5 on all 20 prompts"
-ledger = ["E054"]
-set = "standard"
+id = "C3"
+title = "The helper in long chats"
+ledger = ["E114", "E071"]
+change = { repetitions = 3 }
 runs = [
-    { run = "server-default", min = 25 },
-    { run = "minicpm5-default", min = 20 },
-    { run = "minicpm5-no-fusion", min = 15, vs = "minicpm5-default" },
-    { run = "minicpm5-cpu", min = 15, vs = "minicpm5-no-fusion" },
+    { run = "long-default", min = 22 },
+    { run = "long-dflux", min = 16.5 },
 ]
 
 [[block]]
-id = "T2-gpu"
-title = "What a drafting round costs on the GPU"
-ledger = ["E055"]
-set = "short"
-diagnosis = true
+id = "16"
+title = "Prefix caching"
+ledger = ["E072"]
 runs = [
-    { run = "server-default", min = 7.2 },
-    { run = "server-igpu-dflash", min = 5.3 },
-    { run = "t2-gpu-len1", min = 9.3 },
-    { run = "t2-gpu-len2", min = 6.2 },
-    { run = "t2-gpu-len4", min = 4.7 },
-    { run = "t2-gpu-len6", min = 4.1 },
-]
-
-[[block]]
-id = "T2-cpu"
-title = "What a drafting round costs on the CPU"
-ledger = ["E055"]
-set = "short"
-diagnosis = true
-runs = [
-    { run = "server-cpu", min = 8.2 },
-    { run = "server-cpu-dflash", min = 6.5 },
-    { run = "t2-cpu-len1", min = 12.6 },
-    { run = "t2-cpu-len2", min = 8 },
-    { run = "t2-cpu-len4", min = 5.6 },
-    { run = "t2-cpu-len6", min = 4.8 },
-]
-
-[[block]]
-id = "2a"
-title = "CPU threads (also K2)"
-ledger = ["E056"]
-runs = [
-    { run = "bench-cpu", min = 9.5 },
-    { run = "bench-cpu-1p", min = 14.5 },
-    { run = "bench-cpu-2p", min = 9 },
-    { run = "bench-cpu-4p", min = 7 },
-    { run = "bench-cpu-6p", min = 10.6 },
-    { run = "bench-cpu-8e", min = 14 },
-    { run = "bench-cpu-6p4e", min = 9.7 },
-    { run = "bench-cpu-6p8e", min = 9.3 },
-    { run = "bench-cpu-16c", min = 9.5 },
-]
-
-[[block]]
-id = "2b"
-title = "Fewer CPU threads in continuous writing"
-ledger = ["E057"]
-kind = "headline"
-runs = [
-    { run = "server-cpu", min = 35.5 },
-    { run = "server-cpu-4p", min = 35.5 },
-]
-
-[[block]]
-id = "1a"
-title = "CPU, GPU or a split: single tests"
-ledger = ["E058"]
-runs = [
-    { run = "bench-default", min = 7.5 },
-    { run = "bench-gpu", min = 7.5 },
-    { run = "bench-ngl8", min = 9 },
-    { run = "bench-ngl16", min = 8.5 },
-    { run = "bench-ngl24", min = 8 },
-    { run = "bench-split", min = 9 },
-    { run = "bench-split-nohost", min = 10 },
-    { run = "bench-cpu", min = 9.5 },
-]
-
-[[block]]
-id = "1b"
-title = "Splits and CPU threads with real answers"
-ledger = ["E058", "E056"]
-set = "short"
-baselines = 2
-runs = [
-    { run = "server-default", min = 7.2 },
-    { run = "server-cpu", min = 8.2, vs = "server-default" },
-    { run = "server-split", min = 8.2 },
-    { run = "server-split-nohost", min = 8.2 },
-    { run = "server-cpu-6p", min = 8.2, vs = "server-cpu" },
-    { run = "server-cpu-pcores", min = 8.2, vs = "server-cpu" },
-]
-quality = [
-    { run = "server-split", min = 7.5 },
-    { run = "server-split-nohost", min = 7.5 },
-]
-
-[[block]]
-id = "6"
-title = "Helper and main model on different chips; K4"
-ledger = ["E059", "E060"]
-set = "five"
-baselines = 2
-runs = [
-    { run = "server-igpu-dflash", min = 9 },
-    { run = "server-cpu-dflash", min = 13, vs = "server-igpu-dflash" },
-    { run = "server-igpu-draft-cpu", min = 10 },
-    { run = "server-igpu-dflash-no-mmvq", min = 10 },
-    { run = "server-cpu-draft-igpu", min = 13, vs = "server-cpu-dflash" },
-]
-quality = [
-    { run = "server-igpu-draft-cpu", min = 3 },
-    { run = "server-igpu-dflash-no-mmvq", min = 3 },
-    { run = "server-cpu-dflash", min = 4.5 },
-    { run = "server-cpu-draft-igpu", min = 4.5 },
+    { run = "chat-cache-off", min = 15.5 },
+    { run = "chat-cache-on", min = 10.5 },
+    { run = "chat-cache-off-dflash", min = 14 },
+    { run = "chat-cache-on-dflash", min = 9, vs = "chat-cache-off-dflash" },
 ]
 
 [[block]]
@@ -162,152 +94,6 @@ runs = [
     { run = "copying-default", min = 15 },
     { run = "copying-ngram-mod", min = 16 },
     { run = "copying-ngram-simple", min = 16 },
-    { run = "copying-ngram-map-k", min = 16 },
-    { run = "copying-ngram-map-k4v", min = 16 },
-]
-
-[[block]]
-id = "8"
-title = "Picking tokens on the GPU; flash attention and a large context with real answers"
-ledger = ["E062", "E063", "E071"]
-set = "short"
-rounds = 3
-runs = [
-    { run = "server-default", min = 7.2 },
-    { run = "server-backend-sampling", min = 7.2 },
-    { run = "server-fa-off", min = 7.2 },
-    { run = "server-ctx32k", min = 7.2 },
-]
-quality = [
-    { run = "server-backend-sampling", min = 6.5 },
-    { run = "server-fa-off", min = 6.5 },
-]
-
-[[block]]
-id = "3"
-title = "Batch size, flash attention; K1"
-ledger = ["E063", "E064"]
-baselines = 3
-runs = [
-    { run = "bench-default", min = 7.5 },
-    { run = "k1-gpu", min = 7 },
-    { run = "k1-cpu", min = 9.5 },
-    { run = "bench-ub128", min = 8 },
-    { run = "bench-ub256", min = 7.5 },
-    { run = "bench-ub1024", min = 7.5 },
-    { run = "bench-ub2048", min = 7.5 },
-    { run = "bench-fa-on", min = 7.5 },
-    { run = "bench-fa-off", min = 7.5 },
-    { run = "k1-gpu-fa-off", min = 7, vs = "k1-gpu" },
-    { run = "k1-cpu-fa-off", min = 9.5, vs = "k1-cpu" },
-]
-
-[[block]]
-id = "26"
-title = "Process priority and waiting threads"
-ledger = ["E066"]
-rounds = 3
-change = { n_prompt = [512] }
-runs = [
-    { run = "bench-cpu", min = 6.4 },
-    { run = "bench-cpu-prio1", min = 6.4 },
-    { run = "bench-cpu-prio2", min = 6.4 },
-    { run = "bench-cpu-blocktime0", min = 6.4 },
-    { run = "bench-cpu-blocktime-infinite", min = 6.4 },
-]
-
-[[block]]
-id = "25"
-title = "SYCL build; 3-bit and 6-bit files"
-ledger = ["E067", "E068"]
-set = "short"
-baselines = 2
-change = { load_timeout_s = 1800 }
-runs = [
-    { run = "server-default", min = 7.2 },
-    { run = "bench-default", min = 7.5 },
-    { run = "bench-sycl", min = 12, vs = "bench-default" },
-    { run = "server-sycl", min = 12 },
-    { run = "server-q3", min = 6.8 },
-    { run = "server-q6", min = 9.3 },
-]
-quality = [
-    { run = "server-sycl", min = 8 },
-    { run = "server-q3", min = 6.3, like = "main" },
-    { run = "server-q6", min = 8.3, like = "main" },
-]
-
-[[block]]
-id = "22"
-title = "Without repacked weights"
-ledger = ["E069"]
-set = "short"
-baselines = 2
-runs = [
-    { run = "server-cpu", min = 8.2 },
-    { run = "bench-cpu", min = 9.5 },
-    { run = "server-cpu-no-repack", min = 8.4 },
-    { run = "bench-cpu-no-repack", min = 12, vs = "bench-cpu" },
-]
-quality = [
-    { run = "server-cpu-no-repack", min = 8 },
-]
-
-[[block]]
-id = "17"
-title = "Long chats: 8-bit chat memory, flash attention off"
-ledger = ["E070", "E063", "E071"]
-change = { repetitions = 3 }
-runs = [
-    { run = "long-default", min = 22 },
-    { run = "long-kv8", min = 22 },
-    { run = "long-fa-off", min = 22 },
-]
-quality = [
-    { run = "long-kv8", min = 6.5 },
-]
-
-[[block]]
-id = "24"
-title = "Speed as a chat fills up; 8-bit chat memory at 28,672 tokens"
-ledger = ["E071", "E070"]
-baselines = 2
-runs = [
-    { run = "bench-default", min = 7.5 },
-    { run = "bench-28k", min = 12 },
-    { run = "bench-depth", min = 21 },
-    { run = "bench-depth-cpu", min = 31, vs = "bench-depth" },
-    { run = "bench-28k-kv8", min = 12, vs = "bench-28k" },
-]
-
-[[block]]
-id = "16"
-title = "Prefix caching"
-ledger = ["E072"]
-runs = [
-    { run = "chat-cache-off", min = 15.5 },
-    { run = "chat-cache-on", min = 10.5 },
-    { run = "chat-cache-disk", min = 13.5 },
-    { run = "chat-cache-off-dflash", min = 14 },
-    { run = "chat-cache-on-dflash", min = 9, vs = "chat-cache-off-dflash" },
-]
-
-[[block]]
-id = "23"
-title = "Loading modes"
-ledger = ["E073"]
-baselines = 2
-runs = [
-    { run = "load-gpu", min = 4.5 },
-    { run = "load-cpu", min = 4.5 },
-    { run = "load-gpu-mmap", min = 4.5 },
-    { run = "load-gpu-mlock", min = 4.5 },
-    { run = "load-gpu-mmap-mlock", min = 4.5 },
-    { run = "load-gpu-dio", min = 5 },
-    { run = "load-cpu-none", min = 5, vs = "load-cpu" },
-    { run = "load-cpu-mlock", min = 4.5, vs = "load-cpu" },
-    { run = "load-cpu-mmap-mlock", min = 4.5, vs = "load-cpu" },
-    { run = "load-cpu-dio", min = 5, vs = "load-cpu" },
 ]
 
 [[block]]
@@ -324,17 +110,116 @@ quality = [
 ]
 
 [[block]]
-id = "29"
-title = "Thinking off or capped"
-ledger = ["E075"]
-change = { repetitions = 3 }
+id = "24"
+title = "Speed as a chat fills up"
+ledger = ["E071"]
 runs = [
-    { run = "thinking-off", min = 9, vs = "thinking-on" },
-    { run = "thinking-on", min = 44, vs = "" },
-    { run = "thinking-512", min = 22, vs = "thinking-on" },
+    { run = "bench-default", min = 7.5 },
+    { run = "bench-depth", min = 21 },
+]
+
+[[block]]
+id = "20"
+title = "The other helpers on the GPU: MTP, EAGLE-3, a small model"
+ledger = ["E078", "E079", "E080"]
+set = "five"
+runs = [
+    { run = "server-default", min = 15.5 },
+    { run = "server-igpu-mtp-n3", min = 11 },
+    { run = "server-igpu-eagle3-n3", min = 12 },
+    { run = "server-igpu-small-n3", min = 15 },
 ]
 quality = [
-    { run = "thinking-512", min = 21 },
+    { run = "server-igpu-mtp-n3", min = 4 },
+    { run = "server-igpu-eagle3-n3", min = 5 },
+    { run = "server-igpu-small-n3", min = 6 },
+]
+
+# ---------------------------------------------------------------- the days after
+
+[[block]]
+id = "3"
+title = "Batch size, flash attention, 8-bit chat memory; K1"
+ledger = ["E063", "E064", "E070"]
+baselines = 2
+runs = [
+    { run = "bench-default", min = 7.5 },
+    { run = "k1-gpu", min = 7 },
+    { run = "bench-ub128", min = 8 },
+    { run = "bench-ub256", min = 7.5 },
+    { run = "bench-ub2048", min = 7.5 },
+    { run = "bench-fa-on", min = 7.5 },
+    { run = "bench-fa-off", min = 7.5 },
+    { run = "k1-gpu-fa-off", min = 7, vs = "k1-gpu" },
+    { run = "k1-gpu-kv8", min = 7, vs = "k1-gpu" },
+]
+
+[[block]]
+id = "25"
+title = "SYCL build; the ten questions for 3 and 6 bits"
+ledger = ["E067", "E068"]
+change = { load_timeout_s = 1800 }
+runs = [
+    { run = "bench-default", min = 7.5 },
+    { run = "bench-sycl", min = 12 },
+]
+quality = [
+    { run = "server-sycl", min = 8 },
+    { run = "server-q3", min = 6.3, like = "main" },
+    { run = "server-q6", min = 8.3, like = "main" },
+]
+
+[[block]]
+id = "8"
+title = "Picking tokens on the GPU"
+ledger = ["E062"]
+set = "short"
+runs = [
+    { run = "server-default", min = 7.2 },
+    { run = "server-backend-sampling", min = 7.2 },
+]
+quality = [
+    { run = "server-backend-sampling", min = 6.5 },
+]
+
+[[block]]
+id = "1a"
+title = "CPU, GPU or a split: single tests"
+ledger = ["E058"]
+runs = [
+    { run = "bench-default", min = 7.5 },
+    { run = "bench-ngl16", min = 8.5 },
+    { run = "bench-split", min = 9 },
+    { run = "bench-cpu", min = 9.5 },
+]
+
+[[block]]
+id = "1b"
+title = "A split and a large context with real answers"
+ledger = ["E058", "E071"]
+set = "short"
+runs = [
+    { run = "server-default", min = 7.2 },
+    { run = "server-split", min = 8.2 },
+    { run = "server-ctx32k", min = 7.2 },
+]
+quality = [
+    { run = "server-split", min = 7.5 },
+]
+
+[[block]]
+id = "6"
+title = "The helper on the CPU, the 9B on the GPU; K4"
+ledger = ["E059", "E060"]
+set = "five"
+runs = [
+    { run = "server-igpu-dflash", min = 9 },
+    { run = "server-igpu-draft-cpu", min = 10 },
+    { run = "server-igpu-dflash-no-mmvq", min = 10 },
+]
+quality = [
+    { run = "server-igpu-draft-cpu", min = 3 },
+    { run = "server-igpu-dflash-no-mmvq", min = 3 },
 ]
 
 [[block]]
@@ -345,44 +230,44 @@ set = "five"
 runs = [
     { run = "server-igpu-dflash", min = 9 },
     { run = "server-igpu-dflash-n3", min = 9.5 },
-    { run = "server-igpu-dflash-n5", min = 9 },
     { run = "server-igpu-dflash-n10", min = 17 },
-    { run = "server-igpu-dflash-n15", min = 19 },
 ]
 
 [[block]]
-id = "5b"
-title = "DFlash on the CPU: number of guesses and threads"
-ledger = ["E077"]
-set = "five"
-runs = [
-    { run = "server-cpu-dflash", min = 13 },
-    { run = "server-cpu-dflash-n3", min = 13 },
-    { run = "server-cpu-dflash-n5", min = 13 },
-    { run = "server-cpu-dflash-n10", min = 13.5 },
-    { run = "server-cpu-dflash-n15", min = 14 },
-    { run = "server-cpu-dflash-6p", min = 14 },
-    { run = "server-cpu-dflash-6p-tb14", min = 13.5 },
-]
-
-[[block]]
-id = "20"
-title = "The other helpers on the GPU: MTP, EAGLE-3, a small model"
-ledger = ["E078", "E079", "E080"]
+id = "27a"
+title = "OpenVINO build on the GPU: without a helper, with MTP"
+ledger = ["E082"]
 set = "five"
 runs = [
     { run = "server-default", min = 15.5 },
-    { run = "server-igpu-mtp45k-n3", min = 10 },
-    { run = "server-igpu-mtp45k-n4", min = 10, vs = "server-igpu-mtp45k-n3" },
-    { run = "server-igpu-mtp-n3", min = 11 },
-    { run = "server-igpu-eagle3-n2", min = 11.5 },
-    { run = "server-igpu-eagle3-n3", min = 12 },
-    { run = "server-igpu-small-n3", min = 15 },
+    { run = "server-openvino-gpu", min = 19 },
+    { run = "server-openvino-gpu-mtp-n2", min = 15, vs = "server-openvino-gpu" },
 ]
 quality = [
-    { run = "server-igpu-mtp-n3", min = 4 },
-    { run = "server-igpu-eagle3-n3", min = 5 },
-    { run = "server-igpu-small-n3", min = 6 },
+    { run = "server-openvino-gpu", min = 8 },
+    { run = "server-openvino-gpu-mtp-n2", min = 6 },
+]
+
+[[block]]
+id = "27b"
+title = "OpenVINO build: small passes on the GPU"
+ledger = ["E083"]
+runs = [
+    { run = "passes-official", min = 6 },
+    { run = "passes-openvino-gpu", min = 7 },
+]
+
+[[block]]
+id = "29"
+title = "Thinking off or capped"
+ledger = ["E075"]
+change = { repetitions = 3 }
+runs = [
+    { run = "thinking-off", min = 9 },
+    { run = "thinking-512", min = 22 },
+]
+quality = [
+    { run = "thinking-512", min = 21 },
 ]
 
 [[block]]
@@ -404,37 +289,147 @@ quality = [
 ]
 
 [[block]]
-id = "27a"
-title = "OpenVINO build on the GPU: without a helper, with MTP, with DFlash"
-ledger = ["E082"]
-set = "five"
+id = "2a"
+title = "CPU threads (also K2)"
+ledger = ["E056"]
 runs = [
-    { run = "server-default", min = 15.5 },
-    { run = "server-openvino-gpu", min = 19 },
-    { run = "server-openvino-gpu-mtp-n2", min = 15, vs = "server-openvino-gpu" },
-    { run = "server-openvino-gpu-dflash", min = 13, vs = "server-openvino-gpu" },
-]
-quality = [
-    { run = "server-openvino-gpu", min = 8 },
-    { run = "server-openvino-gpu-mtp-n2", min = 6 },
+    { run = "bench-cpu", min = 9.5 },
+    { run = "bench-cpu-2p", min = 9 },
+    { run = "bench-cpu-4p", min = 7 },
+    { run = "bench-cpu-6p", min = 10.6 },
+    { run = "bench-cpu-8e", min = 14 },
 ]
 
 [[block]]
-id = "27b"
-title = "OpenVINO build: small passes on the GPU, and the CPU"
-ledger = ["E083"]
-set = "short"
-baselines = 2
+id = "22"
+title = "Without repacked weights"
+ledger = ["E069"]
 runs = [
-    { run = "bench-default", min = 7.5 },
     { run = "bench-cpu", min = 9.5 },
-    { run = "bench-openvino-gpu", min = 9.5 },
-    { run = "passes-official", min = 6, vs = "" },
-    { run = "passes-openvino-gpu", min = 7, vs = "passes-official" },
-    { run = "bench-openvino-cpu", min = 11, vs = "bench-cpu" },
-    { run = "server-cpu", min = 8.2, vs = "" },
-    { run = "server-openvino-cpu", min = 9.5, vs = "server-cpu" },
+    { run = "bench-cpu-no-repack", min = 12 },
+]
+
+[[block]]
+id = "26"
+title = "Process priority and waiting threads"
+ledger = ["E066"]
+change = { n_prompt = [512] }
+runs = [
+    { run = "bench-cpu", min = 6.4 },
+    { run = "bench-cpu-prio1", min = 6.4 },
+    { run = "bench-cpu-prio2", min = 6.4 },
+    { run = "bench-cpu-blocktime0", min = 6.4 },
+    { run = "bench-cpu-blocktime-infinite", min = 6.4 },
+]
+
+[[block]]
+id = "23"
+title = "Loading modes"
+ledger = ["E073"]
+runs = [
+    { run = "load-gpu", min = 4.5 },
+    { run = "load-gpu-mmap", min = 4.5 },
+    { run = "load-gpu-mlock", min = 4.5 },
+    { run = "load-gpu-mmap-mlock", min = 4.5 },
+    { run = "load-gpu-dio", min = 5 },
+]
+
+# ---------------------------------------------------------------- waiting. The reasons: plan.md, "What waits"
+
+[[block]]
+id = "13b"
+title = "MiniCPM5 on all 20 prompts"
+ledger = ["E054"]
+later = "block 13a, if its faster chip writes between 9.4 and 11.6 tok/s"
+set = "standard"
+runs = [
+    { run = "server-default", min = 25 },
+    { run = "minicpm5-default", min = 20 },
+    { run = "minicpm5-no-fusion", min = 15, vs = "minicpm5-default" },
+    { run = "minicpm5-cpu", min = 15, vs = "minicpm5-no-fusion" },
+]
+
+[[block]]
+id = "2b"
+title = "Fewer CPU threads in continuous writing"
+ledger = ["E057"]
+later = "block 2a, if 4 threads write as fast as the default there, or E108, if it shows that heat slows the RAM"
+kind = "headline"
+runs = [
+    { run = "server-cpu", min = 35.5 },
+    { run = "server-cpu-4p", min = 35.5 },
+]
+
+[[block]]
+id = "19b"
+title = "The 3-bit file in continuous writing"
+ledger = ["E068"]
+later = "E108, if it shows that heat slows the RAM"
+kind = "headline"
+runs = [
+    { run = "server-default", min = 35.5 },
+    { run = "server-q3", min = 35.5 },
+]
+
+[[block]]
+id = "5b"
+title = "DFlash on the CPU: number of guesses and threads"
+ledger = ["E077"]
+later = "block 20-cpu, if DFlash reaches 1.5x there"
+set = "five"
+runs = [
+    { run = "server-cpu-dflash", min = 13 },
+    { run = "server-cpu-dflash-n3", min = 13 },
+    { run = "server-cpu-dflash-n5", min = 13 },
+    { run = "server-cpu-dflash-n10", min = 13.5 },
+    { run = "server-cpu-dflash-n15", min = 14 },
+    { run = "server-cpu-dflash-6p", min = 14 },
+    { run = "server-cpu-dflash-6p-tb14", min = 13.5 },
+]
+
+[[block]]
+id = "17"
+title = "Long chats: 8-bit chat memory, flash attention off"
+ledger = ["E070", "E063", "E071"]
+later = "block 3, if one of the two settings changes a pass by at least 10% at 8,192 tokens"
+change = { repetitions = 3 }
+runs = [
+    { run = "long-default", min = 22 },
+    { run = "long-kv8", min = 22 },
+    { run = "long-fa-off", min = 22 },
 ]
 quality = [
-    { run = "server-openvino-cpu", min = 8 },
+    { run = "long-kv8", min = 6.5 },
+]
+
+[[block]]
+id = "T2-gpu"
+title = "What a drafting round costs on the GPU"
+ledger = ["E055"]
+later = "a helper whose rounds take longer the more guesses are right. With DFlash they do not"
+set = "short"
+diagnosis = true
+runs = [
+    { run = "server-default", min = 7.2 },
+    { run = "server-igpu-dflash", min = 5.3 },
+    { run = "t2-gpu-len1", min = 9.3 },
+    { run = "t2-gpu-len2", min = 6.2 },
+    { run = "t2-gpu-len4", min = 4.7 },
+    { run = "t2-gpu-len6", min = 4.1 },
+]
+
+[[block]]
+id = "T2-cpu"
+title = "What a drafting round costs on the CPU"
+ledger = ["E055"]
+later = "block 20-cpu, if the rounds of DFlash do not all take about as long there"
+set = "short"
+diagnosis = true
+runs = [
+    { run = "server-cpu", min = 8.2 },
+    { run = "server-cpu-dflash", min = 6.5 },
+    { run = "t2-cpu-len1", min = 12.6 },
+    { run = "t2-cpu-len2", min = 8 },
+    { run = "t2-cpu-len4", min = 5.6 },
+    { run = "t2-cpu-len6", min = 4.8 },
 ]

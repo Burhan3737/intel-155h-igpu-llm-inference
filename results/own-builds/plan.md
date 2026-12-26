@@ -144,6 +144,8 @@ The command is the last step under [All commands in order](#all-commands-in-orde
 - **No extra warm-up is needed.** llama.cpp compiles its programs for each number of tokens when it first needs them, which takes about 0.67 s each. Here, every prompt is read once and 5 minutes are written before anything counts. If a number of tokens still comes up for the first time after that, it costs at most 5 s of the 25 minutes.
 - **The ten questions come first, in a call of their own,** because the [normal values](#normal-values) follow from them. That is also the first time that both files work together with the 9B, and a fault found there does not cost a night.
 
+**Interrupted on 26 December 2026 at 04:20:30 (UTC-5),** after five of the seven timed runs: the session was ended from outside, while the harness filled the RAM before run 6. The program that runs the terminal session ends background commands when the free RAM is critically low. The same step had gone well five times that night. No run was damaged. **To go on:** step 18 again, with the new file names `others-2.csv` and `ram-2.csv.gz`. The same session continues with run 6, as long as nothing in `bench\` has changed. Still missing: run 6, run 7 and reading the texts back.
+
 ## What follows from the result
 
 Fixed before any of these runs. **"More than the spread"** means: by more than the two runs of `server-default` differ at the median, and by at least 3%.

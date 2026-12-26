@@ -8,7 +8,7 @@ r"""Questions for the hot laptop, where the RAM decides (E109, E119, E122 to E12
     python -B engines\patches\hot_shapes.py shared         E128: about 17 minutes, 20 at most, also on the hot laptop. Needs the build with patch 0014,
                                                            and check_shared.py has to pass before. "shared --engine NAME" takes another folder in
                                                            engines\ instead of llama.cpp-b13683-shared
-    python -B engines\patches\hot_shapes.py threads        E142: about 12 minutes, 13 at most, right after other long runs. Before it, both check_shared.py
+    python -B engines\patches\hot_shapes.py threads        E142: about 14 minutes, 17 at most, right after other long runs. Before it, both check_shared.py
                                                            and "check_shared.py 64" have to pass. It takes --engine NAME, too
     python -B engines\patches\hot_shapes.py word-table     large groups for the word table as well: about 15 minutes, also on the hot laptop
     python -B engines\patches\hot_shapes.py places         E123: about 3 minutes
@@ -87,11 +87,11 @@ SHARED_PCT, SHARED_EACH_MS = 5.0, 2.8  # its limits, fixed before any run: so mu
 HOT_GBS = 26  # the laptop is hot if both blocks with the confirmed shape get less through. Hot, it was 23.6 to 25.2 so far, cool 32.7 (E109, E122)
 
 # E142: the warm-up has the confirmed shape, because that heats more (E128). By E128's times, that makes 3 minutes for it and 2 for each other block. If 64
-# threads were 10% slower, all of it would still fit into the 13 minutes
+# threads were 10% slower, all of it would still fit into the time. The first run (26 December 2026) ended after 13 minutes, before its last block
 MORE_THREADS = "shared inputs, 64 threads"
 SHAPES[MORE_THREADS] = {**shared_inputs.SWITCHES, "GGML_VK_MMVQ_SHARED_THREADS": "64"}
 THREADS = (*USUAL, 700), (NEW, 8, 520), (MORE_THREADS, 8, 520), (MORE_THREADS, 8, 520), (NEW, 8, 520)
-THREADS_MINUTES, THREADS_END_S = 13, 90  # the seconds at the end of a block that count: with 100, a faster block would keep more of its fast start
+THREADS_MINUTES, THREADS_END_S = 17, 90  # the seconds at the end of a block that count: with 100, a faster block would keep more of its fast start
 THREADS_PCT, THREADS_HOT_GBS = 3.0, 28   # its limits, fixed before any run
 
 # E123: passes with places that are planned for so many tokens. 496 tokens stand before them, or the context would be too short for a plan of 512

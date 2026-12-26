@@ -293,7 +293,7 @@ class Configuration(Folder):
             1: [{"args"}], 2: [{"args"}, {"args", "n_prompt"}],
             3: [{"args"}, {"args", "n_prompt", "n_gen", "n_depth"}, {"n_prompt", "n_gen", "repetitions"}], 4: [set()],
             5: [{"args"}, draft, {"args", "prompt_set"}, {"env"}], 6: [{"args"}, draft], 7: [{"args"}, {"prompt_set", "fresh_server", "request_limit_s"}], 8: [{"args"}],
-            9: [{"parallel"}, mode], 11: [{"build", "env"}, {"args"}, {"env"}, {"env", "prompt_set"}, {"n_prompt", "n_gen", "repetitions"}],
+            9: [{"parallel"}, mode], 11: [set(), {"build", "env"}, {"args"}, {"env"}, {"env", "prompt_set"}, {"n_prompt", "n_gen", "repetitions"}],  # set(): a second name
             15: [{"engine", "build", "model", "track", "args"}, {"args"}, {"draft_model", "guesses"}], 13: [{"args"}, {"env"}, {"model", "track"}],
             16: [{"caching"}, {"disk_cache"}, mode | {"max_tokens"}, draft], 17: [{"args"}, {"n_prompt", "n_depth"}],
             19: [{"model", "track"}, {"n_prompt", "n_gen", "repetitions"}], 20: [{"args"}, draft, {"draft_model"}], 21: [{"args"}, draft], 22: [{"args"}],
@@ -390,15 +390,19 @@ class Configuration(Folder):
             self.assertIn(reason, bench.config_problem(CONFIG, {**CONFIG["runs"]["ovms-gpu-dflash"], **change}))
 
     def test_switches_of_our_own_build(self):
-        off = CONFIG["engines"]["own"]["switches"]
+        engines = {k: e for k, e in CONFIG["engines"].items() if "switches" in e}
+        off, every = engines["own"]["switches"], {k for e in engines.values() for k in e["switches"]}
         self.assertEqual(CONFIG["runs"]["server-own-dflash"]["env"], off, "written out, although they are off")
         self.assertEqual(CONFIG["runs"]["server-own-dflash-n11-16"]["env"], {**off, "GGML_VK_MMV_MAX_COLS": "16"})
         self.assertEqual([CONFIG["runs"][n]["to_beat"] for n in ("server-own-dflash-n11-16", "server-own-dflash-n11")], ["server-igpu-dflash", None])
         for name, run in CONFIG["runs"].items():
-            self.assertEqual(run["env"].keys() & off.keys(), off.keys() if run["build"] == "own" else set(), name)
-        patches = "".join(p.read_text(encoding="utf-8") for p in (bench.ROOT / "engines" / "patches").glob("*.patch"))
-        read = set(re.findall(r'^\+.*(?:getenv|ggml_vk_env_\w+)\("(\w+)"', patches, re.M))
-        self.assertLessEqual(read, off.keys(), "a change that nobody can see in the records")
+            self.assertEqual(run["env"].keys() & every, set(engines[run["build"]]["switches"]) if run["build"] in engines else set(), name)
+        folder, usual = bench.ROOT / "engines" / "patches", {"ggml-vulkan.dll": "*.patch", "llama.dll": "llama/*.patch"}  # the patches in each file
+        for build, e in engines.items():
+            named = [*(usual[n] for n in e.get("own_files", [e.get("own_dll")]) if n in usual), *e.get("more_patches", [])]
+            patches = ["".join(p.read_text(encoding="utf-8") for p in folder.glob(x)) for x in named]
+            read = set(re.findall(r'^\+.*(?:getenv|ggml_vk_env_\w+)\("(\w+)"', "".join(patches), re.M))
+            self.assertTrue(all(patches) and read and read <= e["switches"].keys(), f"{build}: a change that nobody can see in the records")
 
     def test_an_active_switch_has_to_show_in_the_log(self):
         def problem(log, value="16", purpose="benchmark"):
@@ -413,6 +417,11 @@ class Configuration(Folder):
         for log in ("", "X_A=161", "X_A=8", "ggml_vulkan: X_A=16 is not supported and has no effect"):
             self.assertEqual((problem(log), problem(log, purpose="SMOKE TEST")), (text, [text]), log)
         bench.confirm_switches({"own_build": None}, "")
+        rec = {"own_build": {"switches": {"X_A": "2"}, "active": ["X_A"], "proof": {"X_A": ["in use for q4_K"]}}, "purpose": "benchmark"}
+        bench.confirm_switches(rec, "X_A=2\nin use for q4_K: 32 threads")
+        for log, missing in (("X_A=2\nthis device cannot run it", 'X_A with "in use for q4_K"'), ("in use for q4_K", "X_A=2")):
+            with self.assertRaisesRegex(bench.RunError, re.escape(f"does not confirm {missing}, so that change was not active")):
+                bench.confirm_switches(rec, log)
 
     def test_a_model_can_be_a_folder(self):
         files = {"a.bin": "22", "b.xml": "1", "sub/c": "333"}
@@ -1671,6 +1680,8 @@ class Comparing(Folder):
             self.assertEqual((compare.credit(a, b)[0], why in compare.credit(a, b)[1]), (False, True), why)
         rebuilt = {"own_build": {**control["own_build"], "switches": {}, "off": {}}}
         self.assertEqual(compare.own_text(rebuilt), f"own build, unchanged code: x.dll {'d' * 16}")
+        several = {"own_build": {**on["own_build"], "files": {"x.dll": "d" * 64, "y/table": "e" * 64}}}
+        self.assertEqual(compare.own_text(several), f"own build, changed code: x.dll {'d' * 16}, y/table {'e' * 16}, active: MAX=16")
 
     def test_only_the_best_setup_without_the_change_shows_a_gain(self):
         """With many guesses, the control is slow. The change makes them bearable, but the best setup without it stays ahead."""
@@ -1922,7 +1933,7 @@ class Lab(Folder):
         with open(bench.BENCH / "config.toml", "rb") as f:
             raw = tomllib.load(f)
         quick = {"rep_delay_s": 0, "cooldown_limit_s": 0, "start_temp_c": {}, "start_load_pct": 101, "load_timeout_s": 30}
-        self.cfg = {**raw, "defaults": {**raw["defaults"], **quick}, "engines": {k: {**v, "port": port} for k, v in raw["engines"].items()},
+        self.cfg = {**raw, "defaults": {**raw["defaults"], **quick}, "engines": {k: {**self.stand_ins(v), "port": port} for k, v in raw["engines"].items()},
                     "models": {k: {**v, "path": f"{k}.gguf", "sha256": hashlib.sha256(k.encode()).hexdigest()} for k, v in raw["models"].items()},
                     "runs": {k: {**v, **quick, "env": dict(v["env"])} for k, v in CONFIG["runs"].items()}}
         # At full speed, the stand-in finishes an answer in 80 ms, and a busy laptop may hold up the harness for longer. That does no harm
@@ -1950,6 +1961,18 @@ class Lab(Folder):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
+
+    def stand_ins(self, engine):
+        """This engine with the hashes of what the tests use in place of its own_files: the stand-in for every DLL, and a small file for each
+        one beside the model."""
+        files = {}
+        for name in engine.get("own_files", {}):
+            path = self.dir / name if "/" in name else FAKE
+            if "/" in name:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(name, encoding="utf-8")
+            files[name] = bench.sha256_file(path)
+        return {**engine, "own_files": files} if files else engine
 
     def run_one(self, name, fault=None, tps=None, **options):
         run = self.cfg["runs"][name]
@@ -2614,6 +2637,47 @@ class RunOtherEngines(Lab):
         official.parent.mkdir(parents=True)
         shutil.copy(FAKE, official)
         self.fails("server-own-dflash", "is the official file, not our own build")
+
+    def test_several_files_of_our_own(self):
+        """An engine folder with two of our DLLs. One of them reads a file beside the model, which its switch names."""
+        off, helper = {"GGML_VK_X": "0", "LLAMA_WORD_TABLE": "0"}, self.cfg["runs"]["server-igpu-dflash"]
+        both = self.cfg["engines"]["both"] = self.stand_ins({**self.cfg["engines"]["llama_cpp"], "dir": "engines/both", "switches": off, "own_files": {
+            "a.dll": "", "b.dll": "", "side/table.gguf": ""}})
+        files, table = both["own_files"], self.dir / "side" / "table.gguf"
+        for name, on in (("none", {}), ("x", {"GGML_VK_X": "2"}), ("all", {"GGML_VK_X": "2", "LLAMA_WORD_TABLE": "side/table.gguf"})):
+            self.cfg["runs"][name] = {**helper, "name": name, "build": "both", "env": {**helper["env"], **off, **on},
+                                      "to_beat": "server-igpu-dflash" if on else None}
+        self.assertEqual(self.main("run", "server-igpu-dflash", "none", "x", "all", "--set", "short"), 0, self.out.getvalue())
+        named = "own build, changed code: " + ", ".join(f"{name} {found[:16]}" for name, found in files.items())
+        for state in ("every change switched off", "active: GGML_VK_X=2", "active: GGML_VK_X=2, LLAMA_WORD_TABLE=side/table.gguf"):
+            self.assertIn(f"  {named}, {state}\n", self.out.getvalue())
+        for a, b, text in (("x", "all", "the difference shows what LLAMA_WORD_TABLE contributes: same DLL"),
+                           ("none", "all", "the difference shows what GGML_VK_X and LLAMA_WORD_TABLE contributes"),
+                           ("server-igpu-dflash", "none", "control: nothing but the build differs"),
+                           ("server-igpu-dflash", "all", "MAIN COMPARISON: A is the best setup without the change")):
+            self.assertEqual(self.main("compare", a, b), 0, self.out.getvalue())
+            self.assertIn(text, self.out.getvalue())
+        rec = json.loads(next((self.dir / "results" / "raw").glob("*_all_*.json")).read_text(encoding="utf-8"))["own_build"]
+        self.assertEqual((rec["files"], rec["dll"]), (files, "a.dll, b.dll, side/table.gguf"))
+        self.fails("all", "does not confirm GGML_VK_X=2 and LLAMA_WORD_TABLE=side/table.gguf, so that change was not active", fault="old-file")
+        both["proof"] = {"GGML_VK_X": ["X in use"]}  # the log names the switch, but the device has refused the program
+        self.fails("x", 'does not confirm GGML_VK_X with "X in use", so that change was not active')
+        self.ok("none")
+        del both["proof"]
+        both["own_files"] = {**files, "b.dll": "0" * 64}
+        self.fails("none", "b.dll is not the file that was tested: its hash begins with")
+        both["own_files"] = {name: found for name, found in files.items() if name != "side/table.gguf"}
+        self.fails("all", "side/table.gguf is not in own_files of config.toml")
+        both["own_files"] = files
+        table.write_text("another table", encoding="utf-8")
+        self.fails("none", "side/table.gguf is not the file that was tested")
+        both["own_files"] = {**files, "side/table.gguf": bench.sha256_file(table)}
+        self.assertNotEqual(self.ok("none")["own_build"]["sha256"], rec["sha256"], "with another table, it is another build")
+        table.unlink()
+        self.fails("none", "file not found: side/table.gguf")
+        (self.dir / "engines" / "llama.cpp-b13683-vulkan").mkdir(parents=True)
+        shutil.copy(FAKE, self.dir / "engines" / "llama.cpp-b13683-vulkan" / "b.dll")
+        self.fails("none", "engines/both/b.dll is the official file, not our own build")
 
 
 class RunTimeLimit(Lab):

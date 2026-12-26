@@ -244,6 +244,11 @@ def name_switches():
     for k, v in os.environ.items():
         if k.startswith("GGML_VK_") and FAULT != "old-file":
             log(f"ggml_vulkan: {k}={v}")
+        if k == "GGML_VK_MMVQ_SHARED_FROM" and v != "0" and FAULT not in ("old-file", "refused"):  # "refused": the device cannot run this program
+            for kind in ("q4_0", "q4_K", "q5_K", "q6_K"):
+                log(f"ggml_vulkan: shared inputs in use for {kind}: 32 threads per group, first with 8 tokens")
+        if k.startswith("LLAMA_WORD_TABLE") and v != "0" and FAULT != "old-file":
+            log(f"llama_word_table: in use ({k}={v})")
 
 
 def server():

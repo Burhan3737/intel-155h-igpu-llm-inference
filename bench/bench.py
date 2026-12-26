@@ -637,15 +637,32 @@ class Engine:
 
     def own_build(self):
         """What is our own in this engine folder, or None for an official build: the changed file with its hash, and the switch of
-        every change with the value it has in this run, the one that means off, and whether it is active."""
-        if "own_dll" not in self.conf:
+        every change with the value it has in this run, the one that means off, and whether it is active. If several files are changed,
+        config.toml lists them in own_files, with the hashes of those that were tested. A name with a / is a file beside the model, which
+        a switch names. Then sha256 stands for all of them together, so any other file makes another build."""
+        several, files = self.conf.get("own_files"), {}
+        if not several and "own_dll" not in self.conf:
             return None
-        dll, off = self.conf["own_dll"], self.conf.get("switches", {})
-        found, official = sha256_file(self.exe(dll)), ROOT / self.cfg["engines"]["llama_cpp"]["dir"] / dll
-        if official.is_file() and sha256_file(official) == found:  # it would ignore every switch without a word
-            raise RunError(f"{self.conf['dir']}/{dll} is the official file, not our own build")
+        for name, tested in (several or {self.conf["own_dll"]: None}).items():
+            if "/" in name and not (ROOT / name).is_file():
+                raise RunError(f"file not found: {name}, see models/MANIFEST.md")
+            found = files[name] = sha256_file(ROOT / name if "/" in name else self.exe(name))
+            official = ROOT / self.cfg["engines"]["llama_cpp"]["dir"] / name
+            if official.is_file() and sha256_file(official) == found:  # it would ignore every switch without a word
+                raise RunError(f"{self.conf['dir']}/{name} is the official file, not our own build")
+            if tested not in (None, found):
+                raise RunError(f"{name} is not the file that was tested: its hash begins with {found[:16]}, the one in config.toml with {tested[:16]}")
+        off = self.conf.get("switches", {})
         now = {k: self.run["env"][k] for k in off}
-        return {"dll": dll, "sha256": found, "switches": now, "off": dict(off), "active": [k for k in off if now[k] != off[k]]}
+        own = {"dll": ", ".join(files), "sha256": found, "switches": now, "off": dict(off), "active": [k for k in off if now[k] != off[k]]}
+        if "proof" in self.conf:  # what else the log has to say while one of these switches is on, see confirm_switches()
+            own["proof"] = {k: texts for k, texts in self.conf["proof"].items() if k in own["active"]}
+        if several:
+            strange = [now[k] for k in own["active"] if re.search(r"[/\\]", now[k]) and now[k] not in files]
+            if strange:
+                raise RunError(f"{strange[0]} is not in own_files of config.toml, so nobody knows whether it was tested")
+            own.update(files=files, sha256=hashlib.sha256("".join(files.values()).encode()).hexdigest())
+        return own
 
     def launch(self, cmd):
         self.command = [str(c) for c in cmd]
@@ -1119,10 +1136,13 @@ def last_four(text):
 
 def confirm_switches(rec, log):
     """Our own build names a switch in its log when it first uses it. Without that line, the file does not contain the change or has
-    refused the value, and the run would say nothing about it. The tiny model may lack the operation that a change is about."""
+    refused the value, and the run would say nothing about it. The tiny model may lack the operation that a change is about. The device can
+    also refuse a whole GPU program: then the log names the switch, and the usual program runs. For such a switch, proof in config.toml
+    lists what else the log has to say."""
     own = rec["own_build"] or {"active": []}
     silent = [f"{k}={own['switches'][k]}" for k in own["active"]
               if not re.search(rf"\b{k}={re.escape(own['switches'][k])}\b(?! is not supported)", log)]
+    silent = silent or [f'{k} with "{x}"' for k, texts in own.get("proof", {}).items() for x in texts if x not in log]
     if silent:
         text = f"the engine's log does not confirm {' and '.join(silent)}, so that change was not active"
         if rec["purpose"] == "benchmark":

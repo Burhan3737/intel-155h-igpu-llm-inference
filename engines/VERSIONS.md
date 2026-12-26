@@ -1,6 +1,6 @@
 # Engine versions
 
-Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), two copies of the Vulkan build with one DLL of our own each, and one other engine, OpenVINO Model Server.
+Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), two copies of the Vulkan build with one DLL of our own each, a third with both of these DLLs, and one other engine, OpenVINO Model Server.
 
 | Build | Directory | Used for | Run on this laptop? |
 |---|---|---|---|
@@ -9,6 +9,7 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
 | Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for short timings of single passes and steps (E036, E037, E084, E085). **Its results are not checked yet** (E038) |
 | Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | **Only with a small model,** where it did what it should. No speed measured |
+| Vulkan with both of our DLLs | `llama.cpp-b13683-both/` | Test row 11, all changes together (E089-E093) | **No.** Its first start is still to come |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
 **Vulkan**
@@ -94,6 +95,19 @@ Built on 24 December 2026 from 21:40:00 to 21:45:10 (5.2 minutes, 4.3 of them co
 - **Disk space:** `engines\build\b13683-llama\` takes 113 MB. It can be deleted; the next build then takes 5 minutes again.
 - **Checked:** it offers the same 286 functions as the official file, and all 235 that the other files take from it exist. `llama-server --version` works.
 - **Checked with Qwen3.5-0.8B** and a side file made for it (`research\word_table_engine.py tiny`, 21:54-21:56): the official server starts and answers with and without the switch, and its log confirms the switch. In 316 positions, 308 best tokens were the same both ways. Two were near-ties, and six were lost by that side file, in a separate calculation as well. **None was a fault of the engine.**
+
+## Both of our DLLs in one folder
+
+Put together on 25 December 2026, without building anything, for the runs in `results\own-builds\plan.md` (the set without P12). `llama.cpp-b13683-both\` is a copy of `llama.cpp-b13683-own\` with the `llama.dll` of `llama.cpp-b13683-word-table\` in it.
+
+| File in `engines\` | Bytes | SHA-256 |
+|---|---|---|
+| `llama.cpp-b13683-both\ggml-vulkan.dll` | 8,550,912 | `2a2cecdb70ed8b992653f3b5242d8954c96df50c8dbf14b69dc9630c84bd0110` |
+| `llama.cpp-b13683-both\llama.dll` | 3,847,168 | `b1fa3557f052f225d918666f4d5561119f9378476df9297933ee59b801fd8586` |
+
+- **What is ours:** these two files, with patches 0001-0004. Compared file by file with the official Vulkan folder, the other 51 of the 53 files have the same hashes.
+- **The word table** is not in this folder: `models\gguf\word-table.gguf`, see `models\MANIFEST.md`.
+- **Not started yet,** so it is unknown whether the two files work together.
 
 ## Source code for our own builds
 

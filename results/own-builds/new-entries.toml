@@ -91,7 +91,7 @@ LLAMA_WORD_TABLE_GUESS = "0"
 server-igpu-dflux-blocktime1 = { row = 11, base = "server-igpu-dflux", env = { KMP_BLOCKTIME = "1" } }
 server-both-dflux-set-p7  = { row = 11, base = "server-igpu-dflux-blocktime1", build = "both", env = { GGML_VK_RM_KQ_INT = "2", GGML_VK_MMVQ_LARGE_M = "12288", GGML_VK_GDN_DIRECT_STATE = "1", LLAMA_WORD_TABLE = "models/gguf/word-table.gguf" }, to_beat = "server-igpu-dflux-blocktime1" }
 server-both-dflux-set-p12 = { row = 11, base = "server-both-dflux-set-p7", build = "both-shared", env = { GGML_VK_MMVQ_SHARED_FROM = "2" }, to_beat = "server-igpu-dflux-blocktime1" }
-server-both-dflux-all     = { row = 11, base = "server-both-dflux-set-p12", to_beat = "server-igpu-dflux-blocktime1" }  # THE LINE THAT CHOOSES THE SET: -set-p12 or -set-p7
+server-both-dflux-all     = { row = 11, base = "server-both-dflux-set-p7", to_beat = "server-igpu-dflux-blocktime1" }  # THE LINE THAT CHOOSES THE SET: -set-p12 or -set-p7
 server-both-dflux         = { row = 11, base = "server-both-dflux-all", env = { GGML_VK_RM_KQ_INT = "0", GGML_VK_RM_STDQ_INT = "0", GGML_VK_MMVQ_LARGE_M = "0", GGML_VK_MMVQ_SUBGROUP = "0", GGML_VK_MMVQ_SHARED_FROM = "0", GGML_VK_GDN_DIRECT_STATE = "0", LLAMA_WORD_TABLE = "0", LLAMA_WORD_TABLE_IN_PLACE = "0" } }
 server-both-dflux-no-p12  = { row = 11, base = "server-both-dflux-set-p12", env = { GGML_VK_MMVQ_SHARED_FROM = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
 server-both-dflux-no-p7   = { row = 11, base = "server-both-dflux-all", env = { GGML_VK_RM_KQ_INT = "0", GGML_VK_RM_STDQ_INT = "0", GGML_VK_MMVQ_LARGE_M = "0", GGML_VK_MMVQ_SUBGROUP = "0" }, to_beat = "server-igpu-dflux-blocktime1" }

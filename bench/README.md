@@ -244,6 +244,10 @@ One session therefore needs, with the same prompts: `server-default`, `server-ig
 
 **The second change,** `GGML_VK_GDN_DIRECT_STATE`, keeps the 7 guesses. So its control is `server-own-dflash`, and the run with the change is `server-own-dflash-state`. All answers must be identical to those of the control. `compare` counts them.
 
+**Several changed files in one folder:** then `own_files` takes the place of `own_dll`. It lists every one of them with the hash of the file that was tested, also a file beside the model that a switch names, such as the small word table of `LLAMA_WORD_TABLE`. Every run checks these hashes first and refuses any other file. All comparisons stay the same, and "the same DLL" then means that all of these files are the same.
+
+**A change that the device can refuse:** its switch stands in the log even then, and the usual GPU program runs. For such a switch, `proof` lists what else the log has to say, and a run without that fails. `more_patches` is only for the tests. It names patches in other folders below `engines/patches/`, so that a switch in them cannot be forgotten either.
+
 ## OpenVINO's own server (row 15)
 
 `ovms-gpu` and its variants run Qwen3.5-9B in OpenVINO Model Server instead of llama.cpp. **This compares two engines and never counts toward the speedup,** because that server needs a converted model file of its own.
@@ -289,7 +293,7 @@ Nothing is ever overwritten, and failed runs are kept as `failed`, without speed
 | `unfinished` | With thinking on: how many answers reached the token limit. None of their figures counts |
 | `helper` (JSON, in `draft_model`) | Who made the draft model, and its licence. Every report about a drafted run names both |
 | `chat_memory` (JSON) | In what form the engine keeps the chat, by its own log: `f16` are 16-bit numbers, `u4` 4-bit ones |
-| `own_build` (JSON) | For our own engine build: its file, the hash, and the value of every switch. Empty for official builds |
+| `own_build` (JSON) | For our own engine build: its file, the hash, and the value of every switch. With several files, `files` has the hash of each, and `sha256` stands for all of them together. Empty for official builds |
 | `tzs0_c`, `tzs1_c` | Usual temperature of the two thermal zones while these answers were written. TZS1 is probably on the board. A hot laptop writes more slowly, but TZS1 is only a rough sign of it. Give it with every speed |
 | `gpu_mhz`, `gpu_slow_pct` | Usual GPU clock, and how often it was below 90% of normal, both only while it was at least half busy. The JSON also names the limits |
 | `chip_power_w` | Usual power of the whole chip, without RAM, while the GPU or at least 4 cores had work. The JSON also has the range |
@@ -308,7 +312,7 @@ Statistics are median, min, max and sample standard deviation. Warm-up answers a
 - **A new flag:** put it in the `untried` list at the top. Remove it once the engine log proves that it works.
 - **A draft model:** set `draft_model` and add the `--spec-*` flags. `llama-server` only. Its entry under `[models]` needs `helper`: who made it, and its licence. **DFlux states no licence for its weights.** So it is only for our own measurements, and nobody may pass on the file or a converted copy.
 - **A model or engine build:** its path or folder, hash or version, and source. A missing file stops a run with a clear message. If a model is a folder, its hash covers all files in it. With an empty `sha256`, `check` tells you the hash.
-- **Our own engine build:** a copy of the official folder with our file in it, plus `own_dll` and `switches`, see above. A server run with an active switch also needs `to_beat`.
+- **Our own engine build:** a copy of the official folder with our file in it, plus `own_dll`, or `own_files` for several, and `switches`, see above. A server run with an active switch also needs `to_beat`.
 - **Prompts:** never change `standard` once a drafted run has used it, and never read `prompts/held-out/` while tuning. The questions of the exam must not change either, see "The exam".
 
 ## Limits

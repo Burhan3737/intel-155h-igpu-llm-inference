@@ -443,14 +443,15 @@ def differences(a, b):
 # ---------------------------------------------------------------- our own engine builds
 
 def own_text(rec):
-    """Names our own build, the hash of its file and the active switches. None for an official build. Every change in that file has
-    a switch, so a build without switches holds the original code."""
+    """Names our own build, its files with their hashes and the active switches. None for an official build. Every change in these files
+    has a switch, so a build without switches holds the original code."""
     own = rec.get("own_build")
     if not own:
         return None
     active = ", ".join(f"{k}={own['switches'][k]}" for k in own["active"])
     state = f", active: {active}" if active else ", every change switched off" if own["switches"] else ""
-    return f"own build, {'changed' if own['switches'] else 'unchanged'} code: {own['dll']} {own['sha256'][:16]}{state}"
+    files = ", ".join(f"{name} {found[:16]}" for name, found in (own.get("files") or {own["dll"]: own["sha256"]}).items())
+    return f"own build, {'changed' if own['switches'] else 'unchanged'} code: {files}{state}"
 
 
 def compiler_only(a, b):

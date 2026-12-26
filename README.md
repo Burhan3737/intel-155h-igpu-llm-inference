@@ -126,7 +126,7 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 The target is 3x without breaks, with the same model file and equally good answers. That is harder than I thought. With DFlux and three of my changes to llama.cpp, I calculate about 2.5x without breaks, and about 3.2x for short answers. The new graphics program should add to that. How much, I can only say once it runs inside llama.cpp.
 
 1. **Put the new graphics program into llama.cpp and check all my changes.** First I make sure that nothing is calculated wrongly. Then I time them without breaks. All speeds in the tables above come from official versions.
-2. **Let the big model check all answers from the long runs.** It reads them again and marks every word that it would not have written itself.
+2. **Let the big model check more answers.** It reads them again and looks for words that it clearly would not have written itself. For the long runs with DFlash and DFlux, this is done: it found none. The other runs and my own changes are still to be checked.
 3. **Test whether heat slows the RAM.** I heat up the chip on purpose and watch the speed.
 4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer.
 5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.

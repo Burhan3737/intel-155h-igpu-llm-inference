@@ -10,7 +10,7 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for short timings of single passes and steps (E036, E037, E084, E085). Its results passed llama.cpp's check of single steps on 25 December, in the second run (E038) |
 | Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | **Only with a small model,** where it did what it should. No speed measured |
 | Vulkan with both of our DLLs | `llama.cpp-b13683-both/` | Test row 11, all changes together (E089-E093) | **Yes:** started on 25 December, and it passed the ten questions (25-26 December). No timed run yet |
-| Vulkan with our DLL with shared inputs | `llama.cpp-b13683-shared/` | P12 (E128, E133) | **No:** passed the first check, not yet for the harness |
+| Vulkan with our DLL with shared inputs | `llama.cpp-b13683-shared/` | P12 (E128, E133) | Allowed since 26 December, first run still to come |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
 **Vulkan**
@@ -112,7 +112,7 @@ Put together on 25 December 2026, without building anything, for the runs in `re
 
 ## Our DLL with shared inputs (P12)
 
-Built on 26 December 2026, 07:24-07:29, with `engines\patches\branches\build.py gpu`: patches 0001, 0002, 0003 and 0014, so only `ggml-vulkan.dll` is ours. **Status: passed `check_shared.py` on 26 December, 07:32** (single steps in all four formats and whole passes of the 9B, no spilled registers), **not yet for the harness.** Before any run there, it also has to pass `check_shared.py official` and `states`, see [PLAN.md](../experiments/PLAN.md), steps 1 and 2.
+Built on 26 December 2026, 07:24-07:29, with `engines\patches\branches\build.py gpu`: patches 0001, 0002, 0003 and 0014, so only `ggml-vulkan.dll` is ours. **Status: passed `check_shared.py` on 26 December, 07:32** (single steps in all four formats and whole passes of the 9B, no spilled registers), **and `check_shared.py official` and `states` at 07:52** (742 and 106 steps of llama.cpp's own check). So it may run in the harness. What comes next: [PLAN.md](../experiments/PLAN.md), steps 1 and 2.
 
 | File in `engines\` | Bytes | SHA-256 |
 |---|---|---|

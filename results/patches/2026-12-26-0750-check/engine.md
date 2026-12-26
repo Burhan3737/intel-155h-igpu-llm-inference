@@ -1,0 +1,3 @@
+Build: `engines/llama.cpp-b13683-shared`, its ggml-vulkan.dll has the SHA-256 `bf7b45ace26eaac6`...
+
+**Passed**, also by what the logs say about the programs.

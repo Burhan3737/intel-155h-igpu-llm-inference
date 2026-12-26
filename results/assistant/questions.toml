@@ -1,0 +1,550 @@
+# 48 everyday questions with exactly one right answer each, for the tests U1, U2 and U4 (plan.md). Written for this project on
+# 25 December 2026, before any setup had answered one of them. None comes from a known test set, and none repeats a question of
+# bench/exam.toml or of the ten quick questions. At the end stand three more questions, for the long inputs of U3.
+#
+# They must not change once a real run has used them: every run stores the hash of this file. research/assistant.py checks the answers
+# without any judgement, and research/test_assistant.py works most of the right answers out again, by calculation.
+#
+# kind says how an answer is checked. What counts is the last line that starts with "Answer:"
+#   number   answer: the first number on that line, or the one behind the last "=" if it holds a calculation
+#   choice   options and answer: the line has to name the right option and no other one. accept: further words for the right one
+#   text     accept: one of these forms has to be on the line. refuse: none of these may be there. exact: capital letters count
+# why is the calculation or the reason, worked out by hand.
+
+# Added to every question by the script. The first sentence only in the variant with shorter answers (U1).
+brief = "Answer briefly."
+ending = 'End with a line that starts with "Answer:" and holds only the answer.'
+
+# ---------------------------------------------------------------- facts
+
+[[question]]
+id = "most-people"
+topic = "facts"
+ask = "Which country in South America has the most people?"
+kind = "text"
+accept = ["Brazil", "Brasil"]
+why = "Brazil has more than 200 million people. Colombia comes second with about 50 million."
+
+[[question]]
+id = "insulin"
+topic = "facts"
+ask = "Which organ of the human body makes insulin?"
+kind = "text"
+accept = ["pancreas"]
+why = "Insulin comes from the beta cells of the pancreas. The liver only stores the sugar."
+
+[[question]]
+id = "berlin-wall"
+topic = "facts"
+ask = "In which year did the Berlin Wall fall?"
+kind = "text"
+accept = ["1989"]
+why = "The border was opened on 9 November 1989. 1990 is the year of the reunification."
+
+[[question]]
+id = "longest-bone"
+topic = "facts"
+ask = "What is the longest bone in the human body?"
+kind = "text"
+accept = ["femur", "thigh bone", "thighbone"]
+why = "The thigh bone (femur) is longer than the shin bone (tibia), the second longest."
+
+[[question]]
+id = "air"
+topic = "facts"
+ask = "Which gas makes up most of the air that we breathe?"
+kind = "text"
+accept = ["nitrogen", "N2", "N₂"]
+why = "Air is about 78% nitrogen and 21% oxygen."
+
+[[question]]
+id = "frankenstein"
+topic = "facts"
+ask = "Who wrote the novel Frankenstein?"
+kind = "text"
+accept = ["Mary Shelley", "Mary Wollstonecraft Shelley", "Shelley"]
+refuse = ["Percy"]
+why = "Mary Shelley published it in 1818. Percy Shelley was her husband."
+
+[[question]]
+id = "violin-strings"
+topic = "facts"
+ask = "How many strings does a normal violin have?"
+kind = "number"
+answer = 4
+why = "G, D, A and E."
+
+[[question]]
+id = "world-court"
+topic = "facts"
+ask = "In which city does the International Court of Justice have its seat?"
+kind = "text"
+accept = ["The Hague", "Hague", "Den Haag"]
+why = "It sits in the Peace Palace in The Hague. The other main organs of the United Nations have their seat in New York."
+
+# ---------------------------------------------------------------- short sums
+
+[[question]]
+id = "paint"
+topic = "sums"
+ask = "7.5 litres of paint are enough for 3 rooms of the same size. How many litres are needed for 8 such rooms?"
+kind = "number"
+answer = 20
+why = "7.5 / 3 = 2.5 litres per room, and 2.5 x 8 = 20."
+
+[[question]]
+id = "rent-shares"
+topic = "sums"
+ask = "Three flatmates share a monthly rent of 1,260 euros in the ratio 2 : 3 : 4. How many euros does the one with the largest share pay?"
+kind = "number"
+answer = 560
+why = "2 + 3 + 4 = 9 parts, 1,260 / 9 = 140 euros per part, and 4 x 140 = 560."
+
+[[question]]
+id = "savings"
+topic = "sums"
+ask = "2,000 euros are put into a savings account with 3% interest a year. The interest stays in the account and earns interest as well. How many euros are in the account after two years? Give the exact amount."
+kind = "number"
+answer = 2121.8
+why = "2,000 x 1.03 = 2,060 after one year, and 2,060 x 1.03 = 2,121.80 after two."
+
+[[question]]
+id = "parking"
+topic = "sums"
+ask = "A car park charges 3 euros for the first hour and 2 euros for every further hour. A started hour costs as much as a full one. How many euros does it cost to park for 4 hours and 20 minutes?"
+kind = "number"
+answer = 11
+why = "3 euros for the first hour. 3 hours and 20 minutes are left, so 4 started hours: 4 x 2 = 8. Together 11."
+
+[[question]]
+id = "phone-payments"
+topic = "sums"
+ask = "A phone costs 480 euros. Nina pays 120 euros at once and the rest in 9 equal monthly payments without interest. How many euros is each monthly payment?"
+kind = "number"
+answer = 40
+why = "480 - 120 = 360, and 360 / 9 = 40."
+
+[[question]]
+id = "neither-of-both"
+topic = "sums"
+ask = "There are 28 children in a class. 17 of them play football, 12 play an instrument, and 6 do both. How many children do neither of the two?"
+kind = "number"
+answer = 5
+why = "17 + 12 - 6 = 23 children do at least one of the two, and 28 - 23 = 5."
+
+[[question]]
+id = "reading-days"
+topic = "sums"
+ask = "A novel has 336 pages. Tom reads 24 pages a day for the first 7 days, and 28 pages a day from the eighth day on. On which day does he finish the novel? Give the number of the day."
+kind = "number"
+answer = 13
+why = "7 x 24 = 168 pages in the first week. 336 - 168 = 168 are left, and 168 / 28 = 6 more days. 7 + 6 = 13."
+
+# ---------------------------------------------------------------- converting units
+
+[[question]]
+id = "laps"
+topic = "units"
+ask = "A runner does 18 laps of 400 metres. How many kilometres is that?"
+kind = "number"
+answer = 7.2
+why = "18 x 400 = 7,200 metres, which is 7.2 kilometres."
+
+[[question]]
+id = "download-time"
+topic = "units"
+ask = "A file of 3.6 gigabytes is downloaded at 48 megabits per second. One gigabyte is 1,000 megabytes, and one byte is 8 bits. How many minutes does the download take?"
+kind = "number"
+answer = 10
+why = "3.6 gigabytes = 3,600 megabytes = 28,800 megabits. 28,800 / 48 = 600 seconds = 10 minutes."
+
+[[question]]
+id = "feet-and-inches"
+topic = "units"
+ask = "How many centimetres are 8 feet and 3 inches? One foot has 12 inches, and one inch is exactly 2.54 centimetres. Do not round."
+kind = "number"
+answer = 251.46
+why = "8 x 12 + 3 = 99 inches, and 99 x 2.54 = 254 - 2.54 = 251.46."
+
+[[question]]
+id = "hours-to-seconds"
+topic = "units"
+ask = "How many seconds are 2 hours and 35 minutes?"
+kind = "number"
+answer = 9300
+why = "2 x 3,600 = 7,200 and 35 x 60 = 2,100, together 9,300."
+
+[[question]]
+id = "metres-per-second"
+topic = "units"
+ask = "A train runs at 90 kilometres per hour. How many metres per second is that?"
+kind = "number"
+answer = 25
+why = "90,000 metres / 3,600 seconds = 25."
+
+[[question]]
+id = "bottles"
+topic = "units"
+ask = "Six bottles hold 0.75 litres each. How many millilitres is that in total?"
+kind = "number"
+answer = 4500
+why = "6 x 0.75 = 4.5 litres, which is 4,500 millilitres."
+
+# ---------------------------------------------------------------- reading a short text
+
+[[question]]
+id = "last-entry"
+topic = "reading"
+ask = '''
+The museum opens at 10:00 and closes at 18:00. On Thursdays, it stays open until 21:00. The last visitors are let in 45 minutes before closing time. The café closes at 17:30 every day.
+
+Until what time are visitors let in on a Thursday?'''
+kind = "text"
+accept = ["20:15", "20.15", "8:15 pm", "8:15pm", "8:15 p.m.", "8.15 pm", "8:15 in the evening", "8:15"]
+refuse = ["8:15 am", "8:15am", "8:15 a.m."]
+why = "On Thursdays it closes at 21:00, and 45 minutes before that is 20:15. The normal closing time and the café are there to mislead."
+
+[[question]]
+id = "cooking-plan"
+topic = "reading"
+ask = '''
+Plan for the shared kitchen: Boris cooks on Monday, Carla on Tuesday, Deniz on Wednesday, Boris again on Thursday and Elif on Friday. If somebody is away, the person who cooked the day before takes over. Deniz is away this week.
+
+Who cooks on Wednesday this week?'''
+kind = "choice"
+options = ["Boris", "Carla", "Deniz", "Elif"]
+answer = "Carla"
+why = "Deniz is away on Wednesday, and the day before, Tuesday, it was Carla."
+
+[[question]]
+id = "charger-light"
+topic = "reading"
+ask = '''
+From a manual: The light on the charger is yellow while the battery is charging and green when it is full. If the light blinks red slowly, the battery is too hot and has to cool down. If it blinks red quickly, the charger is broken and has to be replaced. The battery itself lasts about four years.
+
+The light blinks red quickly. What has to be replaced, the battery or the charger?'''
+kind = "choice"
+options = ["battery", "charger"]
+answer = "charger"
+why = "Red and quick means a broken charger. Red and slow would mean a hot battery, which only has to cool down."
+
+[[question]]
+id = "ferry"
+topic = "reading"
+ask = '''
+When the ferry left the mainland, 84 passengers were on board. On the first island, 31 of them got off and 12 new ones got on. On the second island, nobody got off, but 9 people got on. The trip took 50 minutes.
+
+How many passengers were on board when the ferry left the second island?'''
+kind = "number"
+answer = 74
+why = "84 - 31 + 12 = 65 after the first island, and 65 + 9 = 74 after the second. The 50 minutes do not matter."
+
+[[question]]
+id = "warranty"
+topic = "reading"
+ask = '''
+The warranty for this vacuum cleaner is 24 months. For its battery, it is only 6 months. Damage by water is never covered. Paul bought the vacuum cleaner 10 months ago. It has never been wet. Now its battery is dead, and everything else works.
+
+Does the warranty cover the dead battery, yes or no?'''
+kind = "choice"
+options = ["yes", "no"]
+answer = "no"
+why = "The battery is covered for 6 months only, and 10 have passed. The 24 months are for the rest."
+
+[[question]]
+id = "pottery-course"
+topic = "reading"
+ask = '''
+The pottery course costs 90 euros. Members of the club pay 20 euros less. Whoever signs up before 1 May pays another 10 euros less. The clay is included, and the course has 8 evenings.
+
+Jonas is a member of the club. He signed up on 3 May. How many euros does he pay for the course?'''
+kind = "number"
+answer = 70
+why = "90 - 20 = 70. The further 10 euros do not count for him, because 3 May is after 1 May. The clay and the 8 evenings do not matter."
+
+[[question]]
+id = "camera"
+topic = "reading"
+ask = '''
+Leo lent his camera to Hanna. Hanna took it to a wedding, where Omar made most of the pictures with it. The next morning, Hanna copied the pictures for Omar and gave the camera back to its owner.
+
+Who has the camera now?'''
+kind = "choice"
+options = ["Leo", "Hanna", "Omar"]
+answer = "Leo"
+why = "It is his camera, and it went back to its owner."
+
+# ---------------------------------------------------------------- logic
+
+[[question]]
+id = "cousins"
+topic = "logic"
+ask = "Only some of Tom's cousins live in Porto. Lea does not live in Porto. Can Lea be one of Tom's cousins, yes or no?"
+kind = "choice"
+options = ["yes", "no"]
+answer = "yes"
+why = "Some of the cousins live elsewhere, and Lea can be one of those. Only if all of them lived in Porto, the answer would be no."
+
+[[question]]
+id = "queue"
+topic = "logic"
+ask = "Ana, Ben, Carl and Dora stand in a queue. Carl is the first. Ana stands directly behind Ben. Dora stands somewhere behind Ana. Who is the last?"
+kind = "choice"
+options = ["Ana", "Ben", "Carl", "Dora"]
+answer = "Dora"
+why = "The only order that fits is Carl, Ben, Ana, Dora."
+
+[[question]]
+id = "three-boxes"
+topic = "logic"
+ask = '''
+A ring lies in one of three boxes: A, B or C. Each box has a label.
+Box A: "The ring is in this box."
+Box B: "The ring is not in this box."
+Box C: "The ring is not in box A."
+
+Exactly one of the three labels is true. In which box is the ring?'''
+kind = "choice"
+options = ["A", "B", "C"]
+answer = "B"
+why = "In A, the labels A and B would be true. In C, the labels B and C would be true. In B, only the label of C is true."
+
+[[question]]
+id = "marbles"
+topic = "logic"
+ask = "A bag holds red, blue and green marbles, ten of each colour. How many marbles do you have to take out without looking to be sure that at least two of them have the same colour?"
+kind = "number"
+answer = 4
+why = "Three marbles can all have different colours. The fourth has to repeat one of the three."
+
+[[question]]
+id = "second-oldest"
+topic = "logic"
+ask = "Sam is older than Pia. Quinn is younger than Pia, and Rosa is younger than Quinn. Who is the second oldest of the four?"
+kind = "choice"
+options = ["Sam", "Pia", "Quinn", "Rosa"]
+answer = "Pia"
+why = "From the oldest to the youngest: Sam, Pia, Quinn, Rosa."
+
+[[question]]
+id = "coffee-stamps"
+topic = "logic"
+ask = "A café gives one stamp for every coffee that a guest pays for. Five stamps are worth one free coffee. Free coffees bring no stamps. Olga pays for 23 coffees and uses as many stamps as possible. How many coffees does she get in total, paid and free ones together?"
+kind = "number"
+answer = 27
+why = "23 stamps are four full sets of five, with 3 left over. So 4 free coffees, and 23 + 4 = 27."
+
+[[question]]
+id = "five-chairs"
+topic = "logic"
+ask = "Five chairs stand in a row, numbered from 1 to 5. Kim sits on chair 3. Lou sits on a chair with a higher number, but not next to Kim. What is the number of Lou's chair?"
+kind = "number"
+answer = 5
+why = "Higher than 3 are 4 and 5, and chair 4 is next to Kim."
+
+# ---------------------------------------------------------------- what code gives
+
+[[question]]
+id = "loop"
+topic = "code"
+ask = '''
+What does this Python program print?
+
+```python
+x = 5
+for i in range(3):
+    x += i * 2
+print(x)
+```'''
+kind = "number"
+answer = 11
+why = "i is 0, 1 and 2. So 5 + 0 + 2 + 4 = 11."
+
+[[question]]
+id = "part-of-a-word"
+topic = "code"
+ask = '''
+What does this Python program print?
+
+```python
+word = "garden"
+print(word[1:4].upper())
+```'''
+kind = "text"
+accept = ["ARD"]
+exact = true
+why = "Counting starts at 0, and position 4 is left out: positions 1, 2 and 3 are a, r and d, in capital letters ARD."
+
+[[question]]
+id = "three-variables"
+topic = "code"
+ask = '''
+What does this Python program print?
+
+```python
+a = 2
+b = 5
+a += b
+c = a * 2
+print(c - b)
+```'''
+kind = "number"
+answer = 9
+why = "a becomes 2 + 5 = 7, c is 14, and 14 - 5 = 9."
+
+[[question]]
+id = "calls-itself"
+topic = "code"
+ask = '''
+What does this Python program print?
+
+```python
+def f(n):
+    if n < 2:
+        return 1
+    return n * f(n - 2)
+
+print(f(7))
+```'''
+kind = "number"
+answer = 105
+why = "f(7) = 7 x f(5) = 7 x 5 x f(3) = 7 x 5 x 3 x f(1) = 105, because f(1) is 1."
+
+[[question]]
+id = "stock"
+topic = "code"
+ask = '''
+What does this Python program print?
+
+```python
+stock = {"tea": 3, "milk": 5}
+stock["tea"] += 4
+stock["sugar"] = 2
+print(sum(stock.values()))
+```'''
+kind = "number"
+answer = 14
+why = "Tea is 3 + 4 = 7, milk 5 and sugar 2. 7 + 5 + 2 = 14."
+
+[[question]]
+id = "dividing-by-three"
+topic = "code"
+ask = '''
+What does this Python program print?
+
+```python
+n = 100
+steps = 0
+while n > 5:
+    n = n // 3
+    steps += 1
+print(steps)
+```'''
+kind = "number"
+answer = 3
+why = "100 becomes 33, then 11, then 3. That is no longer above 5, so there were 3 steps."
+
+[[question]]
+id = "spreadsheet"
+topic = "code"
+ask = "In a spreadsheet, the cells A1, A2 and A3 hold the numbers 2, 3 and 7, and the cell B1 holds 4. What is the result of the formula =SUM(A1:A3)*B1?"
+kind = "number"
+answer = 48
+why = "2 + 3 + 7 = 12, and 12 x 4 = 48."
+
+# ---------------------------------------------------------------- picking one from a list
+
+[[question]]
+id = "not-brass"
+topic = "picking"
+ask = "Which of these is not a brass instrument: trumpet, trombone, clarinet, tuba, French horn?"
+kind = "choice"
+options = ["trumpet", "trombone", "clarinet", "tuba", "French horn"]
+answer = "clarinet"
+why = "A clarinet has a reed and belongs to the woodwind instruments. The other four are brass."
+
+[[question]]
+id = "square-number"
+topic = "picking"
+ask = "Which of these numbers is the square of a whole number: 72, 90, 121, 140, 155?"
+kind = "choice"
+options = ["72", "90", "121", "140", "155"]
+answer = "121"
+why = "11 x 11 = 121. The other squares nearby are 64, 81, 100, 144 and 169, and none of them is in the list."
+
+[[question]]
+id = "phone-plan"
+topic = "picking"
+ask = '''
+Plan S: 8 euros a month, 10 GB, calls to all of Europe
+Plan M: 12 euros a month, 20 GB, calls to all of Europe
+Plan L: 11 euros a month, 25 GB, no calls to other countries
+Plan XL: 19 euros a month, 40 GB, calls to all of Europe
+
+Which is the cheapest plan with at least 15 GB and calls to all of Europe?'''
+kind = "choice"
+options = ["S", "M", "L", "XL"]
+answer = "M"
+why = "S has too little data, and L has no calls to other countries. M and XL are left, and M costs less."
+
+[[question]]
+id = "misspelled"
+topic = "picking"
+ask = "Exactly one of these words is misspelled: necessary, calendar, seperate, rhythm, definitely. Which one? Write it as it stands in the list."
+kind = "choice"
+options = ["necessary", "calendar", "seperate", "rhythm", "definitely"]
+answer = "seperate"
+why = "The right spelling is separate. The other four are right."
+
+[[question]]
+id = "largest-fraction"
+topic = "picking"
+ask = "Which of these fractions is the largest: 3/8, 2/5, 5/12, 4/11?"
+kind = "choice"
+options = ["3/8", "2/5", "5/12", "4/11"]
+answer = "5/12"
+why = "3/8 = 0.375, 2/5 = 0.4, 5/12 = 0.417 and 4/11 = 0.364."
+
+[[question]]
+id = "safe-dish"
+topic = "picking"
+ask = '''
+A guest eats no meat, no nuts and nothing made from milk. These dishes are on the menu:
+A: pasta with a cream sauce
+B: chicken curry with rice
+C: chickpea stew with tomatoes
+D: rice with vegetables and almonds
+
+Which dish can the guest eat? Give its letter.'''
+kind = "choice"
+options = ["A", "B", "C", "D"]
+answer = "C"
+accept = ["chickpea", "chickpeas"]
+why = "A has cream, B has meat and D has almonds. In C, there is nothing of the three. Chickpeas are no nuts."
+
+# ---------------------------------------------------------------- questions about the long text of U3
+# The script writes a log book of about 4,000 tokens with made-up entries, always the same one, and puts these three entries into it.
+
+[[long]]
+id = "spare-key"
+entry = "The spare key for the boiler room no longer hangs in the office. From today on, Henrik Solberg keeps it at home, because the old hook broke twice. Whoever needs it has to call him the evening before."
+ask = "Who keeps the spare key for the boiler room?"
+kind = "text"
+accept = ["Henrik Solberg", "Solberg", "Henrik"]
+why = "The entry says so. No other entry mentions the boiler room or these names."
+
+[[long]]
+id = "folding-chairs"
+entry = "The theatre group borrowed 34 folding chairs for its spring show and will bring them back after the last evening. The other 26 folding chairs stay here."
+ask = "How many folding chairs did the theatre group borrow?"
+kind = "number"
+answer = 34
+why = "34 were borrowed. The 26 are those that stay."
+
+[[long]]
+id = "piano-tuner"
+entry = "The piano has sounded wrong since it was moved. The tuner, Mrs Achterberg, can only come on Thursday afternoon, so everybody sings without it until then."
+ask = "On which day of the week does the piano tuner come?"
+kind = "text"
+accept = ["Thursday"]
+why = "The entry says so. No other entry names a day of the week."

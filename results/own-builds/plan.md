@@ -10,7 +10,7 @@ Written in the night of 24 to 25 December 2026, before any of these runs. The re
 |---|---|---|---|---|
 | **P12** | P12 only | A new GPU program for the matrix steps: 8 rows share their inputs, and fewer rows of a matrix are read at once | `GGML_VK_MMVQ_SHARED_FROM=2` | The result check and E128: open |
 | **P7** | Both. With P12, it stays on for the matrices that keep the old program | The GPU works through the rows of a matrix in other groups | `GGML_VK_RM_KQ_INT=2 GGML_VK_MMVQ_LARGE_M=12288`, chosen by E036. E085 found nothing faster. This shape stands in one line of `new-entries.toml` | E036 and E084: passed. E038: passed (second run) |
-| **P10** | Both | The 9B's delta-net layers write their memory straight into the cache | `GGML_VK_GDN_DIRECT_STATE=1` | E037: passed. E038: passed (second run) |
+| **P10** | Both | The 9B's delta-net layers write their memory straight into the cache | `GGML_VK_GDN_DIRECT_STATE=1` | E037: passed. E038: passed (second run). E091: passed for the words |
 | **N10** | Both | A small copy of the word table finds the best words, and only those are scored exactly | `LLAMA_WORD_TABLE=models/gguf/word-table.gguf` | E086: passed, no miss at 30,576 places |
 
 **N16 may join as a further change** if it gets built and passes (E087, E088). It makes N10 faster and has a switch of its own, `LLAMA_WORD_TABLE_IN_PLACE=1`. The lists have room for it. **Nothing waits for it:** it has not been built, and in these runs it would bring only 1-2% ([calculated](../../research/stops.md#what-this-means-for-the-open-ideas-calculated)).
@@ -101,10 +101,11 @@ Each of them needs its ten questions and a [normal value](#normal-values) first.
 | Setup | Set P7 | Set P12 |
 |---|---|---|
 | `server-igpu-dflux-blocktime1` | 176.5 ms, measured with `server-igpu-dflux` in E047 | The same |
-| `server-both-dflux-no-n10` | Gets measured. Expected: 168 ms | Unknown until measured |
-| `server-both-dflux-all` | Gets measured. Expected: 148 ms | Unknown until measured |
+| `server-both-dflux-no-n10` | **172.6 ms, measured** (expected: 168) | Unknown until measured |
+| `server-both-dflux-all` | **153.4 ms, measured** (expected: 148) | Unknown until measured |
 | The runs that wait, later | Expected: 153 ms for `-no-p7`, 152 ms for `-no-p10`, 176.5 ms for the control | Unknown until measured |
 
+- **Measured on 25 and 26 December 2026 (UTC-5), before any timed run.** The ten questions ran twice, because `-all` was more than 3% above the expected value. Against the 176.3 ms of DFlash, `-all` took 11.6% and then 13.0% less time, `-no-n10` 2.1% and then 1.8% less. The lower value counts. So in these passes of 4 tokens, N10 saves 19.2 ms (19.5 expected), and P7 and P10 together 3.9 ms (8.9 expected).
 - **The ten questions give these values,** because their logs show the same passes. So the block `questions` runs first, in a call of its own. This command then shows how much longer or shorter the passes were than the 176.3 ms of DFlash. The names of the two runs stand in `state.json`, as `run_id`:
 
   ```powershell
@@ -202,12 +203,12 @@ One list, from the build to the last text read back. Everything runs from the pr
 | 9 | both | By hand. Set P12: E128's result into the ledger, its new predictions into the ledger and [the table](#the-two-sets). Then the line that chooses the set, and the entries of `new-entries.toml` into `bench\config.toml` | See the top of that file | 10 |
 | 10 | both | `python -B bench\test_bench.py`<br>`python -B results\own-builds\test_own_builds.py` | Do list, harness and folders fit together? Any | 25 |
 | 11 | both | By hand: predictions up to date, then commit and push | Before the first run of whole answers | 5 |
-| 12 | P7 | `python -B bench\bench.py run smoke-server-default smoke-server-both` | First start of the folder. No warning about switches | 1 |
+| 12 | P7 | `python -B bench\bench.py run smoke-server-default smoke-server-both` | First start of the folder. No warning about switches. **Done on 25 December, 23:50-23:52:** no warning | 1 |
 | 13 | P12 | `python -B bench\bench.py run smoke-server-default smoke-server-both-shared` | The same | 1 |
-| 14 | both | `python -I -B bench\fill_ram.py 10240`<br>`python -B results\phase-1\session.py --folder results\own-builds questions` | The ten questions. Any | 10 |
+| 14 | both | `python -I -B bench\fill_ram.py 10240`<br>`python -B results\phase-1\session.py --folder results\own-builds questions` | The ten questions. Any. **Done, 23:52-00:02 (10 min),** run twice ([normal values](#normal-values)): both setups got 6 of 6 counted questions right, both times | 10 |
 | 15 | P12 | `python -B results\phase-1\session.py --folder results\own-builds --again questions`<br>then both commands of step 14 | The questions once more, see [normal values](#normal-values) | 10 |
-| 16 | both | `python -B bench\bench.py run server-both-dflux-all server-both-dflux-no-p10 --cooldown-limit 0`<br>`python -B bench\bench.py compare server-both-dflux-all server-both-dflux-no-p10` | P10 changes no word (E091). Any | 20 |
-| 17 | both | `python -B research\stops_model.py level RUN-1 RUN-2`<br>By hand: the normal values<br>`python -B bench\test_bench.py RunMemory`<br>By hand: commit and push | See [normal values](#normal-values) | 7 |
+| 16 | both | `python -B bench\bench.py run server-both-dflux-all server-both-dflux-no-p10 --cooldown-limit 0`<br>`python -B bench\bench.py compare server-both-dflux-all server-both-dflux-no-p10` | P10 changes no word (E091). Any. **Done on 26 December, 00:02-00:20 (18 min):** all answers identical | 20 |
+| 17 | both | `python -B research\stops_model.py level RUN-1 RUN-2`<br>By hand: the normal values<br>`python -B bench\test_bench.py RunMemory`<br>By hand: commit and push | See [normal values](#normal-values). **Done on 26 December** (about 5 min) | 7 |
 | 18 | both | `python -I -B research\ram_clock.py log results\own-builds\ram-1.csv.gz` (beside it)<br>`python -B bench\watched_run.py results\own-builds\others-1.csv python -B results\phase-1\session.py --folder results\own-builds --until 08:00 headline read-back`<br>`python -I -B research\ram_clock.py stop` | E089 and E092, then reading back. **Cool and quiet** (the script waits up to 20 minutes) | 299 |
 
 **Latest start: 18:40.** That is for step 1, so that all timed runs end before 03:30, also if E128 chooses P12 and the second part of the result check then fails: all steps before step 18 take up to 260 minutes. With set P12, steps 1 to 17 take 259 minutes. If E128 fails, step 4 is left out, and steps 1 to 3 and those of set P7 take 146 minutes (by 20:30). Set P7 without a build takes 81 (by 21:35).

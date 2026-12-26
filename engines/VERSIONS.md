@@ -7,7 +7,7 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | Vulkan | `llama.cpp-b13683-vulkan/` | Reference for every test | Yes |
 | SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | **Unfinished:** still warming up after 7 minutes on the clamped CPU (`results\feasibility.md`) |
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
-| Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for short timings of single passes and steps (E036, E037, E084, E085). **Its results are not checked yet** (E038) |
+| Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for short timings of single passes and steps (E036, E037, E084, E085). Its results passed llama.cpp's check of single steps on 25 December, in the second run (E038) |
 | Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | **Only with a small model,** where it did what it should. No speed measured |
 | Vulkan with both of our DLLs | `llama.cpp-b13683-both/` | Test row 11, all changes together (E089-E093) | **No.** Its first start is still to come |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
@@ -57,7 +57,7 @@ Compared file by file on 2026-12-24, without running anything. The SYCL and Open
 
 ## Our own Vulkan DLL
 
-Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\patches\build.cmd`, at the first try. **First timed at 21:22 (E036):** without its switches, it is as fast as the official build, within 1.1% (one run each, 1 and 8 tokens). On 25 December, 03:05-03:12, patches 0002 and 0003 passed their short tests with it (E036, E037, E084). **Whether it gives the same results is not checked yet** (E038).
+Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\patches\build.cmd`, at the first try. **First timed at 21:22 (E036):** without its switches, it is as fast as the official build, within 1.1% (one run each, 1 and 8 tokens). On 25 December, 03:05-03:12, patches 0002 and 0003 passed their short tests with it (E036, E037, E084). **It gives the same results with and without its switches in llama.cpp's check of single steps** (E038, 25 December: the first run did not pass, the second one did, with the test repaired).
 
 | File in `engines\` | Bytes | SHA-256 |
 |---|---|---|
@@ -73,7 +73,7 @@ Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\
 - **Built on the 8 efficiency cores** (mask 0x3FC) at low priority, with `CMAKE_BUILD_PARALLEL_LEVEL=8`.
 - **Compiler warnings:** five, all in lines of llama.cpp that our patches do not touch.
 - **Patch 0003:** after the build, one outdated remark was removed from its header. The code in it is unchanged.
-- **Disk space:** `engines\build\` takes 945 MB. Keep it until E038 is done, because the test program lies there.
+- **Disk space:** `engines\build\` takes 945 MB. Keep it while result checks are still to come, because the test program lies there.
 - **Checked so far:** the DLL loads, finds the graphics chip and contains all three switches. Every function that the DLL and the test program need from `ggml.dll` and `ggml-base.dll` exists in the official files.
 
 ## Our own llama.dll

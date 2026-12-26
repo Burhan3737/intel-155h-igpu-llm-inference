@@ -570,6 +570,34 @@ def judge_more(rows, complete):
         f"That is not enough, so the shape chosen last stays. Needed: at least {MORE_SAVES_PCT}% less, and shorter in both pairs.")
 
 
+def alone(s, step, file, switches, seconds):
+    """The check of the real sizes, every line of the file in a program of its own. Returns the output and the log of all of them together, and
+    [passed, all], or None if one of them gave no usable result.
+
+    Around every tensor, the check puts guards of 1024 numbers, which no step may change. It fills them with random numbers for its own cases, but not
+    for cases from a file. There they hold what the driver left in this memory, such as the weights of an earlier case, and that may be NaN. The check
+    counts a NaN in a guard as a failure ("[NONE] NaN at index"), although the matrix step ("[MUL_MAT]") is right. The memory of a new program holds only
+    zeros. If a guard has a NaN all the same, nothing is judged: no case is repeated until it passes."""
+    end, texts, counts = time.monotonic() + seconds, ([], []), []
+    one = s.folder / f"{step}.txt"
+    try:
+        for i, line in enumerate(Path(file).read_text(encoding="utf-8").splitlines(), 1):
+            one.write_text(f"{line}\n", encoding="utf-8", newline="\n")
+            proc, files = s.start(f"{step}-{i:02d}", [CHECK, "test", "-b", "Vulkan0", "--test-file", str(one)], switches, PATCHED)
+            result = s.finish(proc, files, max(1, end - time.monotonic()), False)
+            for whole, text_, part in zip(texts, result, files):
+                whole.append(text_)
+                part.unlink()
+            guard = re.search(r"\[NONE\] NaN", result[0])
+            counts.append(None if guard else re.search(r"(\d+)/(\d+) tests passed", result[0]))
+    finally:
+        one.unlink(missing_ok=True)
+        out, log = map("".join, texts)
+        for kind, text_ in (("out", out), ("log", log)):
+            (s.folder / f"{step}.{kind}").write_text(s.clean(text_), encoding="utf-8", newline="\n")
+    return out, log, all(counts) and [str(sum(int(x[i]) for x in counts)) for i in (1, 2)]
+
+
 def check(extra):
     """llama.cpp's own check: single steps on the GPU must give the same results as on the processor. First without the switches, then
     with them. The delta-net steps come first, because patch 0003 changes the most there."""
@@ -579,8 +607,7 @@ def check(extra):
         lines, found, logs, both = ["| Steps | Switches | Result | Minutes |", "|---|---|---|---|"], {}, "", (("without", {}), ("with", extra))
         try:
             for steps, (minutes, args) in parts.items():
-                if steps == "sizes":
-                    args = ["--test-file", size_file(s, [*SIZES, *HELPERS])]
+                file = size_file(s, [*SIZES, *HELPERS]) if steps == "sizes" else None
                 for name, switches in both:
                     if steps == "merged-large" and switches:
                         switches = {**switches, "GGML_VK_MMVQ_LARGE_M": str(MERGED_ROWS)}
@@ -588,16 +615,22 @@ def check(extra):
                     step, clock = f"{steps}-{name}", time.monotonic()
                     print(f"{dt.datetime.now():%H:%M:%S} {step}", flush=True)
                     # The program takes its DLLs from the folder in which it runs.
-                    out, log = s.finish(*s.start(step, [CHECK, "test", "-b", "Vulkan0", *args], switches, PATCHED), 60 * minutes, False)
+                    if file:
+                        out, log, passed = alone(s, step, file, switches, 60 * minutes)
+                    else:
+                        out, log = s.finish(*s.start(step, [CHECK, "test", "-b", "Vulkan0", *args], switches, PATCHED), 60 * minutes, False)
+                        passed = next(reversed(re.findall(r"(\d+)/(\d+) tests passed", out)), None)
                     out = re.sub(r"\x1b\[[0-9;]*m", "", out)
-                    passed = re.findall(r"(\d+)/(\d+) tests passed", out)
-                    found[steps, name] = passed and passed[-1], set(re.findall(r"^\s*([A-Z]\w*\(.*\)): .*FAIL\s*$", out, re.M))
+                    found[steps, name] = passed, set(re.findall(r"  ([A-Z]\w*\(.*\)): .*FAIL\s*$", out, re.M))  # the reason stands before the name
                     logs += log
-                    lines.append(f"| {steps} | {name} | {'/'.join(passed[-1]) + ' passed' if passed else f'no result, see {step}.log'} | "
+                    lines.append(f"| {steps} | {name} | {'/'.join(passed) + ' passed' if passed else f'no result, see {step}.out and .log'} | "
                                  f"{(time.monotonic() - clock) / 60:.1f} |")
         finally:
             s.save("llama.cpp's own check of single GPU steps",
-                   [*lines, "", f"Switches: `{text(extra)}`.", "", *judge_check(parts, found, silent(extra, logs))])
+                   [*lines, "", f"Switches: `{text(extra)}`.", "",
+                    *(["Each of the real sizes ran in a program of its own, so that the guards around its tensors start with zeros instead of the rest of an "
+                       "earlier case. A NaN in a guard would mean no result.", ""] if "sizes" in parts else []),
+                    *judge_check(parts, found, silent(extra, logs))])
 
 
 def judge_check(parts, found, missing):

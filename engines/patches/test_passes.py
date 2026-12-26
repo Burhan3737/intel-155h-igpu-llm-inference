@@ -25,7 +25,9 @@ def engine(plan, run, program, *args):
         "tiny"                          milliseconds per pass for the steps with the tiny matrices
         "layers"                        in how many layers the first tiny matrix runs without the second one: 7 in the real log
         "guess"                         how many percent longer the matrices of the helpers take
-        "states", "sizes", "matrices", "merged"  the numbers of the steps that fail in this part of the check
+        "states", "matrices", "merged"  the numbers of the steps that fail in this part of the check
+        "sizes"                         the names of the real sizes that fail
+        "guard", "lost"                 the names of the real sizes with a NaN in a guard, and of those that crash
         "proof"                         how the log lines that confirm the switches end. None: they are missing
         "sleep", "exit"                 seconds to wait at the start, and the exit code of a crash
     "drift" stands beside the keys: every run is slower than the one before by this share."""
@@ -46,10 +48,12 @@ def engine(plan, run, program, *args):
             single_step(line.split(), warm * (1 + entry.get("guess", 0) / 100))
         return 0
     if "llama-bench" not in program:
-        part = {"GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION": "states", "MUL_MAT": "matrices", None: "sizes"}.get(flags.get("-o"), "merged")
+        if "--test-file" in flags:
+            return real_size(Path(flags["--test-file"]).read_text(encoding="utf-8").splitlines(), entry)
+        part = {"GATED_DELTA_NET,GATED_DELTA_NET_CACHE_FUSION": "states", "MUL_MAT": "matrices"}.get(flags.get("-o"), "merged")
         failing = entry.get(part, [])
         for i in range(10):
-            print(f"  MUL_MAT(type_a=q4_K,n={i}): \033[1;3{'1mFAIL' if i in failing else '2mOK'}\033[0m")
+            print("[MUL_MAT] ERR = 0.1 > 0.0005 " * (i in failing) + f"  MUL_MAT(type_a=q4_K,n={i}): \033[1;3{'1mFAIL' if i in failing else '2mOK'}\033[0m")
         print(f"  {10 - len(failing)}/10 tests passed")
         return 1 if failing else 0
     for size in flags["-p"].split(","):
@@ -58,6 +62,19 @@ def engine(plan, run, program, *args):
     if os.environ.get("GGML_VK_PERF_LOGGER") == os.environ.get("GGML_VK_PERF_LOGGER_CONCURRENT") == "1":
         gpu_log(int(flags["-r"]), 1000 * warm * entry.get("tiny", 2.7), entry.get("layers", 7))
     return 0
+
+
+def real_size(lines, entry):
+    """llama.cpp's own check of one real size. With more lines, the guards of the later ones would hold the rest of the earlier ones."""
+    assert len(lines) == 1, lines
+    name = lines[0].split()[-1]
+    if name in entry.get("lost", []):
+        return 3
+    guard, fails = name in entry.get("guard", []), name in entry.get("sizes", [])
+    print("[NONE] NaN at index 61 (Vulkan0=-nan CPU=-nan) " * guard + "[MUL_MAT] ERR = 0.1 > 0.0005 " * fails +
+          f"  MUL_MAT(name={name}): \033[1;3{'1mFAIL' if guard or fails else '2mOK'}\033[0m")
+    print(f"  {0 if guard or fails else 1}/1 tests passed")
+    return int(guard or fails)
 
 
 def single_step(case, factor):
@@ -532,15 +549,26 @@ class Check(WithStandIn):
     def test_the_real_sizes(self):
         """A shape with larger groups for all of the 9B's matrices, but not for its word table."""
         self.chosen("choice.json", SHAPE)
-        self.plan = {f"GGML_VK_GDN_DIRECT_STATE=1 GGML_VK_MMV_MAX_COLS=32 {SHAPE}": {"sizes": [7]}}
+        self.plan = {f"GGML_VK_GDN_DIRECT_STATE=1 GGML_VK_MMV_MAX_COLS=32 {SHAPE}": {"sizes": ["q5_K_8192x4096"]}}
         self.command("check")
-        for part in ("| sizes | without | 10/10 passed |", "| sizes | with | 9/10 passed |", "Fail only with the switches (sizes), 1 in total"):
+        for part in ("| sizes | without | 18/18 passed |", "| sizes | with | 17/18 passed |", "Fail only with the switches (sizes), 1 in total",
+                     "`MUL_MAT(name=q5_K_8192x4096)`", "**Not passed:**"):
             self.assertIn(part, self.summary("check"))
         self.assertNotIn("merged-large", self.summary("check"), "merged already runs with larger groups everywhere")
         cases = [x.split() for x in next(passes.RESULTS.glob("*/sizes.txt")).read_text(encoding="utf-8").splitlines()]
         rows = [int(x[2]) for x in cases if x[-1].startswith("q6_K")]
         self.assertEqual({len(x) for x in cases}, {27})
         self.assertTrue(max(rows) > 12288 >= sorted(rows)[-2], "both programs for this format have to run")
+
+    def test_no_verdict_if_a_real_size_gave_no_result(self):
+        """Also if the same one is missing on both sides: 17 of 17 would look like a pass."""
+        for problem in ("guard", "lost"):
+            with self.subTest(problem):
+                self.plan = {switches: {problem: ["q4_0_4096x4096"]} for switches in ("control", self.USUAL)}
+                self.command("check")
+                self.assertIn("| sizes | without | no result, see sizes-without.out and .log |", self.summary("check"))
+                self.assertIn("**No verdict,**", self.summary("check"))
+                shutil.rmtree(next(passes.RESULTS.glob("*-check")))
 
     def test_the_sizes_are_those_of_the_real_files(self):
         """Reads only the headers of the model files. Left out where they are missing."""

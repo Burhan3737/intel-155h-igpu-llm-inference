@@ -68,14 +68,14 @@ The RAM opens a row, reads from it in pieces of 64 bytes and closes it. Calculat
 
 **Which line applies cannot be read here.** Two hints:
 
-- **For the lower end:** the hot series of 24 December already contains two orders. Passes of 4 tokens read about 1,024 rows of a matrix at once, passes of 1 token about 512. Their hot traffic differs by 1-2%, and most of that comes from extra bytes. Forcing the other program on 1-token passes gave 2.5-5% less, with one run each and 2% noise. [H] So between these two orders, 0-3% is likely.
+- **For the lower end:** the hot series of 24 December already contains two orders. Passes of 4 tokens read about 1,024 rows of a matrix at once, passes of 1 token about 512 (corrected on 26 December 2026: in the official engine, that holds for only 35% of the bytes, the other 65% are read with 2,048). Their hot traffic differs by 1-2%, and most of that comes from extra bytes. Forcing the other program on 1-token passes gave 2.5-5% less, with one run each and 2% noise. [H] So between these two orders, 0-3% is likely.
 - **For more:** the stick can keep at most 128 rows of 4 KB open, so 512 KB (calculated from the DDR5 layout). 512 rows of a matrix are already 1.2 MB, so rows are probably opened again and again. And in round 3, with the free memory in small pages, slow slots came more often although less was read per second. That fits about 10% more heat per byte, if everything else was equal. [C]
 
 ## 3. Settings of llama.cpp, and steady slower reading
 
 | Setting | What it changes | Effect |
 |---|---|---|
-| `GGML_VK_FORCE_MMVQ=1`, official | 1-token passes: about 1,024 instead of 512 rows at once | 3% slower on the hot laptop (E023) |
+| `GGML_VK_FORCE_MMVQ=1`, official | 1-token passes: about 1,024 instead of 512 rows at once (corrected on 26 December 2026: 512 holds for only 35% of the bytes of the official engine) | 3% slower on the hot laptop (E023) |
 | `GGML_VK_DISABLE_MMVQ=1`, official | Passes of 2-8 tokens use the other program | Planned as E060 |
 | `GGML_VK_PREFER_HOST_MEMORY`, `GGML_VK_SUBALLOCATION_BLOCK_SIZE`, official | Where the weights lie, not the order within a matrix | Not tried |
 | `GGML_VK_RM_KQ`, `GGML_VK_MMV_LARGE_M`, own build | 1 token: about 256, 512 or 2,048 rows at once | Test 2 |

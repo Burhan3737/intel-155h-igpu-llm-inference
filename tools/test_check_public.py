@@ -4,7 +4,9 @@ Whatever has to look private is put together from two parts, so that this file p
 """
 import contextlib
 import io
+import os
 import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -140,8 +142,23 @@ class Run(unittest.TestCase):
     def test_refuses_during_a_benchmark(self):
         (self.folder / "results/raw").mkdir(parents=True)
         (self.folder / "results/raw/x.running").touch()
-        with self.assertRaises(check.NotChecked):
-            self.run_check({"research/a.md": "one"})
+        lock = self.folder / "engines/IN-USE.txt"
+        lock.parent.mkdir()
+        for text in (f"a run, pid {os.getpid()}. In use", "by somebody who left no pid"):
+            lock.write_text(text, "utf-8")
+            with self.subTest(text), self.assertRaises(check.NotChecked):
+                self.run_check({"research/a.md": "one"})
+
+    def test_a_run_that_was_cut_off_stops_no_commit(self):
+        (self.folder / "results/raw").mkdir(parents=True)
+        (self.folder / "results/raw/x.running").touch()
+        self.assertEqual(self.run_check({"research/a.md": "one"})[0], 0, "no lock")
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        (self.folder / "engines").mkdir()
+        (self.folder / "engines/IN-USE.txt").write_text(f"a run, pid {ended.pid}. In use", "utf-8")
+        del ended
+        self.assertEqual(self.run_check({"research/a.md": "one"})[0], 0, "its program has ended")
 
 
 class System(unittest.TestCase):

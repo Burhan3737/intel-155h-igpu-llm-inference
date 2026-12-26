@@ -267,8 +267,21 @@ def key(path, kind, text):
     return hashlib.sha256("\0".join((path, kind, text.strip())).encode("utf-8", "replace")).hexdigest()[:16]
 
 
+def engine_in_use():
+    """Whether the program that holds engines/IN-USE.txt still exists. The harness holds it during every run. A run that was ended from outside
+    leaves its *.running behind, and that alone must not stop every later commit. When in doubt, yes."""
+    try:
+        pid = re.search(r"\bpid (\d+)", (ROOT / "engines/IN-USE.txt").read_text("utf-8", "replace"))
+    except FileNotFoundError:
+        return False
+    if not pid:
+        return True
+    tasks = subprocess.run(["tasklist", "/fi", f"PID eq {pid[1]}", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace")
+    return tasks.returncode != 0 or f'"{pid[1]}"' in tasks.stdout
+
+
 def main(options):
-    if any((ROOT / "results/raw").glob("*.running")):
+    if any((ROOT / "results/raw").glob("*.running")) and engine_in_use():
         raise NotChecked("a benchmark is running (results/raw/*.running), and nothing may run beside it")
     start, files = time.perf_counter(), staged(options.all)
     if not files:

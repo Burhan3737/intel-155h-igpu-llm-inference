@@ -48,7 +48,7 @@
 - **Pass:** one run through the 9B. **Round:** guess 7 tokens, then check them in one pass of 8 tokens. It takes 243.6 ms on the cool laptop, as long as 1.49 plain tokens.
 - **Usable tokens:** accepted guesses per round, plus the one token that the 9B adds itself.
 - **Branching draft, or tree:** the 7 guesses are not one chain. Some are second choices for the same place, each with its own continuation. A **branch end** is a guess that nothing follows.
-- **Running state:** 24 of the 32 layers do not look back at earlier tokens. They carry a summary along that changes with every token, like a reducer that keeps only its latest value. (The layer type is called Gated DeltaNet.) After a wrong guess, that summary is wrong too.
+- **Running state:** 24 of the 32 layers do not look back at earlier tokens. They carry a summary along that changes with every token, and only its latest version is kept. (The layer type is called Gated DeltaNet.) After a wrong guess, that summary is wrong too.
 
 ## 1. What is left of the gain
 

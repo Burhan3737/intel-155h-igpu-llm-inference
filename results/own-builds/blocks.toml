@@ -1,25 +1,28 @@
-# How much faster our own engine changes make whole answers (E089 to E093), for results\phase-1\session.py. Reasons, commands and rules:
+# How much faster the own engine changes make whole answers (E089 to E093), for results\phase-1\session.py. Reasons, commands and rules:
 # plan.md. The words mean the same as in results\phase-1\blocks.toml and results\e047-e048\blocks.toml.
 #
-# This list assumes that DFlux has won E047, and that P7, P10 and N10 have passed their own tests. If not, or if N16 joins as a fourth change,
-# correct it as described at the top of new-entries.toml. test_own_builds.py finds what does not fit.
+# This list is the same for both sets of changes, with P12 and without it. One line of new-entries.toml chooses the set (once the entries have been
+# copied, the same line in bench\config.toml). The list assumes that DFlux has won E047, and that all changes of the chosen set have passed their own
+# tests. If not, or if N16 joins as a further change, correct it as described at the top of new-entries.toml. test_own_builds.py finds what does
+# not fit.
+# The control and the setups without P12, without P7 and without P10 wait (plan.md, "What waits"). Their entries stay in new-entries.toml.
 
-title = "Our own engine changes in whole answers"
-task = "Our own engine changes, please keep the laptop quiet (results\\own-builds\\plan.md)"
+title = "Own engine changes in whole answers"
+task = "Own engine changes, please keep the laptop quiet (results\\own-builds\\plan.md)"
 intro = """The plan: [plan.md](plan.md). The predictions and limits: rows E089 to E093 of the [ledger](../../experiments/LEDGER.md).
 
-**One RAM stick, one round.** It chooses the setup for the final check. It is no result to publish, and a difference under 10% says nothing about a \
-single change. "Change" is always better above 1.00x. A setup without one of the changes is compared with all of them together: 0.95x means that it \
-is 5% slower without this change. `compare` in the harness shows every comparison in full."""
+**One RAM stick, one night.** It chooses the setup for the final check. It is no result to publish. A run that other programs disturbed and its repeat \
+both count, but such an extra round never makes a result a confirmed one. "Change" is always better above 1.00x. From 1.5x on, it is measured against \
+the fastest run of `server-default`, and the verdict also names the change against its usual speed, the middle of its runs. The setup without N10 is \
+compared with all changes together: 0.90x means that it is 10% slower without this change. Which changes belong to "all" depends on the set \
+([plan.md](plan.md#the-two-sets)). `compare` in the harness shows every comparison in full, with the switches that were on."""
 
 [[block]]
 id = "questions"
-title = "Our own engine answers the ten questions"
+title = "The own engine answers the ten questions"
 ledger = ["E089"]
 quality = [
     { run = "server-both-dflux-all", min = 5 },
-    { run = "server-both-dflux-no-p7", min = 5 },
-    { run = "server-both-dflux-no-p10", min = 5 },
     { run = "server-both-dflux-no-n10", min = 5 },
     # { run = "server-both-dflux-no-n16", min = 5 },
 ]
@@ -27,20 +30,23 @@ quality = [
 [[block]]
 id = "headline"
 title = "Continuous writing"
-ledger = ["E089", "E090", "E091", "E092", "E093"]
+ledger = ["E089", "E092"]
 kind = "headline"
 after = ["questions"]
 repeat_disturbed = true
 rule = "see plan.md"
-runs = [ # all changes together come in the middle of the setups that are compared with them
-    { run = "server-default", min = 35.5 },
-    { run = "server-igpu-dflux-blocktime1", min = 35.5 },
-    { run = "server-both-dflux", vs = "server-igpu-dflux-blocktime1", min = 35.5 },
-    { run = "server-both-dflux-no-p7", vs = "server-both-dflux-all", min = 35.5, passed = true },
-    { run = "server-both-dflux-all", min = 35.5, passed = true },
-    { run = "server-both-dflux-no-p10", vs = "server-both-dflux-all", min = 35.5, passed = true },
-    { run = "server-both-dflux-no-n10", vs = "server-both-dflux-all", min = 35.5, passed = true },
-    # { run = "server-both-dflux-no-n16", vs = "server-both-dflux-all", min = 35.5, passed = true },
+runs = [ # a mirror: every setup has the same middle in time, so a steady drift cancels out. server-default comes once more at the end
+    { run = "server-default", min = 37.5 },
+    { run = "server-igpu-dflux-blocktime1", min = 37.5 },
+    { run = "server-both-dflux-all", min = 37.5, passed = true },
+    { run = "server-both-dflux-no-n10", vs = "server-both-dflux-all", min = 37.5, passed = true },
+    # { run = "server-both-dflux-no-n16", vs = "server-both-dflux-all", min = 37.5, passed = true },
+    { run = "server-both-dflux-all", vs = "server-igpu-dflux-blocktime1", min = 37.5, passed = true },
+    { run = "server-igpu-dflux-blocktime1", min = 37.5 },
+    # For a third round, remove the # in front of the next three lines, but only after this night. What is done by then keeps its number.
+    # { run = "server-default", vs = "", min = 37.5 },
+    # { run = "server-igpu-dflux-blocktime1", min = 37.5 },
+    # { run = "server-both-dflux-all", min = 37.5, passed = true },
 ]
 
 [[block]]
@@ -49,5 +55,5 @@ title = "Reading the texts back"
 ledger = ["E089"]
 after = ["headline"]
 programs = [
-    { run = "-I -B research/read_back.py count", of = "headline", runs = ["server-default", "server-both-dflux", "server-both-dflux-all"], min = 35 },
+    { run = "-I -B research/read_back.py count", of = "headline", runs = ["server-default", "server-both-dflux-all"], min = 35 },
 ]

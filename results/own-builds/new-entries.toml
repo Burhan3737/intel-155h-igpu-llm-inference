@@ -3,21 +3,27 @@
 # into the existing table [runs], above the line "smoke tests". They change no existing entry. test_own_builds.py checks them, before and
 # after copying.
 #
-# This file assumes that DFlux has won E047, and that P7, P10 and N10 have passed their own tests. Otherwise, correct it and blocks.toml first:
-# - Our DFlash stays the helper: replace dflux by dflash in both files.
-# - Another shape for P7, or an extra switch for the helper (E084, E085): correct the line of -all. The shape stands nowhere else.
-# - A change has failed or is still open: delete its switches where they are on, and the lines of its -no- run in both files. If another -no-
-#   run then has no change left, delete its lines as well, because that would be the control once more.
-# - N16 joins as a fourth change (E087, E088): add LLAMA_WORD_TABLE_IN_PLACE = "1" to the lines of -all and -no-p7, remove the # in front of
-#   the lines with -no-n16 in both files, and take llama.dll and its hash from engines\llama.cpp-b13683-0004-0005\.
+# ONE LINE CHOOSES THE SET OF CHANGES, the line of server-both-dflux-all. Its base is -set-p12 (P12, P7, P10 and N10) or -set-p7 (without P12, with
+# the ggml-vulkan.dll of 24 December). Nothing else changes, neither here nor in blocks.toml. Once the entries have been copied, the line in config.toml
+# counts, and the one here no longer matters. What has to be done again after a change of the set: plan.md, "The two sets".
+#
+# This file assumes that DFlux has won E047, and that P12, P7, P10 and N10 have passed their own tests. Otherwise, correct it and blocks.toml first:
+# - P12 has failed, or there is no build with it: choose -set-p7 in that one line.
+# - DFlash stays the helper: replace dflux by dflash in both files.
+# - Another shape for P7, or an extra switch for the helper (E084, E085): correct the line of -set-p7. The shape stands nowhere else.
+# - P7, P10 or N10 has failed or is still open: delete its switches in the line of -set-p7, and the lines of its -no- run in both files. If another
+#   -no- run then has no change left, delete its lines as well, because that would be the control once more.
+#   The control and the runs without P12, P7 and P10 wait (plan.md, "What waits"), so blocks.toml has no lines for them.
+# - N16 joins as a further change (E087, E088): add LLAMA_WORD_TABLE_IN_PLACE = "1" to the line of -set-p7, remove the # in front of the lines
+#   with -no-n16 in both files, and take llama.dll and its hash from engines\llama.cpp-b13683-0004-0005\, for both engines.
 
-[engines.both]           # row 11: a copy of the official Vulkan folder with both of our DLLs in it
+[engines.both]           # row 11, the set without P12: a copy of the official Vulkan folder with two changed files in it
 dir = "engines/llama.cpp-b13683-both"
 version = "13683"
 port = 18080
-source = "our own builds, see engines/VERSIONS.md"
+source = "own builds, see engines/VERSIONS.md"
 
-[engines.both.own_files] # everything in it that is ours, with the hashes of the files that were tested. The last one is named by a switch
+[engines.both.own_files] # every file that is not official, with the hash of the one that was tested. The last one is named by a switch
 "ggml-vulkan.dll" = "2a2cecdb70ed8b992653f3b5242d8954c96df50c8dbf14b69dc9630c84bd0110"
 "llama.dll" = "b1fa3557f052f225d918666f4d5561119f9378476df9297933ee59b801fd8586"
 "models/gguf/word-table.gguf" = "1dad030115c8e582d3587ca230345aa5fadd40e9b2696be302c44d01128c1a12"
@@ -31,6 +37,10 @@ GGML_VK_RM_STDQ_INT = "0"
 GGML_VK_MMV_LARGE_M = "0"
 GGML_VK_MMVQ_LARGE_M = "0"
 GGML_VK_MMVQ_SUBGROUP = "0"
+GGML_VK_MMVQ_SHARED_FROM = "0"  # P12, not in the ggml-vulkan.dll above. Listed here, too, so that every -no- run below fits both sets
+GGML_VK_MMVQ_SHARED_THREADS = "0"
+GGML_VK_MMVQ_SHARED_M = "0"
+GGML_VK_MMVQ_SHARED_TYPES = "q4_0,q4_K,q5_K,q6_K"
 GGML_VK_GDN_DIRECT_STATE = "0"
 LLAMA_WORD_TABLE = "0"
 LLAMA_WORD_TABLE_IN_PLACE = "0"  # N16, not in the llama.dll above. It is listed so that no record can hide it
@@ -38,21 +48,71 @@ LLAMA_WORD_TABLE_SHORT_LIST = "0"  # N20, N19 and N21, not in the llama.dll abov
 LLAMA_WORD_TABLE_HELPER = "0"
 LLAMA_WORD_TABLE_GUESS = "0"
 
-[runs]
-# Row 11: all changes of our own engine together, in whole answers (results/own-builds/plan.md). KMP_BLOCKTIME=1 is on every side, because the
-# smaller word table needs it: otherwise the processor's threads keep spinning through the next pass of the graphics unit.
-# The first one is the helper in the official engine, the second one our engine with every change off, which is the control.
-server-igpu-dflux-blocktime1 = { row = 11, base = "server-igpu-dflux", env = { KMP_BLOCKTIME = "1" } }
-server-both-dflux        = { row = 11, base = "server-igpu-dflux-blocktime1", build = "both" }
-server-both-dflux-all    = { row = 11, base = "server-both-dflux", env = { GGML_VK_RM_KQ_INT = "2", GGML_VK_MMVQ_LARGE_M = "12288", GGML_VK_GDN_DIRECT_STATE = "1", LLAMA_WORD_TABLE = "models/gguf/word-table.gguf" }, to_beat = "server-igpu-dflux-blocktime1" }
-server-both-dflux-no-p7  = { row = 11, base = "server-both-dflux", env = { GGML_VK_GDN_DIRECT_STATE = "1", LLAMA_WORD_TABLE = "models/gguf/word-table.gguf" }, to_beat = "server-igpu-dflux-blocktime1" }
-server-both-dflux-no-p10 = { row = 11, base = "server-both-dflux-all", env = { GGML_VK_GDN_DIRECT_STATE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
-server-both-dflux-no-n10 = { row = 11, base = "server-both-dflux-all", env = { LLAMA_WORD_TABLE = "0", LLAMA_WORD_TABLE_IN_PLACE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
-# server-both-dflux-no-n16 = { row = 11, base = "server-both-dflux-all", env = { LLAMA_WORD_TABLE_IN_PLACE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
+[engines.both-shared]    # row 11, the set with P12: the same folder with the newer ggml-vulkan.dll
+dir = "engines/llama.cpp-b13683-both-shared"
+version = "13683"
+port = 18080
+source = "own builds, see engines/VERSIONS.md"
+more_patches = ["branches/0014-*.patch"]  # in this ggml-vulkan.dll, beside 0001 to 0003. Only the tests read this line, to find every switch
 
-[runs.smoke-server-both]  # the first start of this folder, with the tiny model and one switch that it can use
+[engines.both-shared.own_files]
+"ggml-vulkan.dll" = "not built yet"  # after the build, its SHA-256 takes the place of these words. Until then, every run is refused
+"llama.dll" = "b1fa3557f052f225d918666f4d5561119f9378476df9297933ee59b801fd8586"
+"models/gguf/word-table.gguf" = "1dad030115c8e582d3587ca230345aa5fadd40e9b2696be302c44d01128c1a12"
+
+[engines.both-shared.proof]  # what the log has to say as well while this switch is on. If the device refuses P12, the usual program runs without an error
+GGML_VK_MMVQ_SHARED_FROM = ["shared inputs in use for q4_0", "shared inputs in use for q4_K", "shared inputs in use for q5_K", "shared inputs in use for q6_K"]
+
+[engines.both-shared.switches]  # the same list as above
+GGML_VK_MMV_MAX_COLS = "8"
+GGML_VK_RM_KQ = "0"
+GGML_VK_RM_KQ_INT = "0"
+GGML_VK_RM_STDQ = "0"
+GGML_VK_RM_STDQ_INT = "0"
+GGML_VK_MMV_LARGE_M = "0"
+GGML_VK_MMVQ_LARGE_M = "0"
+GGML_VK_MMVQ_SUBGROUP = "0"
+GGML_VK_MMVQ_SHARED_FROM = "0"     # P12 for passes of at least so many tokens
+GGML_VK_MMVQ_SHARED_THREADS = "0"  # threads per group. 0: 32, the value that E126 and E127 have tested
+GGML_VK_MMVQ_SHARED_M = "0"        # only for matrices with at least so many rows. 0: 1,024
+GGML_VK_MMVQ_SHARED_TYPES = "q4_0,q4_K,q5_K,q6_K"  # only for these formats. These are all that it can do. With 0, it would run for none
+GGML_VK_GDN_DIRECT_STATE = "0"
+LLAMA_WORD_TABLE = "0"
+LLAMA_WORD_TABLE_IN_PLACE = "0"
+LLAMA_WORD_TABLE_SHORT_LIST = "0"
+LLAMA_WORD_TABLE_HELPER = "0"
+LLAMA_WORD_TABLE_GUESS = "0"
+
+[runs]
+# Row 11: all changes of the own engine together, in whole answers (results/own-builds/plan.md). KMP_BLOCKTIME=1 is on every side, because the
+# smaller word table needs it: otherwise the processor's threads keep spinning through the next pass of the graphics unit.
+# The first one is the helper in the official engine, and what the changes have to beat. Then come the two sets, which are only there to be chosen: no
+# run uses their names. All others depend on the choice. The last ones take one change out, and server-both-dflux takes out all, which is the control.
+server-igpu-dflux-blocktime1 = { row = 11, base = "server-igpu-dflux", env = { KMP_BLOCKTIME = "1" } }
+server-both-dflux-set-p7  = { row = 11, base = "server-igpu-dflux-blocktime1", build = "both", env = { GGML_VK_RM_KQ_INT = "2", GGML_VK_MMVQ_LARGE_M = "12288", GGML_VK_GDN_DIRECT_STATE = "1", LLAMA_WORD_TABLE = "models/gguf/word-table.gguf" }, to_beat = "server-igpu-dflux-blocktime1" }
+server-both-dflux-set-p12 = { row = 11, base = "server-both-dflux-set-p7", build = "both-shared", env = { GGML_VK_MMVQ_SHARED_FROM = "2" }, to_beat = "server-igpu-dflux-blocktime1" }
+server-both-dflux-all     = { row = 11, base = "server-both-dflux-set-p12", to_beat = "server-igpu-dflux-blocktime1" }  # THE LINE THAT CHOOSES THE SET: -set-p12 or -set-p7
+server-both-dflux         = { row = 11, base = "server-both-dflux-all", env = { GGML_VK_RM_KQ_INT = "0", GGML_VK_RM_STDQ_INT = "0", GGML_VK_MMVQ_LARGE_M = "0", GGML_VK_MMVQ_SUBGROUP = "0", GGML_VK_MMVQ_SHARED_FROM = "0", GGML_VK_GDN_DIRECT_STATE = "0", LLAMA_WORD_TABLE = "0", LLAMA_WORD_TABLE_IN_PLACE = "0" } }
+server-both-dflux-no-p12  = { row = 11, base = "server-both-dflux-set-p12", env = { GGML_VK_MMVQ_SHARED_FROM = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
+server-both-dflux-no-p7   = { row = 11, base = "server-both-dflux-all", env = { GGML_VK_RM_KQ_INT = "0", GGML_VK_RM_STDQ_INT = "0", GGML_VK_MMVQ_LARGE_M = "0", GGML_VK_MMVQ_SUBGROUP = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
+server-both-dflux-no-p10  = { row = 11, base = "server-both-dflux-all", env = { GGML_VK_GDN_DIRECT_STATE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
+server-both-dflux-no-n10  = { row = 11, base = "server-both-dflux-all", env = { LLAMA_WORD_TABLE = "0", LLAMA_WORD_TABLE_IN_PLACE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
+# server-both-dflux-no-n16  = { row = 11, base = "server-both-dflux-all", env = { LLAMA_WORD_TABLE_IN_PLACE = "0" }, to_beat = "server-igpu-dflux-blocktime1" }
+
+[runs.smoke-server-both]  # the first start of the folder without P12, with the tiny model and one switch that it can use
 engine = "llama-server"
 build = "both"
+model = "smoke"
+prompt_set = "short"
+max_tokens = 128
+cooldown_limit_s = 5
+rep_delay_s = 0
+env = { GGML_VK_MMV_MAX_COLS = "16" }
+to_beat = "smoke-server-default"
+
+[runs.smoke-server-both-shared]  # the same for the folder with P12
+engine = "llama-server"
+build = "both-shared"
 model = "smoke"
 prompt_set = "short"
 max_tokens = 128

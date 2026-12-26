@@ -1,25 +1,32 @@
-Several files of our own in one engine folder. For the harness after its second merge, see plan.md beside this file.
+Several changed files in one engine folder, and a second proof for a change that the device can refuse. For the harness as it is since the rework after
+the outside review, see plan.md beside this file.
 
 To apply it, from the project folder:   git apply results/own-builds/harness.diff
 Then its tests:                         python -B bench/test_bench.py
 
-An engine in config.toml may name own_files instead of own_dll: every file that is ours, with the hash of the one that was tested. That
+An engine in config.toml may name own_files instead of own_dll: every file that is not official, with the hash of the one that was tested. That
 includes a file beside the model that only a switch names. Every run compares the hashes, names all files in its record, and refuses any other
-version. Engines with own_dll, their records and all comparisons stay as they are. That the log has to confirm every active switch, LLAMA_WORD_TABLE
-included, needs no change: it holds for everything that is listed under switches.
+version. Engines with own_dll, their records and all comparisons stay as they are. That the log has to confirm every active switch with its value
+needs no change: it holds for everything that is listed under switches, so for LLAMA_WORD_TABLE and GGML_VK_MMVQ_SHARED_FROM, too.
+
+The log also names a switch if the device refuses the GPU program behind it. Then the usual program runs, without an error. That can happen with P12.
+So an engine may have a table proof: what else the log has to say while a switch is on. If that is missing, the run fails.
+
+Two lines are only for the tests: more_patches names patches in other folders below engines/patches whose switches have to be listed as well. And in
+row 11, an entry may be nothing but a second name for another one. That way, one line chooses between two sets of changes.
 
 It changes the hash of the harness. So apply it only between two sessions: a block that has begun would start afresh.
 
 diff --git a/bench/bench.py b/bench/bench.py
 --- a/bench/bench.py
 +++ b/bench/bench.py
-@@ -618,15 +618,30 @@
- 
+@@ -637,15 +637,32 @@
+
      def own_build(self):
          """What is our own in this engine folder, or None for an official build: the changed file with its hash, and the switch of
 -        every change with the value it has in this run, the one that means off, and whether it is active."""
 -        if "own_dll" not in self.conf:
-+        every change with the value it has in this run, the one that means off, and whether it is active. If several files are ours,
++        every change with the value it has in this run, the one that means off, and whether it is active. If several files are changed,
 +        config.toml lists them in own_files, with the hashes of those that were tested. A name with a / is a file beside the model, which
 +        a switch names. Then sha256 stands for all of them together, so any other file makes another build."""
 +        several, files = self.conf.get("own_files"), {}
@@ -42,21 +49,38 @@ diff --git a/bench/bench.py b/bench/bench.py
          now = {k: self.run["env"][k] for k in off}
 -        return {"dll": dll, "sha256": found, "switches": now, "off": dict(off), "active": [k for k in off if now[k] != off[k]]}
 +        own = {"dll": ", ".join(files), "sha256": found, "switches": now, "off": dict(off), "active": [k for k in off if now[k] != off[k]]}
++        if "proof" in self.conf:  # what else the log has to say while one of these switches is on, see confirm_switches()
++            own["proof"] = {k: texts for k, texts in self.conf["proof"].items() if k in own["active"]}
 +        if several:
 +            strange = [now[k] for k in own["active"] if re.search(r"[/\\]", now[k]) and now[k] not in files]
 +            if strange:
 +                raise RunError(f"{strange[0]} is not in own_files of config.toml, so nobody knows whether it was tested")
 +            own.update(files=files, sha256=hashlib.sha256("".join(files.values()).encode()).hexdigest())
 +        return own
- 
+
      def launch(self, cmd):
          self.command = [str(c) for c in cmd]
+@@ -1119,10 +1136,13 @@
+
+ def confirm_switches(rec, log):
+     """Our own build names a switch in its log when it first uses it. Without that line, the file does not contain the change or has
+-    refused the value, and the run would say nothing about it. The tiny model may lack the operation that a change is about."""
++    refused the value, and the run would say nothing about it. The tiny model may lack the operation that a change is about. The device can
++    also refuse a whole GPU program: then the log names the switch, and the usual program runs. For such a switch, proof in config.toml
++    lists what else the log has to say."""
+     own = rec["own_build"] or {"active": []}
+     silent = [f"{k}={own['switches'][k]}" for k in own["active"]
+               if not re.search(rf"\b{k}={re.escape(own['switches'][k])}\b(?! is not supported)", log)]
++    silent = silent or [f'{k} with "{x}"' for k, texts in own.get("proof", {}).items() for x in texts if x not in log]
+     if silent:
+         text = f"the engine's log does not confirm {' and '.join(silent)}, so that change was not active"
+         if rec["purpose"] == "benchmark":
 diff --git a/bench/compare.py b/bench/compare.py
 --- a/bench/compare.py
 +++ b/bench/compare.py
-@@ -428,14 +428,15 @@
+@@ -443,14 +443,15 @@
  # ---------------------------------------------------------------- our own engine builds
- 
+
  def own_text(rec):
 -    """Names our own build, the hash of its file and the active switches. None for an official build. Every change in that file has
 -    a switch, so a build without switches holds the original code."""
@@ -70,34 +94,39 @@ diff --git a/bench/compare.py b/bench/compare.py
 -    return f"own build, {'changed' if own['switches'] else 'unchanged'} code: {own['dll']} {own['sha256'][:16]}{state}"
 +    files = ", ".join(f"{name} {found[:16]}" for name, found in (own.get("files") or {own["dll"]: own["sha256"]}).items())
 +    return f"own build, {'changed' if own['switches'] else 'unchanged'} code: {files}{state}"
- 
- 
+
+
  def compiler_only(a, b):
 diff --git a/bench/fake_engine.py b/bench/fake_engine.py
 --- a/bench/fake_engine.py
 +++ b/bench/fake_engine.py
-@@ -233,6 +233,8 @@
+@@ -244,6 +244,11 @@
      for k, v in os.environ.items():
          if k.startswith("GGML_VK_") and FAULT != "old-file":
              log(f"ggml_vulkan: {k}={v}")
++        if k == "GGML_VK_MMVQ_SHARED_FROM" and v != "0" and FAULT not in ("old-file", "refused"):  # "refused": the device cannot run this program
++            for kind in ("q4_0", "q4_K", "q5_K", "q6_K"):
++                log(f"ggml_vulkan: shared inputs in use for {kind}: 32 threads per group, first with 8 tokens")
 +        if k.startswith("LLAMA_WORD_TABLE") and v != "0" and FAULT != "old-file":
 +            log(f"llama_word_table: in use ({k}={v})")
- 
- 
+
+
  def server():
 diff --git a/bench/README.md b/bench/README.md
 --- a/bench/README.md
 +++ b/bench/README.md
-@@ -232,6 +232,8 @@
+@@ -243,6 +243,10 @@
  One session therefore needs, with the same prompts: `server-default`, `server-igpu-dflash`, `server-own-dflash` (against the official build), `server-own-dflash-n11` (the control) and `server-own-dflash-n11-16`. For single passes, `passes-official`, `passes-own` and `passes-own-16` are enough.
- 
+
  **The second change,** `GGML_VK_GDN_DIRECT_STATE`, keeps the 7 guesses. So its control is `server-own-dflash`, and the run with the change is `server-own-dflash-state`. All answers must be identical to those of the control. `compare` counts them.
 +
-+**Several files of our own in one folder:** then `own_files` takes the place of `own_dll`. It lists every one of them with the hash of the file that was tested, also a file beside the model that a switch names, such as the small word table of `LLAMA_WORD_TABLE`. Every run checks these hashes first and refuses any other file. All comparisons stay the same, and "the same DLL" then means that all of these files are the same.
- 
++**Several changed files in one folder:** then `own_files` takes the place of `own_dll`. It lists every one of them with the hash of the file that was tested, also a file beside the model that a switch names, such as the small word table of `LLAMA_WORD_TABLE`. Every run checks these hashes first and refuses any other file. All comparisons stay the same, and "the same DLL" then means that all of these files are the same.
++
++**A change that the device can refuse:** its switch stands in the log even then, and the usual GPU program runs. For such a switch, `proof` lists what else the log has to say, and a run without that fails. `more_patches` is only for the tests. It names patches in other folders below `engines/patches/`, so that a switch in them cannot be forgotten either.
+
  ## OpenVINO's own server (row 15)
- 
-@@ -278,7 +280,7 @@
+
+@@ -289,7 +293,7 @@
  | `unfinished` | With thinking on: how many answers reached the token limit. None of their figures counts |
  | `helper` (JSON, in `draft_model`) | Who made the draft model, and its licence. Every report about a drafted run names both |
  | `chat_memory` (JSON) | In what form the engine keeps the chat, by its own log: `f16` are 16-bit numbers, `u4` 4-bit ones |
@@ -106,21 +135,30 @@ diff --git a/bench/README.md b/bench/README.md
  | `tzs0_c`, `tzs1_c` | Usual temperature of the two thermal zones while these answers were written. TZS1 is probably on the board. A hot laptop writes more slowly, but TZS1 is only a rough sign of it. Give it with every speed |
  | `gpu_mhz`, `gpu_slow_pct` | Usual GPU clock, and how often it was below 90% of normal, both only while it was at least half busy. The JSON also names the limits |
  | `chip_power_w` | Usual power of the whole chip, without RAM, while the GPU or at least 4 cores had work. The JSON also has the range |
-@@ -294,7 +296,7 @@
+@@ -308,7 +312,7 @@
  - **A new flag:** put it in the `untried` list at the top. Remove it once the engine log proves that it works.
  - **A draft model:** set `draft_model` and add the `--spec-*` flags. `llama-server` only. Its entry under `[models]` needs `helper`: who made it, and its licence. **DFlux states no licence for its weights.** So it is only for our own measurements, and nobody may pass on the file or a converted copy.
  - **A model or engine build:** its path or folder, hash or version, and source. A missing file stops a run with a clear message. If a model is a folder, its hash covers all files in it. With an empty `sha256`, `check` tells you the hash.
 -- **Our own engine build:** a copy of the official folder with our file in it, plus `own_dll` and `switches`, see above. A server run with an active switch also needs `to_beat`.
 +- **Our own engine build:** a copy of the official folder with our file in it, plus `own_dll`, or `own_files` for several, and `switches`, see above. A server run with an active switch also needs `to_beat`.
  - **Prompts:** never change `standard` once a drafted run has used it, and never read `prompts/held-out/` while tuning. The questions of the exam must not change either, see "The exam".
- 
+
  ## Limits
 diff --git a/bench/test_bench.py b/bench/test_bench.py
 --- a/bench/test_bench.py
 +++ b/bench/test_bench.py
-@@ -388,15 +388,19 @@
+@@ -293,7 +293,7 @@
+             1: [{"args"}], 2: [{"args"}, {"args", "n_prompt"}],
+             3: [{"args"}, {"args", "n_prompt", "n_gen", "n_depth"}, {"n_prompt", "n_gen", "repetitions"}], 4: [set()],
+             5: [{"args"}, draft, {"args", "prompt_set"}, {"env"}], 6: [{"args"}, draft], 7: [{"args"}, {"prompt_set", "fresh_server", "request_limit_s"}], 8: [{"args"}],
+-            9: [{"parallel"}, mode], 11: [{"build", "env"}, {"args"}, {"env"}, {"env", "prompt_set"}, {"n_prompt", "n_gen", "repetitions"}],
++            9: [{"parallel"}, mode], 11: [set(), {"build", "env"}, {"args"}, {"env"}, {"env", "prompt_set"}, {"n_prompt", "n_gen", "repetitions"}],  # set(): a second name
+             15: [{"engine", "build", "model", "track", "args"}, {"args"}, {"draft_model", "guesses"}], 13: [{"args"}, {"env"}, {"model", "track"}],
+             16: [{"caching"}, {"disk_cache"}, mode | {"max_tokens"}, draft], 17: [{"args"}, {"n_prompt", "n_depth"}],
+             19: [{"model", "track"}, {"n_prompt", "n_gen", "repetitions"}], 20: [{"args"}, draft, {"draft_model"}], 21: [{"args"}, draft], 22: [{"args"}],
+@@ -390,15 +390,19 @@
              self.assertIn(reason, bench.config_problem(CONFIG, {**CONFIG["runs"]["ovms-gpu-dflash"], **change}))
- 
+
      def test_switches_of_our_own_build(self):
 -        off = CONFIG["engines"]["own"]["switches"]
 +        engines = {k: e for k, e in CONFIG["engines"].items() if "switches" in e}
@@ -134,25 +172,37 @@ diff --git a/bench/test_bench.py b/bench/test_bench.py
 -        read = set(re.findall(r'^\+.*(?:getenv|ggml_vk_env_\w+)\("(\w+)"', patches, re.M))
 -        self.assertLessEqual(read, off.keys(), "a change that nobody can see in the records")
 +            self.assertEqual(run["env"].keys() & every, set(engines[run["build"]]["switches"]) if run["build"] in engines else set(), name)
-+        folders = {"ggml-vulkan.dll": "*.patch", "llama.dll": "llama/*.patch"}  # which patches each of our files contains, in engines/patches
++        folder, usual = bench.ROOT / "engines" / "patches", {"ggml-vulkan.dll": "*.patch", "llama.dll": "llama/*.patch"}  # the patches in each file
 +        for build, e in engines.items():
-+            for name in (n for n in e.get("own_files", [e.get("own_dll")]) if n in folders):
-+                patches = "".join(p.read_text(encoding="utf-8") for p in (bench.ROOT / "engines" / "patches").glob(folders[name]))
-+                read = set(re.findall(r'^\+.*(?:getenv|ggml_vk_env_\w+)\("(\w+)"', patches, re.M))
-+                self.assertTrue(read and read <= e["switches"].keys(), f"{build}, {name}: a change that nobody can see in the records")
- 
++            named = [*(usual[n] for n in e.get("own_files", [e.get("own_dll")]) if n in usual), *e.get("more_patches", [])]
++            patches = ["".join(p.read_text(encoding="utf-8") for p in folder.glob(x)) for x in named]
++            read = set(re.findall(r'^\+.*(?:getenv|ggml_vk_env_\w+)\("(\w+)"', "".join(patches), re.M))
++            self.assertTrue(all(patches) and read and read <= e["switches"].keys(), f"{build}: a change that nobody can see in the records")
+
      def test_an_active_switch_has_to_show_in_the_log(self):
          def problem(log, value="16", purpose="benchmark"):
-@@ -1632,6 +1636,8 @@
+@@ -413,6 +417,11 @@
+         for log in ("", "X_A=161", "X_A=8", "ggml_vulkan: X_A=16 is not supported and has no effect"):
+             self.assertEqual((problem(log), problem(log, purpose="SMOKE TEST")), (text, [text]), log)
+         bench.confirm_switches({"own_build": None}, "")
++        rec = {"own_build": {"switches": {"X_A": "2"}, "active": ["X_A"], "proof": {"X_A": ["in use for q4_K"]}}, "purpose": "benchmark"}
++        bench.confirm_switches(rec, "X_A=2\nin use for q4_K: 32 threads")
++        for log, missing in (("X_A=2\nthis device cannot run it", 'X_A with "in use for q4_K"'), ("in use for q4_K", "X_A=2")):
++            with self.assertRaisesRegex(bench.RunError, re.escape(f"does not confirm {missing}, so that change was not active")):
++                bench.confirm_switches(rec, log)
+
+     def test_a_model_can_be_a_folder(self):
+         files = {"a.bin": "22", "b.xml": "1", "sub/c": "333"}
+@@ -1671,6 +1680,8 @@
              self.assertEqual((compare.credit(a, b)[0], why in compare.credit(a, b)[1]), (False, True), why)
          rebuilt = {"own_build": {**control["own_build"], "switches": {}, "off": {}}}
          self.assertEqual(compare.own_text(rebuilt), f"own build, unchanged code: x.dll {'d' * 16}")
 +        several = {"own_build": {**on["own_build"], "files": {"x.dll": "d" * 64, "y/table": "e" * 64}}}
 +        self.assertEqual(compare.own_text(several), f"own build, changed code: x.dll {'d' * 16}, y/table {'e' * 16}, active: MAX=16")
- 
+
      def test_only_the_best_setup_without_the_change_shows_a_gain(self):
          """With many guesses, the control is slow. The change makes them bearable, but the best setup without it stays ahead."""
-@@ -1851,7 +1857,7 @@
+@@ -1922,7 +1933,7 @@
          with open(bench.BENCH / "config.toml", "rb") as f:
              raw = tomllib.load(f)
          quick = {"rep_delay_s": 0, "cooldown_limit_s": 0, "start_temp_c": {}, "start_load_pct": 101, "load_timeout_s": 30}
@@ -161,7 +211,7 @@ diff --git a/bench/test_bench.py b/bench/test_bench.py
                      "models": {k: {**v, "path": f"{k}.gguf", "sha256": hashlib.sha256(k.encode()).hexdigest()} for k, v in raw["models"].items()},
                      "runs": {k: {**v, **quick, "env": dict(v["env"])} for k, v in CONFIG["runs"].items()}}
          # At full speed, the stand-in finishes an answer in 80 ms, and a busy laptop may hold up the harness for longer. That does no harm
-@@ -1878,6 +1884,18 @@
+@@ -1950,6 +1961,18 @@
          for p in patches:
              p.start()
              self.addCleanup(p.stop)
@@ -177,13 +227,13 @@ diff --git a/bench/test_bench.py b/bench/test_bench.py
 +                path.write_text(name, encoding="utf-8")
 +            files[name] = bench.sha256_file(path)
 +        return {**engine, "own_files": files} if files else engine
- 
+
      def run_one(self, name, fault=None, tps=None, **options):
          run = self.cfg["runs"][name]
-@@ -2543,6 +2561,43 @@
+@@ -2615,6 +2638,47 @@
          shutil.copy(FAKE, official)
          self.fails("server-own-dflash", "is the official file, not our own build")
- 
+
 +    def test_several_files_of_our_own(self):
 +        """An engine folder with two of our DLLs. One of them reads a file beside the model, which its switch names."""
 +        off, helper = {"GGML_VK_X": "0", "LLAMA_WORD_TABLE": "0"}, self.cfg["runs"]["server-igpu-dflash"]
@@ -206,6 +256,10 @@ diff --git a/bench/test_bench.py b/bench/test_bench.py
 +        rec = json.loads(next((self.dir / "results" / "raw").glob("*_all_*.json")).read_text(encoding="utf-8"))["own_build"]
 +        self.assertEqual((rec["files"], rec["dll"]), (files, "a.dll, b.dll, side/table.gguf"))
 +        self.fails("all", "does not confirm GGML_VK_X=2 and LLAMA_WORD_TABLE=side/table.gguf, so that change was not active", fault="old-file")
++        both["proof"] = {"GGML_VK_X": ["X in use"]}  # the log names the switch, but the device has refused the program
++        self.fails("x", 'does not confirm GGML_VK_X with "X in use", so that change was not active')
++        self.ok("none")
++        del both["proof"]
 +        both["own_files"] = {**files, "b.dll": "0" * 64}
 +        self.fails("none", "b.dll is not the file that was tested: its hash begins with")
 +        both["own_files"] = {name: found for name, found in files.items() if name != "side/table.gguf"}
@@ -221,6 +275,6 @@ diff --git a/bench/test_bench.py b/bench/test_bench.py
 +        shutil.copy(FAKE, self.dir / "engines" / "llama.cpp-b13683-vulkan" / "b.dll")
 +        self.fails("none", "engines/both/b.dll is the official file, not our own build")
 +
- 
+
  class RunTimeLimit(Lab):
      def stuck(self, name, on, fault="loop", **limits):

@@ -1,0 +1,499 @@
+ggml-vulkan: shared inputs, a program for few tokens that reads from fewer rows at the same time
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b), on top of patches 0001 and 0002, with or without 0013. Apply
+after them with:
+git apply -p1 <this file>
+
+In today's program for few tokens, the 8 invocations of a subgroup take different weights of the same rows. So each one needs other
+inputs, and every workgroup loads the inputs of all tokens again for its 1 or 2 rows. All subgroups together read from 512 to 2,048
+rows of a matrix at the same time. In a test on the hot laptop, the RAM delivered less, the more rows were read at once (E126).
+
+In the new program, mul_mat_vecq_shared.comp, the 8 invocations of a subgroup compute 8 rows at the same position, so they need the
+same inputs. Each one loads a part of them and hands it to the others, once for 8 rows. The 32 subgroups of a workgroup take turns
+with the weights of these 8 rows and add up their sums in shared memory. So the GPU reads from only 256 rows at the same time.
+
+For both models (integer programs, which Intel uses for 2 or more tokens):
+  GGML_VK_MMVQ_SHARED_FROM=<tokens>     switches it on, for passes of at least this many tokens, for example 2 or 9. Passes of more
+                                        than 16 tokens never use it. Not set, or 0: the engine works exactly as before
+  GGML_VK_MMVQ_SHARED_THREADS=<number>  subgroups per workgroup, each one a thread of the GPU: 4, 8, 16, 32, 64 or 128. Not set: 32. The
+                                        GPU reads from 8,192 / <number> rows at the same time. The device sets the upper limit
+  GGML_VK_MMVQ_SHARED_M=<rows>          only for matrices with at least this many rows. Not set: 1024. 1 = for every matrix, also if
+                                        some subgroups get no work. That is only for checking the results
+  GGML_VK_MMVQ_SHARED_TYPES=<formats>   only for these formats, for example q4_K,q5_K. Not set: q4_0,q4_K,q5_K,q6_K
+
+Today's program stays for every other format, for matrices with fewer rows, for numbers of columns that 256 does not divide, and for
+matrices with too few columns to keep every subgroup busy. 16, 32 and 64 subgroups need 4,096 columns, 128 need 8,192.
+
+Best values so far:
+  GGML_VK_MMV_MAX_COLS=16 GGML_VK_MMVQ_SHARED_FROM=2, and the ones of patch 0002 for the matrices that keep today's program.
+  While the RAM runs at full speed, as in short answers on a cool laptop: perhaps GGML_VK_MMVQ_SHARED_FROM=9, see "Expected".
+
+Needs:   GGML_VK_MMV_MAX_COLS=16 (patch 0001) for 9 to 16 tokens. Without it, such passes run other programs. Passes of 1 token only
+         use the new program with GGML_VK_MMVQ_SHARED_FROM=1 and GGML_VK_FORCE_MMVQ=1. The second one rounds their inputs to 8 bits,
+         which the engine does not do by default with Intel's Windows driver.
+Proof:   the log says "ggml_vulkan: <variable>=<value>" once for each variable that is set, and once for each format, as soon as a step
+         uses the program: "ggml_vulkan: shared inputs in use for q4_K: 32 threads per group, first with 8 tokens". If the device does
+         not allow the number of subgroups, the log says so, and today's program runs.
+Expected: so far, there are only measurements from outside the engine: 25 December 2026, one RAM stick, OpenCL, six Q4_K matrices as
+         large as those in a layer of the 9B. On the hot laptop, 8 tokens took 16% less time than with the best shape of patch 0002
+         (E127), and 16 tokens only 2% more than 8 (E126). While the RAM still ran at full speed, 8 tokens took 6% more time than with
+         that shape, and 16 tokens 12% less than with the best one for them (E126). For a whole pass of the 9B, that would be 195
+         instead of 231 ms with 8 tokens on the hot laptop. Both are calculated, after these results were known.
+
+Compare before any timed run: the results with those of today's program, with 2 to 16 tokens, for every shape of both models (rows x
+columns), and once for each number of subgroups that is going to be timed:
+  9B     Q4_K  1024, 4096, 8192 and 12288 x 4096, and 4096 x 12288
+         Q5_K  4096 and 8192 x 4096
+         Q6_K  1024 x 4096, 4096 x 12288, and the word table with 248320 x 4096
+  DFlux  Q4_0  1024, 4096 and 12288 x 4096, 4096 x 12288, 4096 x 20480, and the word table with 98304 x 4096
+A smaller matrix may stand in for a word table, but it needs more than 65,536 rows, because from there on the engine numbers the
+workgroups in another way. Also needed:
+  - numbers of rows that 8 does not divide (1025 to 1031), and with GGML_VK_MMVQ_SHARED_M=1 also fewer than 8 rows
+  - steps with smaller steps merged into them, because the engine compiles these programs separately
+  - llama.cpp's own test program with GGML_VK_MMVQ_SHARED_M=1, or else its small matrices keep today's program
+  - without the variables, the same programs and results as before. The Q8_0 matrices of both models never change
+  - GGML_VK_PIPELINE_STATS=_shared: the driver must report no spilled registers, for each format with 8 and with 16 tokens
+
+Status:  written on 25 December 2026. Not compiled, not checked with git apply and not measured. Only compared by eye with a copy of
+         the source that has patches 0001 to 0003, which is also where the line numbers come from. The engine compiles its GPU programs
+         when it first needs them. So a mistake in the new file does not stop the build, but the first pass that uses the program.
+         In OpenCL, the same way of dividing the work agreed with numpy for Q4_K and 8, 16 and 32 subgroups
+         (engines\patches\kernel_lab.py). Q4_0, Q5_K, Q6_K and other numbers of subgroups have never run anywhere.
+Limits:  sums are added up in another order, so the last digits of a score can differ from today's program, and another token may win
+         where two are almost equally good. With 128 subgroups, the 48 KB of shared memory suffice for up to 12 tokens.
+Credit:  written after mul_mat_vecq.comp and mul_mat_vecq_funcs.glsl of llama.cpp. The idea itself is not new: on the processor,
+         llama.cpp's repacked matrices also multiply one input with 8 rows at a time.
+Pages:   github.com/KhronosGroup/GLSL: GL_KHR_shader_subgroup.txt (subgroupBroadcast), GL_KHR_vulkan_glsl.txt (specialization constants),
+         GL_EXT_shader_explicit_arithmetic_types.txt (unpackFloat2x16). docs.vulkan.org: VkPhysicalDeviceSubgroupSizeControlProperties
+         (maxComputeWorkgroupSubgroups)
+Details: research\vulkan-small-batches.md
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -888,6 +888,7 @@ struct vk_device_struct {
+     bool subgroup_size_control;
+     uint32_t subgroup_min_size;
+     uint32_t subgroup_max_size;
++    uint32_t subgroup_max_per_workgroup {}; // how many subgroups a workgroup can have
+     bool subgroup_require_full_support;
+
+     // floor(log2(maxComputeWorkGroupInvocations))
+@@ -997,6 +998,7 @@ struct vk_device_struct {
+     vk_mat_vec_input_pipelines pipeline_dequant_mul_mat_vec_f32_bf16[DMMV_WG_SIZE_COUNT][GGML_TYPE_COUNT][mul_mat_vec_max_cols];
+     vk_mat_vec_pipelines pipeline_dequant_mul_mat_vec_f16[DMMV_WG_SIZE_COUNT][GGML_TYPE_COUNT][mul_mat_vec_max_cols];
+     vk_mat_vec_pipelines pipeline_dequant_mul_mat_vec_q8_1[DMMV_WG_SIZE_COUNT][GGML_TYPE_COUNT][mul_mat_vec_max_cols];
++    vk_mat_vec_pipelines pipeline_dequant_mul_mat_vec_q8_1_shared[GGML_TYPE_COUNT][mul_mat_vec_max_cols]; // GGML_VK_MMVQ_SHARED_FROM
+     vk_mat_vec_input_pipelines pipeline_dequant_mul_mat_vec_id_f32_bf16[DMMV_WG_SIZE_COUNT][GGML_TYPE_COUNT];
+     vk_mat_vec_pipelines pipeline_dequant_mul_mat_vec_id_q8_1[DMMV_WG_SIZE_COUNT][GGML_TYPE_COUNT];
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1948,6 +1948,73 @@ static constexpr uint32_t GGML_VK_SSM_PREFILL_WG_SIZE = 128;
+ static constexpr uint32_t GGML_VK_SSM_PREFILL_LPR = 16;
+ static constexpr uint32_t GGML_VK_SSM_PREFILL_R = 2;
+
++// GGML_VK_MMVQ_SHARED_FROM: passes of at least this many columns use mul_mat_vecq_shared.comp. Not set, or 0: never.
++// GGML_VK_MMVQ_SHARED_THREADS: subgroups in each of its workgroups, 32 if not set. The limits come from the device.
++// Returns the number of subgroups, or 0 if the usual program runs.
++static uint32_t ggml_vk_mmvq_shared_threads(const vk_device & device, uint32_t num_cols) {
++    static const uint32_t from = ggml_vk_env_rows("GGML_VK_MMVQ_SHARED_FROM");
++    if (!from || num_cols < from || num_cols > 16) {
++        return 0;
++    }
++    static const uint32_t env_threads = ggml_vk_env_pow2("GGML_VK_MMVQ_SHARED_THREADS", 4, 128);
++    const uint32_t threads = env_threads ? env_threads : 32;
++    const uint32_t invocations = 8 * threads;
++    const auto & limits = device->properties.limits;
++    const bool ok = device->fp16 && device->subgroup_arithmetic && device->subgroup_ballot &&
++        device->subgroup_size_control && device->subgroup_require_full_support &&
++        device->subgroup_min_size <= 8 && device->subgroup_max_size >= 8 && threads <= device->subgroup_max_per_workgroup &&
++        invocations <= limits.maxComputeWorkGroupInvocations && invocations <= limits.maxComputeWorkGroupSize[0] &&
++        invocations * num_cols * sizeof(float) <= limits.maxComputeSharedMemorySize;
++    if (!ok) {
++        static std::once_flag said;
++        std::call_once(said, [&] {
++            GGML_LOG_WARN("ggml_vulkan: this device cannot run shared inputs with %u threads per group and %u tokens\n", threads, num_cols);
++        });
++        return 0;
++    }
++    return threads;
++}
++
++// What a subgroup takes of each row in one turn, in quarters of 256 weights
++static constexpr uint32_t ggml_vk_mmvq_shared_quarters(uint32_t threads) {
++    return threads <= 16 ? 4 : threads == 32 ? 2 : 1;
++}
++
++// Whether this step runs with that program. a_type: the format of the matrix, m: its rows, k: its columns
++static bool ggml_vk_mmvq_use_shared(const vk_device & device, ggml_type a_type, uint32_t num_cols, uint32_t m, uint32_t k) {
++    const uint32_t threads = ggml_vk_mmvq_shared_threads(device, num_cols);
++    if (!threads) {
++        return false;
++    }
++    // GGML_VK_MMVQ_SHARED_M: only matrices of at least this many rows, 1024 if not set. With 8 rows per workgroup, small ones do not
++    // fill the GPU. 1: all of them, also those with too few columns for all subgroups. That is for checking the results.
++    static const uint32_t env_m = ggml_vk_env_rows("GGML_VK_MMVQ_SHARED_M");
++    // GGML_VK_MMVQ_SHARED_TYPES: only these formats
++    static const std::string types = [] {
++        const char * s = getenv("GGML_VK_MMVQ_SHARED_TYPES");
++        if (s && *s) {
++            GGML_LOG_WARN("ggml_vulkan: GGML_VK_MMVQ_SHARED_TYPES=%s\n", s);
++            return std::string(s);
++        }
++        return std::string("q4_0,q4_K,q5_K,q6_K");
++    }();
++    const bool has_shader = a_type == GGML_TYPE_Q4_0 || a_type == GGML_TYPE_Q4_K || a_type == GGML_TYPE_Q5_K || a_type == GGML_TYPE_Q6_K;
++    if (!has_shader || k % 256 != 0 || types.find(ggml_type_name(a_type)) == std::string::npos) {
++        return false;
++    }
++    // 64 weights are a quarter. Each subgroup needs at least one turn.
++    const uint32_t min_k = 64 * ggml_vk_mmvq_shared_quarters(threads) * threads;
++    if (env_m != 1 && (m < (env_m ? env_m : 1024) || k < min_k)) {
++        return false;
++    }
++    static std::once_flag said[GGML_TYPE_COUNT];
++    std::call_once(said[a_type], [&] {
++        GGML_LOG_WARN("ggml_vulkan: shared inputs in use for %s: %u threads per group, first with %u tokens\n",
++                      ggml_type_name(a_type), threads, num_cols);
++    });
++    return true;
++}
++
+ static constexpr uint32_t GGML_VK_FP8_CM2_MIN_M = 32;
+ static constexpr uint32_t GGML_VK_FP8_CM2_MIN_N = 32;
+ static constexpr uint32_t GGML_VK_FP8_CM2_MAX_BK = 128;
+@@ -4047,6 +4114,30 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                                  disable_robustness, require_full_subgroups, required_subgroup_size, true);
+     };
+
++    // GGML_VK_MMVQ_SHARED_FROM: one program for each format and number of columns
++#define SHARED_SHADERS(NAME) {{#NAME "_f32_shared",  NAME ## _f32_shared_len,  NAME ## _f32_shared_data,  nullptr}, \
++                              {#NAME "_bf16_shared", NAME ## _bf16_shared_len, NAME ## _bf16_shared_data, nullptr}}
++    if (device->integer_dot_product) {
++        const struct { ggml_type type; vk_mat_vec_shader variants[2]; } shaders[] = {
++            {GGML_TYPE_Q4_0, SHARED_SHADERS(mul_mat_vec_q4_0_q8_1)},
++            {GGML_TYPE_Q4_K, SHARED_SHADERS(mul_mat_vec_q4_k_q8_1)},
++            {GGML_TYPE_Q5_K, SHARED_SHADERS(mul_mat_vec_q5_k_q8_1)},
++            {GGML_TYPE_Q6_K, SHARED_SHADERS(mul_mat_vec_q6_k_q8_1)},
++        };
++        for (uint32_t i = 0; i < mul_mat_vec_max_cols; ++i) { // i + 1 is the number of columns
++            const uint32_t threads = ggml_vk_mmvq_shared_threads(device, i + 1);
++            if (!threads) {
++                continue;
++            }
++            for (const auto & shader : shaders) {
++                create_mat_vec_pipelines(device->pipeline_dequant_mul_mat_vec_q8_1_shared[shader.type][i], shader.variants,
++                                         mul_mat_vec_num_bindings, sizeof(vk_mat_vec_push_constants), {8, 1, 1},
++                                         {8 * threads, 8, i+1, ggml_vk_mmvq_shared_quarters(threads)}, true, true, 8);
++            }
++        }
++    }
++#undef SHARED_SHADERS
++
+ #define OCP_DMMV_SHADERS(NAME, REDUC) (device->ocp_fp4 ? NAME ## _ocp[REDUC] : NAME[REDUC])
+
+ #define FP8_DMMV_SHADERS(NAME, REDUC) (device->float8_native ? NAME ## _native[REDUC] : NAME[REDUC])
+@@ -6144,6 +6235,7 @@ static vk_device ggml_vk_get_device(size_t idx) {
+         if (device->subgroup_size_control) {
+             device->subgroup_min_size = subgroup_size_control_props.minSubgroupSize;
+             device->subgroup_max_size = subgroup_size_control_props.maxSubgroupSize;
++            device->subgroup_max_per_workgroup = subgroup_size_control_props.maxComputeWorkgroupSubgroups;
+             device_extensions.push_back("VK_EXT_subgroup_size_control");
+         }
+
+@@ -7389,6 +7481,9 @@ static vk_pipeline ggml_vk_get_dequantize_mul_mat_vec(ggml_backend_vk_context *
+     }
+
+     const size_t dst_idx = d_type == GGML_TYPE_BF16;
++    if (b_type == GGML_TYPE_Q8_1 && ggml_vk_mmvq_use_shared(ctx->device, a_type, num_cols, m, k)) {
++        return ctx->device->pipeline_dequant_mul_mat_vec_q8_1_shared[a_type][num_cols-1][dst_idx];
++    }
+     if (b_type == GGML_TYPE_Q8_1) {
+         if (ctx->device->vendor_id == VK_VENDOR_ID_INTEL) {
+             // GGML_VK_MMVQ_LARGE_M: use the larger workgroups for up to this many rows. Small matrices do not fill the GPU otherwise.
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vecq_shared.comp b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vecq_shared.comp
+new file mode 100644
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vecq_shared.comp
+@@ -0,0 +1,263 @@
++#version 450
++
++// The same step as mul_mat_vecq.comp, for Q4_0, Q4_K, Q5_K and Q6_K, with the work of a workgroup divided the other way round.
++//
++// There, every invocation takes other weights of the same rows. So each one needs other inputs, and a workgroup loads all of them
++// again for its NUM_ROWS rows. Here, the 8 invocations of a subgroup compute 8 rows at the same position, so they need the same
++// inputs. Each one loads a part of them and hands it to the others, once for 8 rows. The subgroups of a workgroup take turns with
++// the weights of these rows and add up their sums in shared memory. The more subgroups, the fewer rows are read at the same time.
++//
++// NUM_ROWS has to be 8, the size of a subgroup, and BLOCK_SIZE 8 times the number of subgroups. All of them have to be full. The
++// number of columns of the matrix has to be a multiple of 256.
++
++#extension GL_EXT_shader_explicit_arithmetic_types_int32 : require
++#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
++#extension GL_EXT_integer_dot_product : require
++#extension GL_KHR_shader_subgroup_basic : require
++#extension GL_KHR_shader_subgroup_ballot : require
++
++#define MMQ
++#define B_TYPE block_q8_1_x4
++
++#include "mul_mat_vec_base.glsl"
++
++layout(local_size_x_id = 0, local_size_y = 1, local_size_z = 1) in;
++
++// What a subgroup takes of each row in one turn, in quarters of 256 weights: 4, 2 or 1
++layout (constant_id = 3) const uint QUARTERS = 4;
++const uint NUM_SUBGROUPS = BLOCK_SIZE / NUM_ROWS;
++
++// The same buffers as data_a and data_b, for longer loads
++#if defined(DATA_A_Q4_0)
++struct block_q4_0_x2 { uint w[9]; }; // two blocks: scale, weights, scale, weights
++layout (binding = 0) readonly buffer A_X2 {block_q4_0_x2 data_a_x2[];};
++#elif defined(DATA_A_Q4_K)
++layout (binding = 0) readonly buffer A_PACKED128 {block_q4_K_packed128 data_a_packed128[];};
++#elif defined(DATA_A_Q5_K)
++layout (binding = 0) readonly buffer A_PACKED128 {block_q5_K_packed128 data_a_packed128[];};
++#elif defined(DATA_A_Q6_K)
++layout (binding = 0) readonly buffer A_WORDS {uint data_a_words[];};
++#endif
++struct inputs_128 {
++    uint ds[4];     // scale and sum of 32 inputs each, two floats of 16 bits
++    i32vec2 qs[16]; // 8 inputs each
++};
++layout (binding = 1) readonly buffer B_PAIRS {inputs_128 data_b_pairs[];};
++
++shared FLOAT_TYPE parts[BLOCK_SIZE][NUM_COLS];
++
++// Two floats of 16 bits, converted like the f16vec2 that mul_mat_vecq.comp loads
++vec2 two_floats(const uint bits) {
++    return vec2(unpackFloat2x16(bits));
++}
++
++// What all weights of a block share
++struct block_head {
++    uvec4 scales;   // scale and minimum of the block, then those of its 8 groups of 32 weights (Q4_K, Q5_K)
++    uvec4 fifth[2]; // the highest bit of every weight (Q5_K)
++};
++
++block_head load_head(const uint block) {
++    block_head h;
++    h.scales = uvec4(0);
++    h.fifth[0] = uvec4(0);
++    h.fifth[1] = uvec4(0);
++#if defined(DATA_A_Q4_K)
++    h.scales = data_a_packed128[block].q4k[0];
++#elif defined(DATA_A_Q5_K)
++    h.scales = data_a_packed128[block].q5k[0];
++    h.fifth[0] = data_a_packed128[block].q5k[1];
++    h.fifth[1] = data_a_packed128[block].q5k[2];
++#endif
++    return h;
++}
++
++// Scale and minimum of group i (0 to 7) of a block, like get_dm_scale()
++vec2 group_scale(const uvec4 head, const uint i) {
++    const uint by = (i % 4) * 8;
++    const uint high = i < 4 ? by : by + 2;
++    const uint scale   = (((i < 4 ? head.y : head.w) >> by) & 0xFu) | ((head.y >> high) & 0x30u);
++    const uint minimum = (((i < 4 ? head.z : head.w) >> (i < 4 ? by : by + 4)) & 0xFu) | ((head.z >> high) & 0x30u);
++    return two_floats(head.x) * vec2(scale, minimum);
++}
++
++struct weights_64 {
++    i32vec4 qs[4]; // four weights in each word
++    vec4 scales;   // of 16 weights each (Q6_K), or scale and minimum of 32 weights, twice
++};
++
++#if defined(DATA_A_Q6_K)
++// Words i to i + 3 of a block. A block has 210 bytes, so every second one begins in the middle of a word of the buffer.
++uvec4 block_words(const uint block, const uint i) {
++    const uint at = 105 * block / 2 + i;
++    const uint shift = 16 * (block % 2);
++    const uvec4 w = uvec4(data_a_words[at], data_a_words[at + 1], data_a_words[at + 2], data_a_words[at + 3]);
++    return (w >> shift) | ((uvec4(w.yzw, data_a_words[at + 4]) << 1) << (31u - shift)); // with shift 0, the second part is 0
++}
++
++// Only word i. For the scales, block_words() would also name words behind the last block of a matrix.
++uint block_word(const uint block, const uint i) {
++    const uint at = 105 * block / 2 + i;
++    const uint shift = 16 * (block % 2);
++    return (data_a_words[at] >> shift) | ((data_a_words[at + 1] << 1) << (31u - shift));
++}
++
++// Subtracts 32 from each of the 4 bytes of a word, like repack4() in mul_mat_vecq_funcs.glsl
++i32vec4 minus_32(const uvec4 w) {
++    return i32vec4(((w ^ 0x80808080u) - 0x20202020u) ^ 0x80808080u);
++}
++#endif
++
++// Two groups of 32 weights, i and i + 1 (i is 0, 2, 4 or 6), of the 256 weights that begin with this block
++weights_64 load_weights(const block_head head, const uint block, const uint i) {
++    weights_64 w;
++#if defined(DATA_A_Q6_K)
++    // Words 0 to 31 hold the 4 lower bits of all weights, words 32 to 47 the 2 upper ones, words 48 to 51 the scales of 8 bits.
++    const uint side = i / 4, shift = 2 * (i % 4);
++    const uvec4 h0 = block_words(block, 32 + 8 * side) >> shift, h1 = block_words(block, 36 + 8 * side) >> shift;
++    w.qs[0] = minus_32(((block_words(block, 16 * side)      >> shift) & 0x0F0F0F0Fu) | ((h0 & 0x03030303u) << 4));
++    w.qs[1] = minus_32(((block_words(block, 16 * side + 4)  >> shift) & 0x0F0F0F0Fu) | ((h1 & 0x03030303u) << 4));
++    w.qs[2] = minus_32(((block_words(block, 16 * side + 8)  >> shift) & 0x0F0F0F0Fu) | (((h0 >> 2) & 0x03030303u) << 4));
++    w.qs[3] = minus_32(((block_words(block, 16 * side + 12) >> shift) & 0x0F0F0F0Fu) | (((h1 >> 2) & 0x03030303u) << 4));
++    const int s = int(block_word(block, 48 + i / 2));
++    w.scales = float(data_a[block].d) * vec4(ivec4(s << 24, s << 16, s << 8, s) >> 24);
++#else
++#if defined(DATA_A_Q4_0)
++    // Two blocks of 18 bytes. The weights of the first one begin in the middle of a word.
++    const uint at = (block + i) / 2;
++    const uvec4 w0 = uvec4(data_a_x2[at].w[0], data_a_x2[at].w[1], data_a_x2[at].w[2], data_a_x2[at].w[3]);
++    const uint  w4 = data_a_x2[at].w[4];
++    const uvec4 w5 = uvec4(data_a_x2[at].w[5], data_a_x2[at].w[6], data_a_x2[at].w[7], data_a_x2[at].w[8]);
++    const uvec4 w1 = (w0 >> 16) | (uvec4(w0.yzw, w4) << 16);
++    const uvec4 a = w1 & 0x0F0F0F0Fu, b = (w1 >> 4) & 0x0F0F0F0Fu, c = w5 & 0x0F0F0F0Fu, d = (w5 >> 4) & 0x0F0F0F0Fu;
++    const vec2 scale = vec2(two_floats(w0.x).x, two_floats(w4).y);
++    w.scales = vec4(scale.x, 8.0 * scale.x, scale.y, 8.0 * scale.y);
++#else
++    // Both groups are in the same 8 words, the first one in the lower halves of the bytes.
++#if defined(DATA_A_Q4_K)
++    const uvec4 w0 = data_a_packed128[block].q4k[1 + i];
++    const uvec4 w1 = data_a_packed128[block].q4k[2 + i];
++#else
++    const uvec4 w0 = data_a_packed128[block].q5k[3 + i];
++    const uvec4 w1 = data_a_packed128[block].q5k[4 + i];
++#endif
++    uvec4 a = w0 & 0x0F0F0F0Fu, b = w1 & 0x0F0F0F0Fu, c = (w0 >> 4) & 0x0F0F0F0Fu, d = (w1 >> 4) & 0x0F0F0F0Fu;
++#if defined(DATA_A_Q5_K)
++    a |= ((head.fifth[0] >> i) & 0x01010101u) << 4;
++    b |= ((head.fifth[1] >> i) & 0x01010101u) << 4;
++    c |= ((head.fifth[0] >> (i + 1)) & 0x01010101u) << 4;
++    d |= ((head.fifth[1] >> (i + 1)) & 0x01010101u) << 4;
++#endif
++    w.scales = vec4(group_scale(head.scales, i), group_scale(head.scales, i + 1));
++#endif
++    w.qs[0] = i32vec4(a);
++    w.qs[1] = i32vec4(b);
++    w.qs[2] = i32vec4(c);
++    w.qs[3] = i32vec4(d);
++#endif
++    return w;
++}
++
++// The 16 words of inputs for 64 weights. Every invocation loads two and hands them to the others. first: 0 or 8, the first pair of words
++void load_inputs(const uint at, const uint first, out i32vec4 q[4]) {
++    const i32vec2 own = data_b_pairs[at].qs[first + gl_SubgroupInvocationID];
++    q[0] = i32vec4(subgroupBroadcast(own, 0u), subgroupBroadcast(own, 1u));
++    q[1] = i32vec4(subgroupBroadcast(own, 2u), subgroupBroadcast(own, 3u));
++    q[2] = i32vec4(subgroupBroadcast(own, 4u), subgroupBroadcast(own, 5u));
++    q[3] = i32vec4(subgroupBroadcast(own, 6u), subgroupBroadcast(own, 7u));
++}
++
++int32_t dot_16(const i32vec4 a, const i32vec4 b) {
++    return dotPacked4x8EXT(a.x, b.x) + dotPacked4x8EXT(a.y, b.y) + dotPacked4x8EXT(a.z, b.z) + dotPacked4x8EXT(a.w, b.w);
++}
++
++// Adds 64 weights of a row, for one column. ds0, ds1: scale and sum of each 32 inputs
++void add_64(inout FLOAT_TYPE sum, const weights_64 w, const uint at, const uint first, const vec2 ds0, const vec2 ds1) {
++    i32vec4 q[4];
++    load_inputs(at, first, q);
++#if defined(DATA_A_Q6_K)
++    sum += ds0.x * (w.scales.x * float(dot_16(w.qs[0], q[0])) + w.scales.y * float(dot_16(w.qs[1], q[1])));
++    sum += ds1.x * (w.scales.z * float(dot_16(w.qs[2], q[2])) + w.scales.w * float(dot_16(w.qs[3], q[3])));
++#else
++    sum += ds0.x * (w.scales.x * float(dot_16(w.qs[0], q[0]) + dot_16(w.qs[1], q[1]))) - w.scales.y * ds0.y;
++    sum += ds1.x * (w.scales.z * float(dot_16(w.qs[2], q[2]) + dot_16(w.qs[3], q[3]))) - w.scales.w * ds1.y;
++#endif
++}
++
++// Adds 128 weights of each row, for all columns. at: their inputs in the first column. stride: from there to the next column
++void add_128(inout FLOAT_TYPE sums[NUM_COLS], const block_head head, const uint block, const uint i, const uint at, const uint stride) {
++    vec2 ds[NUM_COLS][4];
++    [[unroll]] for (uint j = 0; j < NUM_COLS; ++j) {
++        const vec2 own = two_floats(data_b_pairs[at + j * stride].ds[gl_SubgroupInvocationID % 4]);
++        ds[j][0] = subgroupBroadcast(own, 0u);
++        ds[j][1] = subgroupBroadcast(own, 1u);
++        ds[j][2] = subgroupBroadcast(own, 2u);
++        ds[j][3] = subgroupBroadcast(own, 3u);
++    }
++    [[unroll]] for (uint g = 0; g < 2; ++g) {
++        const weights_64 w = load_weights(head, block, i + 2 * g);
++        [[unroll]] for (uint j = 0; j < NUM_COLS; ++j) {
++            add_64(sums[j], w, at + j * stride, 8 * g, ds[j][2 * g], ds[j][2 * g + 1]);
++        }
++    }
++}
++
++// The same for 64 weights. g: the first (0) or the second (1) half of a piece of inputs
++void add_quarter(inout FLOAT_TYPE sums[NUM_COLS], const block_head head, const uint block, const uint i, const uint at, const uint stride, const uint g) {
++    const weights_64 w = load_weights(head, block, i);
++    [[unroll]] for (uint j = 0; j < NUM_COLS; ++j) {
++        const vec2 own = two_floats(data_b_pairs[at + j * stride].ds[2 * g + gl_SubgroupInvocationID % 2]);
++        add_64(sums[j], w, at + j * stride, 8 * g, subgroupBroadcast(own, 0u), subgroupBroadcast(own, 1u));
++    }
++}
++
++void main() {
++    const uint first_row = NUM_ROWS * (gl_WorkGroupID.x + gl_NumWorkGroups.x * gl_WorkGroupID.z);
++    if (first_row >= p.stride_d) {
++        return;
++    }
++    const uint lane = gl_SubgroupInvocationID;
++    const uint thread = subgroupBroadcast(gl_SubgroupID, 0u); // so that the compiler sees that it is the same for all 8
++
++    uint a_offset, b_offset, d_offset;
++    get_offsets(a_offset, b_offset, d_offset);
++    // Behind the last row, an invocation computes that row again and does not store it.
++    const uint start = a_offset + min(first_row + lane, p.stride_d - 1) * (p.ncols / QUANT_K);
++    const uint inputs = b_offset / 128;   // in pieces of 128 inputs, like data_b
++    const uint stride = p.batch_stride_b / 128;
++
++    FLOAT_TYPE sums[NUM_COLS];
++    [[unroll]] for (uint j = 0; j < NUM_COLS; ++j) {
++        sums[j] = FLOAT_TYPE(0.0f);
++    }
++
++    for (uint quarter = thread * QUARTERS; quarter < p.ncols / 64; quarter += NUM_SUBGROUPS * QUARTERS) {
++        const uint block = start + (quarter / 4) * (256 / QUANT_K);
++        const block_head head = load_head(block);
++        if (QUARTERS == 1) {
++            add_quarter(sums, head, block, 2 * (quarter % 4), inputs + quarter / 2, stride, quarter % 2);
++        } else {
++            const uint side = QUARTERS == 4 ? 0u : (quarter / 2) % 2; // which half of the 256 weights comes first
++            [[unroll]] for (uint s = 0; s < QUARTERS / 2; ++s) {
++                add_128(sums, head, block, 4 * (side + s), inputs + quarter / 2 + s, stride);
++            }
++        }
++    }
++
++    [[unroll]] for (uint j = 0; j < NUM_COLS; ++j) {
++        parts[NUM_ROWS * thread + lane][j] = sums[j];
++    }
++    barrier();
++    // Every subgroup adds up and stores the results of other columns, every invocation those of its row.
++    const uint each = (NUM_COLS + NUM_SUBGROUPS - 1) / NUM_SUBGROUPS;
++    [[unroll]] for (uint i = 0; i < each; ++i) {
++        const uint j = thread * each + i;
++        if (j < NUM_COLS && first_row + lane < p.stride_d) {
++            FLOAT_TYPE value = FLOAT_TYPE(0.0f);
++            [[unroll]] for (uint t = 0; t < NUM_SUBGROUPS; ++t) {
++                value += parts[NUM_ROWS * t + lane][j];
++            }
++            store_output(j, lane, d_offset, first_row, value);
++        }
++    }
++}
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -600,6 +600,12 @@ void process_shaders() {
+                     mmvq_spv(d_sfx, sub_sfx, true);
+                 }
+             }
++            // GGML_VK_MMVQ_SHARED_FROM: the same step, but the invocations of a subgroup share their inputs
++            if (tname == "q4_0" || tname == "q4_k" || tname == "q5_k" || tname == "q6_k") {
++                const std::map<std::string, std::string> dict = {{data_a_key, "1"}, {"D_TYPE", "float"}, {"ACC_TYPE", "float"}, {"USE_SUBGROUP_ADD_NO_SHMEM", "1"}};
++                string_to_spv("mul_mat_vec_" + tname + "_q8_1_f32_shared", "mul_mat_vecq_shared.comp", merge_maps(base_dict, dict));
++                string_to_spv("mul_mat_vec_" + tname + "_q8_1_bf16_shared", "mul_mat_vecq_shared.comp", merge_maps(base_dict, merge_maps(dmmv_bf16_dict, dict)));
++            }
+         }
+
+         // Dequant shaders

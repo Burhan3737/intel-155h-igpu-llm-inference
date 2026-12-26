@@ -1,6 +1,6 @@
 # A smaller copy of the word table (idea N10)
 
-**Ninth version, 25 December 2026, after 10:00.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046), and the patched engine passed with the 9B, too (E086). **Its speed in whole answers is still calculated, not measured.** Four more patches are written, but not compiled. The most useful of them lets the helper use the small copy, too.
+**Ninth version, 25 December 2026, after 10:00.** The form planned first failed its test (E033). A changed form passed its own test on new texts (E046), and the patched engine passed with the 9B, too (E086). **Its speed in whole answers is still calculated, not measured.** Four more patches were compiled on 26 December and have not run with their switches yet. The most useful of them lets the helper use the small copy, too.
 
 Setup: Qwen3.5-9B Q4_K_M, llama.cpp b13683 on the integrated graphics of a Core Ultra 7 155H, one 32 GB RAM stick.
 
@@ -194,7 +194,7 @@ python -I -B research\word_table_engine.py stop
 
 ## A second patch: sift the candidates faster (idea N16)
 
-**File:** `engines\patches\llama\0005-llama-word-table-in-place.patch`, on top of 0004. **Switch:** `LLAMA_WORD_TABLE_IN_PLACE=1`, together with `LLAMA_WORD_TABLE`. Without it, the engine does the steps of 0004. **Written on 24 December, neither compiled nor measured.**
+**File:** `engines\patches\llama\0005-llama-word-table-in-place.patch`, on top of 0004. **Switch:** `LLAMA_WORD_TABLE_IN_PLACE=1`, together with `LLAMA_WORD_TABLE`. Without it, the engine does the steps of 0004. **Written on 24 December, neither compiled nor measured.** Compiled on 26 December.
 
 | What the processor does | With patch 0004 | With patch 0005 |
 |---|---|---|
@@ -245,7 +245,7 @@ python -I -B research\word_table_engine.py stop
 
 ## Three more patches: the helper, the samplers and the guess
 
-**Ideas N19, N20 and N21, part a. Written on 25 December 2026, neither compiled nor measured.** They sit on top of 0004 and 0005 in `engines\patches\llama\`. N16 stands beside them for comparison. All figures are calculated, for one round with DFlux and one RAM stick:
+**Ideas N19, N20 and N21, part a. Written on 25 December 2026, neither compiled nor measured** (compiled on 26 December). They sit on top of 0004 and 0005 in `engines\patches\llama\`. N16 stands beside them for comparison. All figures are calculated, for one round with DFlux and one RAM stick:
 
 | | N19: the helper uses the small copy | N20: a short list for the samplers | N21a: the guess gets its exact score | N16: faster sifting |
 |---|---|---|---|---|

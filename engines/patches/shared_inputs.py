@@ -63,15 +63,17 @@ def take_engine(given):
     return given
 
 
-def engine(timed=False):
-    """Which build this is, for the results. Ends the test if there is none, or before a timed test, if exactly this DLL has not passed check_shared.py."""
+def engine(timed=False, threads=(32,)):
+    """Which build this is, for the results. Ends the test if there is none, or before a timed test, if exactly this DLL has not passed check_shared.py with
+    each of these numbers of threads per group."""
     dll = passes.ROOT / FOLDER / "ggml-vulkan.dll"
     if not dll.exists():
         raise passes.Ended(f"there is no build in {FOLDER} yet")
     digest = bench.sha256_file(dll)[:16]
     checks = [p.read_text(encoding="utf-8") for p in passes.RESULTS.glob("*-check-shared/summary.md")] if timed else []
-    if timed and not any(digest in x and PASSED.format(FOLDER, 32) in x for x in checks):
-        raise passes.Ended(f"check_shared.py has not passed yet for the DLL in {FOLDER} ({digest}...) with 32 threads per group")
+    for n in threads if timed else ():
+        if not any(digest in x and PASSED.format(FOLDER, n) in x for x in checks):
+            raise passes.Ended(f"check_shared.py has not passed yet for the DLL in {FOLDER} ({digest}...) with {n} threads per group")
     return f"Build: `{FOLDER}`, its ggml-vulkan.dll has the SHA-256 `{digest}`..."
 
 
@@ -79,7 +81,8 @@ def silent(extra, log, tokens=None):
     """What the log does not confirm: switches, and with shared inputs also the formats that have to use them. tokens: if all passes had this size, the first
     one with shared inputs has to have it, too."""
     formats, first = FORMATS if "GGML_VK_MMVQ_SHARED_FROM" in extra else (), f"first with {tokens} tokens" if tokens else ""
-    return [*passes.silent(extra, log), *(f"shared inputs for {x}" for x in formats if not re.search(f"shared inputs in use for {x}: 32 threads.*{first}", log))]
+    used = f"{extra.get('GGML_VK_MMVQ_SHARED_THREADS', 32)} threads.*{first}"
+    return [*passes.silent(extra, log), *(f"shared inputs for {x}" for x in formats if not re.search(f"shared inputs in use for {x}: {used}", log))]
 
 
 def measure(s, name, i):

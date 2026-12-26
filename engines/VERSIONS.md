@@ -1,6 +1,6 @@
 # Engine versions
 
-Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), two copies of the Vulkan build with one DLL of our own each, a third with both of these DLLs, one more copy with a newer DLL (P12), and one other engine, OpenVINO Model Server.
+Three official Windows x64 builds of the same llama.cpp version (b13683, commit `d5805a310`, released 2026-12-24), seven copies of the Vulkan build with DLLs of our own, and one other engine, OpenVINO Model Server.
 
 | Build | Directory | Used for | Run on this laptop? |
 |---|---|---|---|
@@ -12,6 +12,8 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | Vulkan with both of our DLLs | `llama.cpp-b13683-both/` | Test row 11, all changes together (E089-E093) | **Yes:** started on 25 December, and it passed the ten questions (25-26 December). Timed in five runs of a session that was closed as unfinished (26 December) |
 | Vulkan with our DLL with shared inputs | `llama.cpp-b13683-shared/` | P12 (E128, E133) | Allowed since 26 December, first run still to come |
 | Vulkan with shared inputs and our `llama.dll` | `llama.cpp-b13683-both-shared/` | P12 in whole answers | **No.** Its first start is still to come |
+| Vulkan with our DLL for passes over trees | `llama.cpp-b13683-shared-trees/` | N25 | For diagnoses only, not for the harness |
+| Vulkan with our DLL for trees and our `llama.dll` | `llama.cpp-b13683-branches/` | N25, N19 (E140, E141) | For diagnoses only, not for the harness |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
 
 **Vulkan**
@@ -93,7 +95,7 @@ Built on 24 December 2026 from 21:40:00 to 21:45:10 (5.2 minutes, 4.3 of them co
 - **Compiler warnings:** five, all in lines of llama.cpp that the patch does not touch.
 - **After the build,** only remarks in the header of the patch were changed. Its code is the same.
 - **The next build goes into another folder,** and `build.py` never writes to the folder above again. The name of the new folder lists its patches: `llama.cpp-b13683-0004\` with this one alone, `llama.cpp-b13683-0004-0005-0006-0007-0008\` with all five.
-- **Patches 0005 (idea N16), 0006 (N20), 0007 (N19) and 0008 (N21, part a) are not in this file.** They are written, but have never been compiled.
+- **Patches 0005 (idea N16), 0006 (N20), 0007 (N19) and 0008 (N21, part a) are not in this file.** They were compiled on 26 December, into `llama.cpp-b13683-branches`.
 - **Disk space:** `engines\build\b13683-llama\` takes 113 MB. It can be deleted; the next build then takes 5 minutes again.
 - **Checked:** it offers the same 286 functions as the official file, and all 235 that the other files take from it exist. `llama-server --version` works.
 - **Checked with Qwen3.5-0.8B** and a side file made for it (`research\word_table_engine.py tiny`, 21:54-21:56): the official server starts and answers with and without the switch, and its log confirms the switch. In 316 positions, 308 best tokens were the same both ways. Two were near-ties, and six were lost by that side file, in a separate calculation as well. **None was a fault of the engine.**
@@ -134,6 +136,27 @@ Put together on 26 December 2026, without building anything. `llama.cpp-b13683-b
 
 - **What is ours:** these two files, with patches 0001-0004 and 0014. Compared file by file with the official Vulkan folder, the other 51 of the 53 files have the same hashes.
 - **Not started yet.** Its `ggml-vulkan.dll` passed `check_shared.py official` and `states` on 26 December, in the folder above (the same hash).
+
+## Passes over trees of guesses (N25)
+
+Built on 26 December 2026 with `engines\patches\branches\build.py`: step `trees`, 08:23-08:26 (2.5 minutes), and step `llama`, 08:27-08:30 (3.0 minutes).
+
+- **`llama.cpp-b13683-shared-trees\`:** a copy of the official Vulkan folder, in which only `ggml-vulkan.dll` is ours, with patches 0001, 0002, 0003, 0014 and 0009.
+- **`llama.cpp-b13683-branches\`:** the same DLL and an own `llama.dll`, with patches 0004 to 0008 and 0010. The other 51 files equal the official ones.
+- **Status:** single steps (`check_shared.py`) and passes over trees (`test_branches.py`) checked on 26 December. **For diagnoses only, not for the harness:** the server cannot use branches yet, and the ten questions are missing.
+
+| File in `engines\` | Bytes | SHA-256 |
+|---|---|---|
+| `ggml-vulkan.dll`, the same in both folders | 8,580,608 | `8dedcb0c017f9ec8928d76856a229a0b73c2b289db5e9f58e27b49ae9b842de8` |
+| `llama.cpp-b13683-branches\llama.dll` | 3,877,888 | `d918e69f0dd41cc7eb5966440fd9d741bad3da5ffffc059473f21183508663f4` |
+| `patches\llama\0005-llama-word-table-in-place.patch` | 19,255 | `464cd2517f9aed02b0e540f6b4a7faf83a428e41a17b075bb22182da0d850a81` |
+| `patches\llama\0006-llama-word-table-short-list.patch` | 11,434 | `663eb61a266a0ec6ac6a44ef5ed478fedfc5069739381f84c8c5307197f0b3a4` |
+| `patches\llama\0007-llama-word-table-helper.patch` | 15,155 | `50519a9013726aabb850f80545f2c0314a122141dd922a00cf9bca6378cdb818` |
+| `patches\llama\0008-llama-word-table-guess.patch` | 7,563 | `4f6d738b77d235d432d918c4f6be47944a0fb6eb16c31a01706397d00b515f2a` |
+| `patches\branches\0009-vulkan-branches.patch` | 28,740 | `db179540543e152af98dd9bba7b3924ef9e64c6e55b9bb62575f025243cadb26` |
+| `patches\branches\0010-llama-branches.patch` | 53,048 | `8961982acb72e20d91a058c10daf57087c1284393fc5c905a92bd94cc1c85e9b` |
+
+- **Built** on the 8 efficiency cores at low priority. The records are the `build-*.json` files in `build\b13683-branches\`.
 
 ## Source code for our own builds
 

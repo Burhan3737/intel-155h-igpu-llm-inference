@@ -1,4 +1,4 @@
-r"""Questions for the hot laptop, where the RAM decides (E109, E119, E122 to E124 and E128). A diagnosis, never a published speed.
+r"""Questions for the hot laptop, where the RAM decides (E109, E119, E122 to E124, E128, E142). A diagnosis, never a published speed.
 
     python -B engines\patches\hot_shapes.py both           E109 and E119 together: about 65 minutes, right after other long runs
     python -B engines\patches\hot_shapes.py 4-rows         E119 alone, about 45 minutes
@@ -8,6 +8,8 @@ r"""Questions for the hot laptop, where the RAM decides (E109, E119, E122 to E12
     python -B engines\patches\hot_shapes.py shared         E128: about 17 minutes, 20 at most, also on the hot laptop. Needs the build with patch 0014,
                                                            and check_shared.py has to pass before. "shared --engine NAME" takes another folder in
                                                            engines\ instead of llama.cpp-b13683-shared
+    python -B engines\patches\hot_shapes.py threads        E142: about 12 minutes, 13 at most, right after other long runs. Before it, both check_shared.py
+                                                           and "check_shared.py 64" have to pass. It takes --engine NAME, too
     python -B engines\patches\hot_shapes.py word-table     large groups for the word table as well: about 15 minutes, also on the hot laptop
     python -B engines\patches\hot_shapes.py places         E123: about 3 minutes
     python -B engines\patches\hot_shapes.py trial          both with very short blocks, about 4 minutes. Only shows whether the program works
@@ -26,6 +28,10 @@ E124: before the RAM can read from a row, it has to open it, and that makes heat
 the same bytes from about 256 rows of a matrix at once instead of 2,048? (idea H8, research\new-angles-cooler-ram.md, test 2)
 E128: with shared inputs (patch 0014), the graphics unit also reads from only 256 rows at once, and 8 rows share the inputs that they need. Outside the
 engine, that took 16% less time on the hot laptop (E126, E127). How much is left of it in whole passes, and what does a token above 8 cost then?
+E142: shared inputs with 64 instead of 32 threads per group, so the graphics unit reads from 128 rows at once instead of 256. Does that save time on the hot
+laptop, with 8 tokens? Expected, written down before any run: 2% less time per pass (from 8% less to 5% more), and 35% that it passes. Limit: at least 3% less
+in both pairs of blocks. No verdict unless the RAM delivers less than 28 GB/s in both blocks with 32 threads: that is about the middle between its full speed
+(33) and the slow level with this program (22.4, E128). The share of slow readings decides nothing.
 The word table: with more than 12,288 rows, it is the one matrix that keeps small groups in the confirmed shape. Large ones should save about 3.5 ms per
 pass (calculated from E122). That is only 1.5%, so this test may well show nothing.
 
@@ -79,6 +85,14 @@ SHARED = (*USUAL, 1000), (*USUAL, 540), (NEW, 8, 640), (NEW, 16, 580), (NEW, 8, 
 SHARED_MINUTES = 20
 SHARED_PCT, SHARED_EACH_MS = 5.0, 2.8  # its limits, fixed before any run: so much less time with 8 tokens in both pairs, so much more for each token above 8
 HOT_GBS = 26  # the laptop is hot if both blocks with the confirmed shape get less through. Hot, it was 23.6 to 25.2 so far, cool 32.7 (E109, E122)
+
+# E142: the warm-up has the confirmed shape, because that heats more (E128). By E128's times, that makes 3 minutes for it and 2 for each other block. If 64
+# threads were 10% slower, all of it would still fit into the 13 minutes
+MORE_THREADS = "shared inputs, 64 threads"
+SHAPES[MORE_THREADS] = {**shared_inputs.SWITCHES, "GGML_VK_MMVQ_SHARED_THREADS": "64"}
+THREADS = (*USUAL, 700), (NEW, 8, 520), (MORE_THREADS, 8, 520), (MORE_THREADS, 8, 520), (NEW, 8, 520)
+THREADS_MINUTES, THREADS_END_S = 13, 90  # the seconds at the end of a block that count: with 100, a faster block would keep more of its fast start
+THREADS_PCT, THREADS_HOT_GBS = 3.0, 28   # its limits, fixed before any run
 
 # E123: passes with places that are planned for so many tokens. 496 tokens stand before them, or the context would be too short for a plan of 512
 PLANNED, BEFORE, PLACES_PASSES, PLACES_MINUTES = (512, 16, 16, 512), 496, 30, 10
@@ -249,6 +263,28 @@ def shared(s):
     s.save("E128: shared inputs on the hot laptop", judge_shared(run_blocks(s, SHARED, shared_inputs.FOLDER)[1:]))
 
 
+def judge_threads(blocks):
+    """E142. The blocks: shared inputs with 32, 64, 64 and 32 threads per group, all with 8 tokens."""
+    first, one, two, last = (b["end"] for b in blocks)
+    usual, more = ({key: (a[key] + b[key]) / 2 for key in COLUMNS} for a, b in ((first, last), (one, two)))
+    less = [100 * (1 - b["ms"] / a["ms"]) for a, b in ((first, one), (last, two))]
+    hot = max(first["gbs"], last["gbs"]) < THREADS_HOT_GBS
+    word = "no verdict" if not hot else "passed" if min(less) >= THREADS_PCT else "not passed"
+    return [f"- **64 threads per group: {word}.** They take {less[0]:.1f} and {less[1]:.1f}% less time than 32 in the two pairs of blocks (a minus: more time), on "
+            f"average {more['ms']:.1f} instead of {usual['ms']:.1f} ms. Needed: at least {THREADS_PCT:g}% in both. Expected: 2% (from 8% less to 5% more).",
+            f"- **The RAM:** {more['gbs']:.1f} instead of {usual['gbs']:.1f} GB/s. A pass moves {more['gb']:.2f} instead of {usual['gb']:.2f} GB. The chip draws "
+            f"{more['chip_w']:.1f} instead of {usual['chip_w']:.1f} W.",
+            f"- **Was the laptop hot? {'Yes' if hot else 'Not in both blocks, so this test says nothing about long texts'}.** With 32 threads, the RAM delivered "
+            f"{first['gbs']:.1f} and {last['gbs']:.1f} GB/s. Below {THREADS_HOT_GBS} in both blocks counts as hot. The share of slow readings decides nothing."]
+
+
+def threads(s):
+    """E142. All blocks run from the same build, so only the switches differ."""
+    many_tokens.END_S = THREADS_END_S
+    s.save("The engine", [shared_inputs.engine(timed=True, threads=(32, 64))])
+    s.save("E142: 64 instead of 32 threads per group on the hot laptop", judge_threads(run_blocks(s, THREADS, shared_inputs.FOLDER)[1:]))
+
+
 def buffers(log):
     """How large the buffer for the intermediate results was in each test of llama-bench, in MiB. It shows whether the plans really differed."""
     parts = re.split(r"benchmark \d+/\d+: starting", log)[1:]
@@ -280,13 +316,16 @@ def places(s):
 
 def main():
     given = sys.argv[1:]
-    what = " ".join(shared_inputs.take_engine(given) if given[:1] == ["shared"] else given)  # the other tests have their fixed folders
+    what = " ".join(shared_inputs.take_engine(given) if given[:1] in (["shared"], ["threads"]) else given)  # the other tests have their fixed folders
     if what in TURNS:
         with passes.session(f"hot-shapes-{what}", SHORT_MINUTES) as s:
             in_turns(s, what)
     elif what == "shared":
         with passes.session("hot-shapes-shared", SHARED_MINUTES) as s:
             shared(s)
+    elif what == "threads":
+        with passes.session("hot-shapes-threads", THREADS_MINUTES) as s:
+            threads(s)
     elif what == "places":
         with passes.session("hot-shapes-places", PLACES_MINUTES) as s:
             places(s)

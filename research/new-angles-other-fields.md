@@ -26,7 +26,7 @@
 | 3 | The best path as a whole (speech recognition) | +0.5% (0-1.2) | 2.60 → 2.62x | 25% | About 20 lines, own build |
 | 4 | A fixed correction for the 4-bit model (radio) | +1% (0-2.5) | 2.60 → 2.63x | 10% | None |
 
-Gains and chances are my estimates, and the limits were fixed on 24 December, before any of these tests. **None of the ideas alters the 9B's answers,** because it still checks every guess; only rounding can differ, as with any helper. Ideas 1 and 2 repair the same early mistakes, so their gains do not simply add up. Every new build needs its own approval.
+Gains and chances are my estimates, and the limits were fixed on 24 December, before any of these tests. **None of the ideas alters the 9B's answers,** because it still checks every guess; only rounding can differ, as with any helper. Ideas 1 and 2 repair the same early mistakes, so their gains do not simply add up. Whether a new build is made is decided by the results.
 
 ## 1. Keep the discarded states for one more round
 

@@ -33,7 +33,7 @@
 | Long texts, if it passes | +1.5% (0.5 to 2) | +2% (1 to 3) | +2% (1 to 2) |
 | Cool laptop, if it passes | +2% (1 to 2.5) | +2% (1 to 3) | +1.5% (1 to 2) |
 | Chance (estimate) | 35% for all parts | 20% for +2%, 45% for +1% | 10-15% |
-| Effort. Each needs a new build and its approval | Medium: 60 lines in `llama.dll`, a new side file, N10's checks again | Small test, then 50-100 lines in `llama-common.dll` | Large: a new search in `llama.dll` |
+| Effort. Each needs a new build, decided by the results | Medium: 60 lines in `llama.dll`, a new side file, N10's checks again | Small test, then 50-100 lines in `llama-common.dll` | Large: a new search in `llama.dll` |
 | Answers | Rare differences, as with N10 | The same, the 9B checks every guess | Probably more differences than with N10 |
 
 ### 1. N10 uses the guess

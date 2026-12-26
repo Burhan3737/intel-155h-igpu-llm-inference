@@ -1,0 +1,45 @@
+# The graphics unit reads from 256 rows at once: whole answers without a helper, for results\phase-1\session.py. Reasons, commands and rules:
+# plan.md. The words mean the same as in results\own-builds\blocks.toml. vs = "" means: compared with nothing.
+# server-default comes once more at the end by itself, so the order is default, few rows, default, few rows, default.
+
+title = "Reading from fewer rows at once, without a helper"
+task = "Few rows at once, please keep the laptop quiet (results\\few-rows\\plan.md)"
+intro = """The plan, with the prediction and limits: [plan.md](plan.md).
+
+**One RAM stick, tuning prompts, thinking off, no helper.** It is not the final check on held-out prompts. "Change" is better above 1.00x. \
+`server-default` stays the baseline of the project: a gain here is not part of any speedup of a setup with a helper."""
+
+[[block]]
+id = "questions"
+title = "The own engine with both switches answers the ten questions"
+ledger = ["E138"]
+quality = [
+    { run = "server-own-few-rows", min = 5 },
+]
+
+[[block]]
+id = "headline"
+title = "Continuous writing"
+ledger = ["E138"]
+kind = "headline"
+after = ["questions"]
+repeat_disturbed = true
+rule = "Passed if few rows gain at least 3%, both runs with few rows are faster than all runs of server-default, and the gap is larger than the spread of those. Details: plan.md"
+runs = [
+    { run = "server-default", min = 37.5 },
+    { run = "server-own-few-rows", min = 37.5, passed = true },
+    { run = "server-default", vs = "", min = 37.5 },
+    { run = "server-own-few-rows", min = 37.5, passed = true },
+    # A third round, see plan.md, "Three rounds". Remove the # in front of both lines, before or after the first five runs. What is done keeps its number.
+    # { run = "server-default", vs = "", min = 37.5 },
+    # { run = "server-own-few-rows", min = 37.5, passed = true },
+]
+
+[[block]]
+id = "read-back"
+title = "Reading the texts back"
+ledger = ["E138"]
+after = ["headline"]
+programs = [
+    { run = "-I -B research/read_back.py count", of = "headline", runs = ["server-default", "server-own-few-rows"], min = 35 },
+]

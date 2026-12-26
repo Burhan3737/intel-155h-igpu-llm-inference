@@ -1,0 +1,8 @@
+# The one entry that this test needs and bench\config.toml does not have yet, see plan.md. To add it: copy the line into the existing table
+# [runs], above the line "smoke tests". It changes no existing entry. No new engine and no change to the harness: the engine "own"
+# (engines\llama.cpp-b13683-own, only ggml-vulkan.dll is our own build) and both switches are in config.toml already.
+# No word table (N10), no GGML_VK_GDN_DIRECT_STATE (P10), no helper, no KMP_BLOCKTIME: apart from the build, only the two switches differ
+# from server-default.
+
+[runs]
+server-own-few-rows = { row = 11, base = "server-default", build = "own", env = { GGML_VK_RM_KQ = "1", GGML_VK_MMV_LARGE_M = "300000" }, to_beat = "server-default" }

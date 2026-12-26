@@ -6,6 +6,8 @@ Written on 26 December 2026, before any run of this session, and after five of t
 
 **Why again:** in the first session, `server-default` wrote 4.05 tok/s, 15% less than the day before (4.70 to 4.80 tok/s, E047). Why is not known. The setup with all changes wrote 14.99 and 14.72 tok/s, so 3.69x is probably too high. Against the baselines of E047, it would be about 3.0x. That is a calculation across two sessions, not a result. **One slow baseline must not decide again.**
 
+**What is known since:** the RAM switches between a fast and a slow level, and in that night `server-default` was at the slow level for 85% of the time in minutes 10 to 31, against 49 to 55% in E047 (`research\slow_share.py`). The levels themselves were the same. The cause is open and lasts for hours. **So a session measures the speedup in the state of its day.**
+
 **Every speed comes from a laptop with one RAM stick,** with thinking off, on the 20 tuning prompts.
 
 ## Setups
@@ -49,6 +51,7 @@ E093 asks what the compiler alone changes. That needs the same helper in the off
 - Lid open, original charger connected, at least 13,500 MiB of RAM free, nobody using the laptop.
 - The browser closed (all windows). One engine at a time.
 - No build and no scan of another program. A daily scan runs from about 09:00 for about an hour.
+- **Nobody moves, touches or unplugs the laptop during a part.** Before each part, write down where it stands and in which room (`places.md`, beside this plan).
 
 ## Commands
 
@@ -66,7 +69,7 @@ python -B results\phase-1\session.py --folder results\confirm-own-builds questio
 python -B research\stops_model.py level RUN-OF-THE-CONTROL
 ```
 
-The session, with the RAM log beside it:
+Each part of the session, with the RAM log beside it (part 2 with `ram-2` and `others-2`):
 
 ```powershell
 python -I -B research\ram_clock.py log results\confirm-own-builds\ram-1.csv.gz
@@ -76,34 +79,22 @@ python -I -B research\ram_clock.py stop
 
 Every start needs new file names (`others-2.csv`, `ram-2.csv.gz`). Exit code 3 means that the laptop was not quiet or cool: start the same command again. Do not use `--until`: the block is longer than most free times, and the script would not begin it.
 
-## Time
+## Two parts, on two days
 
-| Part | Minutes |
-|---|---|
-| Ten questions, two setups | 10 |
-| 10 timed runs of 37.5 minutes, and the clock check | 376 |
-| Reading the texts back (seven runs; an estimate) | 60 |
-| **All** | **446, about 7 and a half hours** |
+| Part | Runs | What it holds | Minutes |
+|---|---|---|---|
+| 1 | 1 to 6 | Rounds 1 and 2, the helper and the control | 10 for the ten questions, 227 timed |
+| 2 | 7 to 10 | Round 3, `server-cpu`, the closing baseline | 152 timed, 60 for reading back (seven runs; an estimate) |
+| **All** | **10** | | **449, about 7 and a half hours** |
 
-A repeated run (slow memory, or disturbed) adds 37.5 minutes, a disturbed one also a baseline.
-
-**No timed run touches 03:30 to 04:20;** the script waits by itself. To be done before the scan at 09:00:
-
-| Start | What happens |
-|---|---|
-| by 21:05 | All runs before 03:30 |
-| by 01:20 | Two parts, before 03:30 and after 04:20. The last run ends by about 08:45 |
-| after 10:00 | By day, in one piece |
-
-## In two parts
-
-It can run on two days, or before and after the scan:
-
-- **Stop after a run of `server-both-dflux-all`** (run 4, 6 or 8): while it runs, `New-Item results\confirm-own-builds\STOP`. It ends after that run.
-- Delete `STOP` and start the same command with new file names. It goes on with run 5, 7 or 9 in the same session.
-- Stopped elsewhere, the script puts an extra baseline first. That costs 37.5 minutes and adds no round.
-- **Between the parts, change nothing** in `bench\`, the engine folders or the prompts, or the block starts afresh.
+- **Stop part 1 while run 6 is running:** `New-Item results\confirm-own-builds\STOP`. It ends after that run.
+- **On the other day,** delete `STOP` and start the same command with new file names. It goes on with run 7 in the same session.
+- **This adds no extra baseline,** because run 7 is one (`resumed` in `session.py`). Run 4 is the other cut that costs nothing. A stop after run 8, or after any other run that no baseline follows, puts an extra baseline first: 37.5 minutes, and no extra round.
+- **Between the parts, change nothing** in `bench\`, the engine folders, the entries of these setups or the prompts, or the block starts afresh.
 - Never use `STOP` with the content `now` unless the laptop is needed at once: the run in progress is lost.
+- **Balance across the days:** part 1 holds two runs of each side of the comparison, part 2 two of the default and one of all changes. If the days differ, the rounds show it.
+
+A repeated run (slow memory, or disturbed) adds 37.5 minutes, a disturbed one also a baseline. **No timed run touches 03:30 to 04:20;** the script waits by itself. Started by 23:30, part 1 ends before 03:30, and part 2 by 00:50. By day, after the scan, either part fits.
 
 ## What makes a run or the session invalid
 
@@ -115,24 +106,36 @@ It can run on two days, or before and after the scan:
 
 ## Prediction and limits
 
-**Proposal, not decided.** Made after five runs of the first session were known.
+Written on 26 December 2026, after five runs of the first session and before any run of this one. It counts once it stands in the ledger. The first session was cut off before its second runs of `server-igpu-dflux-blocktime1` and `server-default`.
 
-**Still to come from the first session:** second run of `server-igpu-dflux-blocktime1`: ______ tok/s. Second run of `server-default`: ______ tok/s. Look at these before fixing the figures.
+### The state of the RAM
+
+The share of slow time of a run of `server-default`, in minutes 10 to 31:
+
+| Share | State |
+|---|---|
+| At most 60% | Normal |
+| At least 75% | Slow |
+| Between them | Mixed |
+
+The share is given beside every run, also of the other setups:
+
+```powershell
+python -I -B research\slow_share.py runs results\confirm-own-builds\ram-1.csv.gz results\confirm-own-builds\ram-2.csv.gz
+```
 
 **Main figure:** the median of the 20 speedups per prompt of `server-both-dflux-all` over `server-default` (from 1.5x on, against its fastest run). Beside it, the same over the faster of `server-default` and `server-cpu`.
 
 | | Prediction |
 |---|---|
-| `server-default`, usual speed | 4.75 tok/s (4.3-4.9); 15% that the slow state comes back |
-| All changes over default, if the fastest default run is 4.47 tok/s or more | **3.00x (2.85-3.25)**, 50% for at least 3.00x |
-| The same, if the default is slow in all four runs | 3.55x (3.35-3.8) |
+| All changes over default, default normal | **3.15x (2.95-3.5)**, 70% for at least 3.00x |
+| All changes over default, default slow | **3.6x (3.4-3.8)** |
 | Faster than default, confirmed over three rounds | 98% |
-| "At least 3x": the whole range above 3.00x | 10% |
 | All changes over the control | 1.30x (1.25-1.38) |
 | `server-cpu` over default | 0.90x (0.85-1.05) |
 | Control over the official engine with the same helper (E093) | 1.00x (0.98-1.02) |
 
-The basis of 3.00x: 2.20x for DFlux in the official engine (E047) x 1.32 for the changes (first session) = 2.90x, and 3.69x x 4.05 / 4.75 = 3.15x.
+**The reason:** in the slow state of the first session, all changes wrote 14.99 and 14.72 tok/s, with 24 to 25 GB/s through the RAM. By the RAM logs, the own build should get 0 to 4 GB/s more in the normal state. The default gains more from that state, 4.70 to 4.80 instead of 4.05 tok/s. Without any GB/s more, the speedup is about 3.15x; in the slow state it stays near the 3.69x of the first session.
 
 **Limit for "confirmed"** ([rules](../../experiments/RULES.md#noise), and what `compare` prints): three rounds; the slowest run of all changes above the fastest run of `server-default`; a gain of at least 3% over that fastest run; the same for more than half of the prompts. The ten questions have to be passed, and reading back must find no fault (if it stays open, the exam decides).
 
@@ -144,24 +147,20 @@ The basis of 3.00x: 2.20x for DFlux in the official engine (E047) x 1.32 for the
 | 10 to 20% apart | Reported beside every figure. The fastest run is the measure, so the figure stays usable |
 | More than 20% apart | Unstable: repeat ([rules](../../experiments/RULES.md#noise)) |
 
-**If the default falls into the slow state again** (proposal: its fastest run is below 4.47 tok/s, more than 5% under the slowest run of E047):
+**Each round is reported too,** with the share of slow time of both its runs, beside the official figure (rounds: runs 1 and 4, 5 and 6, 7 and 8). The speedup of one round:
 
-1. Nothing is stopped or removed. All runs finish.
-2. Compare the share of slow RAM readings, run by run, for both setups here and for the default runs of both earlier sessions:
+```powershell
+python -I -B -c "import json,statistics,sys; a,b=[json.load(open(f'results/raw/{n}.json',encoding='utf-8'))['results'] for n in sys.argv[1:]]; print(round(statistics.median(b[p]['gen_tps']['median']/a[p]['gen_tps']['median'] for p in a if p in b),2))" DEFAULT-RUN ALL-RUN
+```
 
-   ```powershell
-   python -I -B research\ram_clock.py show results\confirm-own-builds\ram-1.csv.gz --run results\raw\RUN.json
-   ```
-
-   The share is the number of "slow readings" divided by all readings while writing. For E047 use `results\e047-e048\ram-1.csv.gz`, for the first session `results\own-builds\ram-1.csv.gz`.
-3. **A higher share for the default than in E047** points to the RAM. **The same share** means that the cause is still unknown.
-4. Either way, the figure is reported as "with a slow baseline", and **no 3x is claimed from this session.** It is repeated on another day.
+**The official figure stays** the one against the faster run of `server-default`, whatever the states are. **If the state of the default differs between its runs, the first sentence of the result says so.** Nothing is stopped or removed because of a state.
 
 ## What follows from the result
 
-| Result, with a normal baseline | What follows |
+| Result | What follows |
 |---|---|
-| Confirmed, and 3.00x or more | "3x on these prompts", with the range from `python -I -B research\speedup_range.py SESSION` (first `check`), and "at least 3x" only if the whole range is above it. The target still needs both quality checks and the held-out prompts |
+| Confirmed, 3.00x or more, and it holds with a normal default | "3x on these prompts", with the range from `python -I -B research\speedup_range.py SESSION` (first `check`), and "at least 3x" only if the whole range is above it. The target still needs both quality checks and the held-out prompts |
+| 3.00x or more in one state only (all runs slow, or only the rounds with a slow default) | Reported as such, for example "3.6x while the RAM is mostly slow". Not "3x reached" |
 | Confirmed, and below 3.00x | The figure with two decimals. The target is missed so far, and work continues |
 | Not confirmed | Inconclusive. Look at the runs and their memory before anything else |
 | `server-cpu` faster than `server-default` | It joins the final check as the second reference |

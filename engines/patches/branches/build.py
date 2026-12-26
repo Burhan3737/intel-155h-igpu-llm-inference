@@ -1,4 +1,4 @@
-r"""Builds new versions of single DLLs of llama.cpp b13683, one in each step, into new engine folders, quietly beside other work.
+r"""Builds new versions of single DLLs of llama.cpp b13683, one in each step (server: two), into new engine folders, quietly beside other work.
 
     python -I -B engines\patches\branches\build.py check              can the patches of all steps be applied? Compiles nothing, a few seconds,
                                                                       needs only git and no consent
@@ -9,6 +9,9 @@ r"""Builds new versions of single DLLs of llama.cpp b13683, one in each step, in
     python -I -B engines\patches\branches\build.py llama-short --approved
                                                                       only if llama does not compile because of 0005, 0006, 0007 or 0008:
                                                                       llama.dll with 0004 and 0010 alone. Needs trees
+    python -I -B engines\patches\branches\build.py server --approved  llama-common.dll and llama-server-impl.dll with patch 0011, so that
+                                                                      llama-server uses branches. Roughly 15 to 30 minutes (a guess, never
+                                                                      done yet). Needs llama
     python -I -B engines\patches\branches\build.py cpu --approved     only to trace errors: ggml-cpu.dll with patch 0012. About 5 minutes.
                                                                       Needs llama
     python -I -B engines\patches\branches\build.py stop               ends any of them within seconds, from anywhere
@@ -26,6 +29,7 @@ What the patches are for. None of them changes anything without its switch:
     0004 0010        the small copy of the word table (N10), and trees of guesses in llama.dll
     0005 0006 0008   faster work with that copy (N16, N20), and an exact score for each guess (N21a)
     0007             the helper DFlux uses the small copy, too (N19)
+    0011             llama-server sends trees of guesses. It needs 0010
     0012             trees of guesses on the processor
 
 The folders. No existing engine folder is ever changed. Each new one is a copy of another one, in which only the new DLL differs:
@@ -34,7 +38,9 @@ The folders. No existing engine folder is ever changed. Each new one is a copy o
     engines\llama.cpp-b13683-branches\        from llama: the one above with the new llama.dll. With LLAMA_BRANCHES=1, this llama.dll only works
                                               together with the ggml-vulkan.dll of trees
     engines\llama.cpp-b13683-branches-short\  from llama-short: the same with fewer patches
-    engines\llama.cpp-b13683-branches-cpu\    from cpu: the one above with one ggml-cpu.dll instead of all official ggml-cpu-*.dll. Another
+    engines\llama.cpp-b13683-branches-server\ from server: the folder of llama with two more of our DLLs. llama-server.exe is only a small starter
+                                              and stays official. This server has no web page and no HTTPS, so nothing has to be downloaded
+    engines\llama.cpp-b13683-branches-cpu\    from cpu: the folder of llama with one ggml-cpu.dll instead of all official ggml-cpu-*.dll. Another
                                               compiler made it, so it is slower. Never use this folder for a timed run
     engines\build\b13683-branches\            for each DLL a copy of the source with the patches, the compiled parts, logs and build-*.json
 
@@ -44,12 +50,16 @@ What it makes sure of
 - Every patch brings texts of its own, see MARKS. The finished DLL has to hold a text of each of its patches, and none of the other patches for
   the same DLL. It also has to hold every GPU program (.comp and .glsl files) exactly as the patches leave it. So no patch can be missing, and
   nothing of another step can be left over, without anybody noticing.
+- server: its two DLLs share C++ data structures, so both come from one build. The llama.dll of that build is thrown away: the folder keeps the
+  one of the step llama, which has been tested. All functions that llama-server and the two DLLs need have to exist in the new folder. Other
+  programs in it, such as llama-cli, may not fit any more; the script names them.
 - A new engine folder gets its name only after all checks. If a folder with this name exists, the script refuses, because its DLL may have
   been tested or timed already. To build a step anew, rename or delete its folder. Then only what has changed is compiled.
 What it cannot see: mistakes in the GPU programs, because the engine compiles them when it first needs them.
 At the end it says which checks have to follow before any timed run.
 
-It works like engines\patches\llama\build.py, whose helpers it uses: lowest priority, only the 8 efficiency cores, 6 compilers at once. It
+It works like engines\patches\llama\build.py, whose helpers it uses: lowest priority, only the 8 efficiency cores, 6 compilers at once (4 for
+server, because its files need more RAM). It
 starts only with 6 GB of free RAM and ends by itself if less than 4 GB are left. It holds the engine lock, so no benchmark can start beside it,
 and it refuses to start beside one. It needs git and the Microsoft C++ Build Tools 2022 with their CMake, but no Vulkan SDK, no download and no
 administrator rights.
@@ -84,6 +94,12 @@ GPU_OPTIONS = {"GGML_VULKAN": "ON", "Vulkan_INCLUDE_DIR": f"{SOURCES}/vulkan-hea
 # What this laptop's processor can do. The engine's own threads instead of OpenMP, so that the DLL needs no other one.
 CPU_OPTIONS = {"GGML_CPU": "ON", "GGML_CPU_ALL_VARIANTS": "OFF", "GGML_OPENMP": "OFF", "GGML_SSE42": "ON", "GGML_AVX": "ON",
                "GGML_AVX2": "ON", "GGML_BMI2": "ON", "GGML_AVX_VNNI": "ON"}
+# Nothing is downloaded: no web page (LLAMA_BUILD_UI and LLAMA_USE_PREBUILT_UI, which base.OPTIONS switches off) and no OpenSSL.
+SERVER_OPTIONS = {"LLAMA_BUILD_COMMON": "ON", "LLAMA_BUILD_TOOLS": "ON", "LLAMA_BUILD_SERVER": "ON", "LLAMA_BUILD_UI": "OFF", "LLAMA_OPENSSL": "OFF"}
+SERVER_PARTS = "common", "tools"
+SERVER_FILES = "scripts/ui-assets.cmake", *(f"ui/apps/chat/{name}" for name in ("CMakeLists.txt", "ui.cpp.in", "ui.h.in"))  # an empty web page
+SERVER_DLLS = {"llama-common.dll": "guesses with branches in use",  # and the text of patch 0011 in each of them
+               "llama-server-impl.dll": "a pass over guesses with branches cannot be split"}
 
 P12 = "0001", "0002", "0003", "0014"
 STEPS = {  # step: the step before it, its patches, what is compiled (also the name of the DLL), more options, its engine folder
@@ -91,6 +107,7 @@ STEPS = {  # step: the step before it, its patches, what is compiled (also the n
     "trees": ("gpu", (*P12, "0009"), "ggml-vulkan", GPU_OPTIONS, "llama.cpp-b13683-shared-trees"),
     "llama": ("trees", ("0004", "0005", "0006", "0007", "0008", "0010"), "llama", {}, "llama.cpp-b13683-branches"),
     "llama-short": ("trees", ("0004", "0010"), "llama", {}, "llama.cpp-b13683-branches-short"),
+    "server": ("llama", ("0010", "0011"), "llama-server-impl", SERVER_OPTIONS, "llama.cpp-b13683-branches-server"),
     "cpu": ("llama", ("0012",), "ggml-cpu", CPU_OPTIONS, "llama.cpp-b13683-branches-cpu"),
 }
 MARKS = {  # patch: texts that it brings into its DLL, such as its switch. No official DLL and no other patch for the same DLL has them
@@ -98,6 +115,7 @@ MARKS = {  # patch: texts that it brings into its DLL, such as its switch. No of
     "0014": ("GGML_VK_MMVQ_SHARED_FROM",), "0009": ("passes over trees of guesses", "ggml_backend_tree_version"),
     "0004": ("LLAMA_WORD_TABLE",), "0005": ("LLAMA_WORD_TABLE_IN_PLACE",), "0006": ("LLAMA_WORD_TABLE_SHORT_LIST",),
     "0007": ("LLAMA_WORD_TABLE_HELPER",), "0008": ("LLAMA_WORD_TABLE_GUESS",), "0010": ("LLAMA_BRANCHES",),
+    "0011": tuple(SERVER_DLLS.values()),
     "0012": ("ggml_backend_tree_version", "!tree || (src_pk && K == 1"),
 }
 NEW_FUNCTIONS = {"llama_batch_ext_set_parent", "llama_memory_seq_commit_path", "llama_supports_branches"}
@@ -111,12 +129,13 @@ def patch_file(number):
 
 
 class Step(base.Build):
-    """One DLL and the engine folder that it goes into."""
+    """One DLL, or the two of the server, and the engine folder that they go into."""
 
     def __init__(self, name):
         self.before, numbers, self.target, self.options, out = STEPS[name]
         super().__init__([patch_file(number) for number in numbers])
-        self.step, self.dll, self.work, self.found = name, f"{self.target}.dll", WORK / self.target, []
+        self.step, self.work, self.found = name, WORK / self.target, []
+        self.dlls, self.jobs = (list(SERVER_DLLS), 4) if name == "server" else ([f"{self.target}.dll"], base.JOBS)
         self.logs, self.out = self.work / f"logs-{name}", ENGINES / out
         self.origin = ENGINES / STEPS[self.before][-1] if self.before else base.OFFICIAL
         # The helpers take their folders from here. gpu and trees make the same DLL, so they share the source and the compiled parts.
@@ -124,7 +143,7 @@ class Step(base.Build):
 
     def environment(self):
         super().environment()
-        self.env["CMAKE_BUILD_PARALLEL_LEVEL"] = str(base.JOBS)  # for Shaderc, which is a build of its own and does not know the number in compile()
+        self.env["CMAKE_BUILD_PARALLEL_LEVEL"] = str(self.jobs)  # for Shaderc, which is a build of its own and does not know the number in compile()
 
     def patched(self):
         """Applies the patches one after the other to fresh copies of the files that they change. Returns the names of these files."""
@@ -161,8 +180,11 @@ class Step(base.Build):
         """A copy of the source with the patches. Files that are right already stay untouched, so that nothing is compiled twice."""
         print(f"{dt.datetime.now():%H:%M:%S}  source", flush=True)
         start, patched = time.monotonic(), self.patched()
-        files = {p.relative_to(base.SOURCE).as_posix(): p for part in base.PARTS for p in (base.SOURCE / part).rglob("*") if p.is_file()}
-        files |= {name: base.SOURCE / name for name in ("CMakeLists.txt", "LICENSE")}
+        parts, single = base.PARTS, ("CMakeLists.txt", "LICENSE")
+        if self.step == "server":
+            parts, single = parts + SERVER_PARTS, single + SERVER_FILES
+        files = {p.relative_to(base.SOURCE).as_posix(): p for part in parts for p in (base.SOURCE / part).rglob("*") if p.is_file()}
+        files |= {name: base.SOURCE / name for name in single}
         files |= {name: base.FRESH / name for name in patched}
         for name, origin in files.items():
             self.check()
@@ -191,7 +213,7 @@ class Step(base.Build):
         if self.target == "ggml-vulkan":
             options["Vulkan_LIBRARY"] = self.driver_library()
         self.run("configure", [cmake, "-S", str(base.COPY), "-B", str(base.BUILT), "-G", "Ninja", *(f"-D{k}={v}" for k, v in options.items())])
-        text = self.run("compile", [cmake, "--build", str(base.BUILT), "--target", self.target, "--parallel", str(base.JOBS)])
+        text = self.run("compile", [cmake, "--build", str(base.BUILT), "--target", self.target, "--parallel", str(self.jobs)])
         return sorted(set(re.findall(r"[^\n]*: warning [^\n]*", text)))
 
     def links(self):
@@ -201,14 +223,51 @@ class Step(base.Build):
             if not NEW_FUNCTIONS <= set(result["only_ours"]):
                 raise Ended(f"llama.dll does not offer the functions of patch 0010, only {result['only_ours']}")
             return result
-        built = base.BUILT / "bin" / self.dll
+        if self.step == "server":
+            return self.server_links()
+        built = base.BUILT / "bin" / self.dlls[0]
         ours, needed = self.exports(built), self.imports(built, "ggml-base.dll")
         if not needed or "ggml_backend_init" not in ours:
-            raise Ended(f"the lists of functions of {self.dll} could not be read, or it is no backend")
+            raise Ended(f"the lists of functions of {self.dlls[0]} could not be read, or it is no backend")
         if missing := needed - self.exports(base.OFFICIAL / "ggml-base.dll"):
             raise Ended("functions are missing in ggml-base.dll: " + ", ".join(sorted(missing)))
         official = self.exports(min(base.OFFICIAL.glob(f"{self.target}*.dll")))
         return {"taken_from_ggml_base_dll": len(needed), "only_official": sorted(official - ours), "only_ours": sorted(ours - official)}
+
+    def server_links(self):
+        """The same for the server, whose folder holds DLLs of three builds. Programs that the server does not need are only named."""
+        files = {p.name: p for p in [*self.origin.glob("*.dll"), *self.origin.glob("*.exe")]} | {name: base.BUILT / "bin" / name for name in self.dlls}
+        exports, taken, missing, others = {}, 0, set(), set()
+        for name, needs_us in [*((name, False) for name in self.dlls), *((name, True) for name in sorted(files) if name not in self.dlls)]:
+            # our two DLLs may need any DLL of the engine. All other files have not changed, so only what they take from our two can be missing
+            for library in self.dlls if needs_us else [n for n in files if n.endswith(".dll") and not n.startswith("ggml-cpu") and n != name]:
+                needed = self.imports(files[name], library)
+                if not needed:
+                    continue
+                if library not in exports:
+                    exports[library] = self.exports(files[library])
+                gone = {f"{library}: {x}" for x in needed - exports[library]}
+                taken += 0 if needs_us else len(needed)
+                if needs_us and name != "llama-server.exe":
+                    others |= {name} if gone else set()
+                else:
+                    missing |= gone
+        if not taken or not {"llama.dll", "llama-common.dll"} <= exports.keys() or "llama-server-impl.dll" not in exports:
+            raise Ended("the lists of functions could not be read")
+        if missing:
+            raise Ended("functions are missing in " + ", ".join(sorted(missing)))
+        if absent := NEW_FUNCTIONS - self.imports(files["llama-common.dll"], "llama.dll") - self.imports(files["llama-server-impl.dll"], "llama.dll"):
+            raise Ended(f"the server does not use these functions of patch 0010: {', '.join(sorted(absent))}")
+        return {"taken_by_our_dlls": taken, "programs_that_no_longer_fit": sorted(others)}
+
+    def server_marks(self, folder):
+        """Each of the two DLLs has to hold its own text of patch 0011, and the official one must not."""
+        for name, text in SERVER_DLLS.items():
+            if text.encode() in (base.OFFICIAL / name).read_bytes():
+                raise Ended(f"the text {text!r} proves nothing, because the official {name} holds it, too")
+            if text.encode() not in (folder / name).read_bytes():
+                raise Ended(f"patch 0011 is missing in the finished {name}, by the text {text!r}")
+        return list(SERVER_DLLS.values())
 
     def marks(self, file):
         """The finished DLL has to hold a text of each of its patches, and none of the other patches for the same DLL. It also has to hold every
@@ -221,29 +280,30 @@ class Step(base.Build):
                 raise Ended(f"the texts of patch {number} prove nothing, because the official DLL holds one of them, too, or was not found")
             here = [text for text in MARKS[number] if text.encode() in ours]
             if bool(here) != (number in own):
-                raise Ended(f"patch {number} {'is in' if here else 'is missing in'} the finished {self.dll}, by the text {(here or MARKS[number])[0]!r}")
+                raise Ended(f"patch {number} {'is in' if here else 'is missing in'} the finished {file.name}, by the text {(here or MARKS[number])[0]!r}")
             found += here
         if self.target == "ggml-vulkan":
             programs = [p for p in (base.COPY / GPU_PROGRAMS).iterdir() if p.suffix in (".comp", ".glsl")]
             if wrong := [p.name for p in programs if p.read_bytes() not in ours]:
-                raise Ended(f"the finished {self.dll} does not hold these GPU programs as the patches leave them: {', '.join(wrong)}")
+                raise Ended(f"the finished {file.name} does not hold these GPU programs as the patches leave them: {', '.join(wrong)}")
         return found
 
     def folder(self):
-        """A copy of the folder of the step before with the new DLL, and the proof that nothing else differs. It gets its name at the very end.
+        """A copy of the folder of the step before with the new DLL or DLLs, and the proof that nothing else differs. It gets its name at the very end.
         Returns the hashes of the files that differ from the official ones, and the number of files that do not."""
         new = self.work / "engine"
         # The engine takes the best ggml-cpu-*.dll. Only if there is none, it takes ggml-cpu.dll (ggml-backend-reg.cpp).
         gone = {p.name for p in self.origin.glob("ggml-cpu-*.dll")} if self.step == "cpu" else set()
         self.run("folder", [self.program("robocopy"), str(self.origin), str(new), "/MIR", *base.BRIEF], fine=range(8))
-        shutil.copy2(base.BUILT / "bin" / self.dll, new / self.dll)
+        for name in self.dlls:
+            shutil.copy2(base.BUILT / "bin" / name, new / name)
         for name in gone:
             (new / name).unlink()
-        self.found = self.marks(new / self.dll)
+        self.found = self.server_marks(new) if self.step == "server" else self.marks(new / self.dlls[0])
         official, before, after = ({p.relative_to(d).as_posix(): bench.sha256_file(p) for p in d.rglob("*") if p.is_file()}
                                    for d in (base.OFFICIAL, self.origin, new))
         differ = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
-        if differ != {self.dll} | gone or self.step == "cpu" and not gone:
+        if differ != {*self.dlls} | gone or self.step == "cpu" and not gone:
             raise Ended(f"in the engine folder, these files differ from {self.origin.name}: {sorted(differ)}")
         version = self.run("version", [str(new / "llama-server.exe"), "--version"], limit_s=60)
         if "build 13683, commit d5805a310" not in version:
@@ -265,6 +325,8 @@ class Step(base.Build):
         checks = {"gpu": [shared], "trees": [shared, test + "nodes"], "cpu": [test + "nodes --cpu", test + "engine --cpu"],
                   "llama": [test + "engine", test + "engine --big", "python -I -B research\\branch_rounds.py count"]}
         checks["llama-short"] = checks["llama"]
+        if self.step == "server":
+            return ["the tests in research\\branching-drafts.md, \"Tests before the first use in the harness\""]
         return [f"{program} --engine {self.out.name}" for program in checks[self.step]]
 
 
@@ -327,9 +389,13 @@ def build(step):
     print(f"\nReady after {result['minutes']} minutes: {step.out}")
     for name, value in ours.items():
         print(f"{name}  {(step.out / name).stat().st_size:,} bytes  SHA-256 {value}")
-    print(f"Every patch of this step has left a text in {step.dll}: {', '.join(step.found)}")
-    print(f"The other {same} files equal the official ones. Functions only in this {step.dll}: {', '.join(links['only_ours']) or 'none'}. "
-          f"Only in the official one: {', '.join(links['only_official']) or 'none'}")
+    print(f"Texts of the patches found in {' and '.join(step.dlls)}: {', '.join(step.found)}")
+    if step.step == "server":
+        print(f"The other {same} files equal the official ones. Do not use these programs from this folder, because functions are missing for them: "
+              f"{', '.join(links['programs_that_no_longer_fit']) or 'none'}")
+    else:
+        print(f"The other {same} files equal the official ones. Functions only in this {step.dlls[0]}: {', '.join(links['only_ours']) or 'none'}. "
+              f"Only in the official one: {', '.join(links['only_official']) or 'none'}")
     print(f"Least free RAM: {step.least:,.0f} MiB. Warnings: {len(warnings)}, in files of the patches: "
           f"{sum(any(name in w for name in names) for w in warnings)}")
     print("\nNo build shows mistakes in the GPU programs, because the engine compiles them when it first needs them. These checks have to follow "

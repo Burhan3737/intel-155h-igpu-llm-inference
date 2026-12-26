@@ -6,6 +6,7 @@ rem   cmd /c engines\patches\branches\build.cmd check               do all patch
 rem   cmd /c engines\patches\branches\build.cmd gpu --approved      ggml-vulkan.dll for P12
 rem   cmd /c engines\patches\branches\build.cmd trees --approved    ggml-vulkan.dll for P12 and branches
 rem   cmd /c engines\patches\branches\build.cmd llama --approved    llama.dll for branches
+rem   cmd /c engines\patches\branches\build.cmd server --approved   llama-server for branches
 rem   cmd /c engines\patches\branches\build.cmd cpu --approved      only to trace errors: ggml-cpu.dll
 rem   cmd /c engines\patches\branches\build.cmd stop                ends it
 python -I -B "%~dp0build.py" %*

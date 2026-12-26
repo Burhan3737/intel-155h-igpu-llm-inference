@@ -4,7 +4,7 @@
 
 **Written on 25 December 2026, 09:58 (UTC-5), before any line of the patch.** From the source of b13683 and the open pull requests. Nothing was built or timed, and every figure is calculated unless marked. The words are explained in the older part below.
 
-**State on 26 December 2026, 08:35: built, and passes over trees checked** (no whole answer yet, E141). The branches had waited because of the price of a token above 8. With the new GPU program P12 (patch `0014`, which replaces `0013`), it is 1.86 ms in single passes on the hot laptop (E128; 2.8 allowed). Before that, it was 10.6 ms with the shape that is best for 8 tokens (E104) and 4.3 ms with the best one for 16 (E120), both on the cool laptop. `0009` and `0010` in `engines\patches\branches\` were built on 26 December; `0012` is written, but never compiled. The rules are in `rules.py`. The server part, `0011`, exists only as the design in the next section.
+**State on 26 December 2026, 11:00: the two DLLs are built and passed their tests, and the server part `0011` is written, but not compiled.** In a small program (E141), branches gave 19.7% more usable tokens per round and 15.7% more tokens per second. A review lowers the second figure to about 10% (5-15) for whole answers of a server, and E145 tests that. The branches had waited because of the price of a token above 8. With the new GPU program P12 (patch `0014`, which replaces `0013`), it is 1.86 ms in single passes on the hot laptop (E128; 2.8 allowed). Before that, it was 10.6 ms with the shape that is best for 8 tokens (E104) and 4.3 ms with the best one for 16 (E120), both on the cool laptop. `0009` and `0010` in `engines\patches\branches\` were built on 26 December; `0012` is written, but never compiled. The rules are in `rules.py`. The server part, `0011`, is explained in the next section.
 
 **Nothing in the source rules it out. But 8 more tokens in a pass are not free in bytes:** they move about 120-210 MB more per round, with or without branches. The low figure assumes that half of the intermediate results stay in the GPU's cache, the high one that nothing does ([round-anatomy.md](round-anatomy.md), section 9: up to 34 MB per token). **A limit of 50 MB cannot be met by any design.** At the 20.3 GB/s of the hot laptop, that is 6-10 ms per round, or 0.7-1.3 ms for each token above 8, of the 2.1 ms that E103 allows. The branches themselves add less than 1 MB. In `results\heat\budget.md`, 2.67x becomes about 2.6x, and 3.01x about 2.9x.
 
@@ -26,42 +26,72 @@
 
 **What could still spoil it:** whether the GPU's compiler keeps the second copy in registers (if not, about 1.6 ms for each way back, so about 6 ms per round); how much of the traffic the cache absorbs (E109 shows it); and the usable tokens themselves (E117).
 
-## The server part (patch 0011): design and test plan
+## The server part (patch 0011) and its test plan
 
-**Written on 26 December 2026, from the source of b13683 and the patches `0009` and `0010`. Not written as a patch, nothing compiled.** About 170 to 220 changed lines (estimated). It should wait until `research\branch_rounds.py` has shown a gain, because that program needs only the two DLLs that the build script already makes.
+**Written on 26 December 2026, checked by reading only. Not compiled, not tested, not measured.** It gets compiled only after E145 has passed: each way alone for a whole block, and the reading back of the texts.
 
-**Which files it needs.** `llama-server.exe` is only a small starter and stays official. The code is in `llama-server-impl.dll` and `llama-common.dll`. Both must be ours and from one build, because C++ data structures cross the border between them. `build.py` makes neither, so it needs a new step:
+**Which files it needs.** `llama-server.exe` is only a small starter and stays official. The code is in `llama-server-impl.dll` and `llama-common.dll`. Both must be ours and from one build, because C++ data structures cross the border between them. The build step is `build.py server`. It leaves out the web page and HTTPS, so nothing is downloaded and no test loses anything. The result goes into a folder of its own, `llama.cpp-b13683-branches-server`: the tested folder `llama.cpp-b13683-branches` (`0001` to `0010` and `0014`) with these two DLLs.
 
-- two more folders of the source (`common`, `tools`, and `ui` for a placeholder), and the options for common, tools and server switched on
-- `LLAMA_BUILD_UI=OFF` and `LLAMA_USE_PREBUILT_UI=OFF`, so nothing is downloaded. The server then has no web page, which no test needs
-- `LLAMA_OPENSSL=OFF`: no HTTPS, which no test needs either
-- the usual comparison of exports and imports with the official DLLs, and one run with the switch off against the official server: same texts, same number of accepted guesses
+**What changes** (265 new lines, 6 removed; about a quarter of the new ones are remarks or empty)
 
-**What changes**
-
-| Step | Where | Change | Lines |
-|---|---|---|---|
-| 1. Build the tree | `common\speculative.cpp`, `draft()` of `draft-dflash2` | The scores of all 16 x 16 pairs per place are there already. A priority queue takes the likeliest paths, softmax over 16 at each place, as `chance()` in `branch_rounds.py` does. Then depth first, likeliest follower first. The tokens go into the usual result, the parents stay inside the helper | 70 |
-| 2. Hand over the parents | same file | Two new functions, no new fields: one returns the parents of the last draft, one gives the helper the states of chosen rows with their real places | 50 |
-| 3. Send the pass | `tools\server\server-context.cpp`, `decode()` | `llama_batch_ext_set_parent()` for every row. The rows already have the positions p, p + 1, ... and all ask for scores, as `0010` wants. For a tree, the usual hand-over of all rows to the helper is left out | 25 |
-| 4. Accept | same file, `post_decode()` | Sample row 0, look for a child with this token, go on from its row, and stop when there is none | 30 |
-| 5. Keep one path | same place | `llama_memory_seq_commit_path()` instead of `seq_rm()` for the 9B, `seq_rm()` as today for the helper, then the hand-over of the accepted rows. All of it before the tokens are sent, because the last one can end the answer and free the slot | 25 |
+| Step | Where | Change |
+|---|---|---|
+| 1. Build the tree | `common\speculative.cpp`, `draft_branches()` | A priority queue takes the likeliest paths through the 16 candidates of each place, softmax over 16, then depth first with the likeliest follower first. The same rules as `choose()` and `in_order()` in `rules.py` |
+| 2. Hand over the parents | the same file and `speculative.h` | Two new functions: `common_speculative_get_parents()` for the parents of the last draft, and `common_speculative_process_path()`, which gives DFlux the states of chosen rows at their real places |
+| 3. Send the pass | `tools\server\server-context.cpp`, `decode()` | `llama_batch_ext_set_parent()` for every row. The usual hand-over of all rows to the helper is left out. If the pass has to be split, the request ends with an error |
+| 4. Accept | same file, `server_accept_path()` | Sample row 0, look for a guess with this token that follows it, go on from its row, and stop where there is none |
+| 5. Keep one path | same file, `keep_path()` | `llama_memory_seq_commit_path()` for the 9B, the hand-over of the accepted rows and `seq_rm()` for the helper. All of it before the tokens are sent, because the last one can end the answer and free the slot |
 
 **Settings**
 
-- `LLAMA_BRANCHES=1` is the switch, the same as in `0010`. Without it, every new line is skipped.
+- `LLAMA_BRANCHES=1` is the switch, the same as in `0010`. Without it, the list of parents stays empty, and each new place in the code is one check of that empty list.
 - `--spec-draft-n-max 15` sets the places. It already gives the 9B room to undo 15 tokens, while DFlux stays at its 7 guesses.
 - `LLAMA_BRANCHES_WORTH`, 0.32 by default: if guesses 8 to 15 together are expected to bring fewer usable tokens, only the first 7 are sent ([new-angles-places.md](new-angles-places.md)).
+- **Proof in the log:** `guesses with branches in use: up to 15 per pass`. `LLAMA_BRANCHES=1 changes nothing` names the conditions, one of which is not met.
 
-**When it falls back to the chain of today:** a temperature above 0, more than one slot, or fewer tokens left in the answer than places. The last one avoids a trap: `common_speculative_draft()` cuts a draft that is too long, and that could separate a guess from its parent.
+**When it falls back to the chain:** a temperature above 0, more than one slot, or room for fewer than 8 more guesses in the answer or the context. With room for 8 to 14, the tree gets that many places. This avoids a trap: `common_speculative_draft()` cuts a draft that is too long, and that could separate a guess from its parent.
 
 **Same text as the 9B at temperature 0:** every accepted token is the 9B's own choice in the row of its ancestors. Only near-ties can differ, because a pass of 16 rounds differently from a pass of 8, as with every helper.
 
-**A cost that `branch_rounds.py` does not have in this form:** today, DFlux takes over the states while the processor still looks for the best token. With a tree, it has to wait until the path is known. That can make a round up to about 3.5 ms longer (estimated).
+**The lost overlap.** Today, DFlux takes over the states while the processor still looks for the best tokens. With a tree, it has to wait until the path is known. That can make a round up to about 3.5 ms longer (estimated).
 
-**Limits:** one slot (`-np 1`), a batch of at least 16. If the memory for the context is full and the pass has to be split, the server must report an error instead of sending half a tree.
+- **Built in, because it costs nothing:** if only 7 guesses are sent and they form a plain chain, they go without parents, so they take the usual way with the overlap.
+- **Not built, small gain:** once the path has reached a guess that nothing follows, it is complete, so DFlux could start before the last look for a token. That saves one look, about 0.8 ms, and only in such rounds (estimated).
+- **Not cheap:** handing over all 16 rows at once and dropping the wrong ones later. DFlux's memory holds one row per place in the text, and the place is part of the stored numbers, so two guesses for the same place would need a second sequence. It would also take over 8 more rows per round.
+
+**Other limits:** `-b` and `-ub` of at least 16, no other draft type beside it, no `--spec-draft-p-min`. The accepted share of guesses (`draft_n_accepted` / `draft_n`) falls, because more guesses are sent. So compare usable tokens per round instead, which the harness works out from accepted guesses and written tokens alone.
+
+### Tests before the first use in the harness
+
+**The program for these tests is not written yet.** It has to send token ids to `/completion` (`return_tokens`, temperature 0, `cache_prompt: false`) and compare tokens, not words. It needs about 45 minutes of a laptop that may be busy (estimated). "Off" is the new folder without the switch and with 7 guesses, "on" the new folder with it and 15.
+
+| | Test | It passes if |
+|---|---|---|
+| 1 | **Off against the official server:** all 20 prompts, the new folder against `llama.cpp-b13683-branches`, which has the official server and the same other DLLs | Every token, `draft_n` and `draft_n_accepted` are the same. No exception for near-ties, because the graphics unit does the same work |
+| 2 | **`LLAMA_BRANCHES=1` with 7 guesses** | The log says `changes nothing`. The same texts as off, except after near-ties (0.32) |
+| 3 | **On against `branch_rounds.py`:** the same 20 prompts and 256 tokens as its saved texts | The log says `in use`. Texts part only at near-ties, and usable tokens per round are within 2% of 4.48 at the median. Reasons for small differences: the server reads the prompt in other portions, and its last rounds have fewer places |
+| 4 | **The two ends of the limit:** `LLAMA_BRANCHES_WORTH=0` and `99`, 5 prompts | The same texts as in test 3, except after near-ties. With 99, `draft_n` is never above 7 per round |
+| 5 | **Token probabilities:** `n_probs: 1`, 5 prompts | Each token is the likeliest one in its own list. Otherwise the server reads another row than the one that it accepted |
+| 6 | **Cancelling:** close the connection after 1, 2, 3, 5, 10, 20 and 50 tokens. After each, send another prompt, then the first one again in full | Both texts are the same as in a fresh server. The log has no error |
+| 7 | **Two requests:** one after the other, in both orders, and the second one sent while the first still writes | Each text is the same as alone |
+| 8 | **Length:** at most 1, 2, 7, 8, 9, 10, 15, 16, 17 and 18 tokens | Exactly so many tokens, and always the beginning of the long text (near-ties as above) |
+| 9 | **Context full:** `-c 512`, a prompt of about 400 tokens, no limit for the answer | The answer ends for the same reason and with the same number of tokens as off. The log has no error, and the next request works |
+| 10 | **End of the text inside a branch:** the ten questions and at least 20 more short ones, without a limit | Each answer ends with the end token and without anything after it. In at least 5 of them, the end token was a guess of the tree. The server's debug output then says `the text ends at a guess with branches`; without at least 5 such lines, the test proves nothing |
+| 11 | **Prompt cache on:** a second question in the same chat after tests 6, 9 and 10 | The same text as off with the cache on. The harness runs with the cache off, which all other tests use |
+| 12 | **Temperature 0.7 with a fixed seed**, then temperature 0 | No error, `draft_n` at most 7 per round in the first one, and the second one as in test 3 |
+| 13 | **Can the comparison fail?** Change one token in a saved text | The program reports it |
+
+Test 3 is also the first one in which DFlux reads the states of a tree directly from the graphics unit's memory. `branch_rounds.py` sends them through main memory.
 
 ### Checked before the first compile
+
+**The server part:**
+
+- `0011` can be applied to the untouched source, alone, after `0010`, and after `0004` to `0008` and `0010`.
+- A copy of `draft_branches()` and `server_accept_path()` in Python, line by line, gives the same trees and paths as `rules.py` for 1,500 made-up tables of scores. That checks the method, not the C++ code.
+- The new build step was tried without a compiler: copying and patching the source, and comparing the functions of the DLLs, with the official files in the place of new ones.
+
+**The two DLLs:**
 
 - `0009` and `0010` can be applied after `0001` to `0003`, `0014` and `0004` (tried on copies of the files). Reading them against `0014` showed no conflict: `0014` changes the matrix steps, `0009` the short mix and the running state.
 - The tests without an engine pass: `rules.py`, `test_branches.py check`, `branch_rounds.py check`.
@@ -87,7 +117,7 @@ Each step stops the rest if it fails. All minutes are estimates, except for the 
 | 6 | `python -I -B engines\patches\branches\test_branches.py engine`, then `engine --big` | 1 + 3 | Attention, positions, running state and undoing: every row against a plain chain. After a fault: `--plain`, or the processor version (`build.py cpu`, 5 minutes) |
 | 7 | `python -I -B research\branch_rounds.py count --prompts 5`, then all 20 | 6 + 20 | Same texts, usable tokens per round. The laptop may be busy |
 | 8 | `python -I -B research\branch_rounds.py timed` | 25 | Time per round and speed against the chain, on the hot laptop. A diagnosis, not a result |
-| 9 | Only if step 8 passes: write `0011`, the new build step, and compare the server with the switch off and on | not estimated | Same texts as in step 7 |
+| 9 | Only if E145 passes (`branch_rounds.py blocks` and the reading back): `python -I -B engines\patches\branches\build.py server --approved`, then the 13 tests above | 15-30 (a guess) + 45 | The server compiles and writes the same texts as in step 7 |
 | 10 | `check_shared.py official` and `states` with the new DLL, the ten questions, then whole answers in the harness | the plan of that session | The first result that counts |
 
 ## The design for 7 places, 24 December 2026

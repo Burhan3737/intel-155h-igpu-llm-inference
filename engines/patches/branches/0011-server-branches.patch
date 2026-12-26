@@ -1,0 +1,431 @@
+common, server: guesses with branches for draft-dflash2 (DFlux) in llama-server
+
+For llama.cpp b13683 (commit d5805a310531ead22814f7be4c148252bb0bcb4b). Apply with: git apply -p1 <this file>
+It changes other files than the patches 0004 to 0010, but it calls the three functions of 0010, so it does not compile without it.
+
+DFlux offers 16 candidates for each of 7 places. So far, the likeliest chain of 7 guesses is sent to the main model. With this patch, up to 15
+guesses are sent as a tree: the likeliest paths through all candidates. The main model checks all of them in one pass. The server follows the
+main model's own tokens through the tree, keeps this path and forgets the rest.
+
+- common\speculative.cpp: chooses the guesses and their order by the rules in rules.py, choose() and in_order(). If the guesses beyond the 7th
+  promise too little together, only the 7 likeliest are sent. If these 7 form a chain, they take the same way as without the patch.
+- common\speculative.h: two new functions, for the parents of the last draft, and for giving DFlux the states of the accepted path.
+- tools\server\server-context.cpp: sets the parents, follows the path, and keeps it in both memories before any token is sent.
+
+Switch:  LLAMA_BRANCHES=1, the same as in 0010, together with --spec-type draft-dflash2 --spec-draft-n-max 15 (the guesses in one pass) and -np 1.
+         LLAMA_BRANCHES_WORTH=0.32 is the default: so many usable tokens the guesses beyond the 7th have to promise together.
+         Without LLAMA_BRANCHES=1, the list of parents is always empty, and every new branch in the code is skipped.
+         With it, a request still gets the chain if its temperature is above 0, or if fewer than 8 more guesses fit into its answer or context.
+Proof:   the log says "guesses with branches in use: up to 15 per pass" once, as a warning. "LLAMA_BRANCHES=1 changes nothing" means that a
+         condition is not met. If the line is missing altogether, llama.dll does not accept trees.
+Status:  written on 26 December 2026 and checked by reading only. Not compiled, not tested, not measured.
+Cost:    with branches, DFlux gets the states only when the path is known, so after the processor has looked for the best tokens. Without them,
+         both happen at the same time. That is up to about 3.5 ms per round (estimated).
+Limits:  one slot. All guesses have to fit into one pass (-b and -ub of at least 16). If the memory has no room for the whole pass, the request
+         ends with an error. Not together with other draft types, --spec-draft-p-min, --spec-synth-len or LLAMA_DFLASH_DEV=0.
+Credit:  trees of guesses for models with a running state follow PRs #35095 to #35098 by ArshM17-NV (MIT, open). DFlux and its lattice of
+         candidates are by SJTU-DAI-Sys. The code here is our own.
+Build:   engines\patches\branches\build.cmd server --approved
+Test:    research\branching-drafts.md, "Tests before the first use in the harness"
+Details: research\branching-drafts.md
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -18,6 +18,7 @@
+ #include <fstream>
+ #include <iomanip>
+ #include <map>
++#include <queue>
+ #include <random>
+ #include <cinttypes>
+ 
+@@ -213,6 +214,10 @@ struct common_speculative_impl {
+ 
+     virtual void accept(llama_seq_id seq_id, uint16_t n_accepted, bool is_other) = 0;
+ 
++    // (optional) drafts with branches, see common_speculative_get_parents() and common_speculative_process_path()
++    virtual const std::vector<int32_t> * get_parents() const { return nullptr; }
++    virtual bool process_path(llama_seq_id /*seq_id*/, llama_pos /*pos0*/, const std::vector<int32_t> & /*rows*/) { return false; }
++
+     // (optional) serialize/restore per-seq internal state (e.g. eagle3's deferred boundary).
+     virtual bool get_state(llama_seq_id /*seq_id*/, std::vector<uint8_t> & /*data*/) const { return false; }
+     virtual void set_state(llama_seq_id /*seq_id*/, const std::vector<uint8_t> & /*data*/) {}
+@@ -1696,6 +1701,11 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+     std::vector<std::mt19937> dflash2_rng;
+     std::vector<int64_t>      dflash2_seed;
+ 
++    // drafts with branches (env: LLAMA_BRANCHES=1)
++    int32_t branch_places = 0;           // guesses in one pass, 0: only chains
++    double  branch_worth  = 0.32;        // env: LLAMA_BRANCHES_WORTH, usable tokens that the guesses beyond a chain have to promise together
++    std::vector<int32_t> branch_parents; // of the last draft, empty if it is a chain
++
+     common_speculative_impl_draft_dflash2(const common_params_speculative & params, uint32_t n_seq)
+         : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2)
+     {
+@@ -1703,6 +1713,8 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         dflash2_rng.resize(n_seq);
+         dflash2_seed.assign(n_seq, -1);
+ 
++        const int32_t n_places = this->params.n_max; // init() cuts it to the longest chain
++
+         // DFlash2 reads its selector lattice from h_nextn and never consumes raw logits
+         init({
+             /* .n_draft_max      = */ block_size - 1,
+@@ -1710,6 +1722,143 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+             /* .dev_features     = */ true,
+             /* .nextn_masked     = */ false,
+         });
++
++        // --spec-type adds to a list that starts with the type NONE, and draft-dflash runs every draft of this family
++        const bool alone = std::all_of(params.types.begin(), params.types.end(), [](common_speculative_type t) {
++            return t == COMMON_SPECULATIVE_TYPE_NONE || t == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH || t == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2;
++        });
++        init_branches(n_places, alone && !params.has_synth());
++    }
++
++    void init_branches(int32_t n_places, bool alone) {
++        int32_t n_entries = 0;
++        if (!llama_supports_branches(this->params.ctx_tgt, &n_entries)) {
++            return;
++        }
++
++        if (!alone || n_seq != 1 || !use_dev_features || this->params.p_min > 0.0f || std::min(n_places, n_entries - 1) <= this->n_max) {
++            LOG_WRN("%s: LLAMA_BRANCHES=1 changes nothing: guesses with branches need this draft type alone, one sequence, "
++                    "the features in the device buffer, no --spec-draft-p-min or synthetic acceptance, and a --spec-draft-n-max above %d\n", __func__, this->n_max);
++            return;
++        }
++
++        if (const char * env = getenv("LLAMA_BRANCHES_WORTH")) {
++            char * end = nullptr;
++            const double value = std::strtod(env, &end);
++            if (end == env || *end != '\0' || !(value >= 0.0)) {
++                LOG_WRN("%s: LLAMA_BRANCHES_WORTH=%s is not a number from 0 on, ignored\n", __func__, env);
++            } else {
++                branch_worth = value;
++            }
++        }
++
++        branch_places = std::min(n_places, n_entries - 1);
++        LOG_WRN("%s: guesses with branches in use: up to %d per pass, the ones beyond %d only if they promise %.3f tokens\n",
++                __func__, branch_places, this->n_max, branch_worth);
++    }
++
++    const std::vector<int32_t> * get_parents() const override {
++        return &branch_parents;
++    }
++
++    bool process_path(llama_seq_id seq_id, llama_pos pos0, const std::vector<int32_t> & rows) override {
++        // a chain hands over n_max + 1 rows, right or wrong. Copies of the last row fill up to the same number, because another number of rows can
++        // use other GPU programs, which round differently
++        const int32_t n_rows = n_max + 1;
++        GGML_ASSERT(!rows.empty() && (int32_t) rows.size() <= n_rows);
++
++        batch_inject.clear();
++        for (int32_t i = 0; i < n_rows; ++i) {
++            const llama_pos p          = pos0 + i;
++            const llama_pos pos_arr[4] = { p, p, p, 0 };
++            batch_inject.add_embd_row(rows[std::min<size_t>(i, rows.size() - 1)], pos_arr, seq_id, false);
++        }
++
++        const int32_t rc = llama_process(params.ctx_dft, LLAMA_PROCESS_TYPE_DECODE, batch_inject.get());
++        if (rc != 0) {
++            LOG_ERR("%s: llama_process(ctx_dft) failed rc=%d\n", __func__, rc);
++        }
++        return rc == 0;
++    }
++
++    // Takes the n_places likeliest paths through the lattice. lattice: the row of the first guess, n_depth: the length of the longest path.
++    // The order in the draft is depth first with the likeliest follower first, so most guesses directly follow their parent
++    void draft_branches(const float * lattice, int32_t n_depth, int32_t n_places, llama_tokens & result) {
++        const int32_t top_k = selector_top_k;
++
++        struct guess {
++            double  p;      // that this guess and all before it are right
++            int32_t before; // the guess that it follows, -1: the first one
++            int32_t k;      // number of the candidate
++            int32_t depth;
++        };
++        const auto less = [](const guess & a, const guess & b) {
++            return a.p != b.p ? a.p < b.p : a.before != b.before ? a.before > b.before : a.k > b.k;
++        };
++        std::priority_queue<guess, std::vector<guess>, decltype(less)> queue(less);
++
++        const auto add_followers = [&](int32_t before, int32_t depth, double p, int32_t predecessor) {
++            const float * scores = lattice + (size_t) depth * n_embd_dec + top_k + (size_t) predecessor * top_k;
++            const double  best   = *std::max_element(scores, scores + top_k);
++
++            double sum = 0.0;
++            for (int32_t k = 0; k < top_k; ++k) {
++                sum += std::exp(scores[k] - best);
++            }
++            for (int32_t k = 0; k < top_k; ++k) {
++                queue.push({ p * std::exp(scores[k] - best) / sum, before, k, depth });
++            }
++        };
++
++        std::vector<guess> found; // likeliest first, so a guess comes after the one that it follows
++        add_followers(-1, 0, 1.0, 0);
++        while ((int32_t) found.size() < n_places && !queue.empty()) {
++            const guess g = queue.top();
++            queue.pop();
++            found.push_back(g);
++            if (g.depth + 1 < n_depth) {
++                add_followers((int32_t) found.size() - 1, g.depth + 1, g.p, g.k);
++            }
++        }
++
++        double worth = 0.0;
++        for (size_t i = n_depth; i < found.size(); ++i) {
++            worth += found[i].p;
++        }
++        if (worth < branch_worth && (int32_t) found.size() > n_depth) {
++            found.resize(n_depth);
++        }
++
++        std::vector<std::vector<int32_t>> followers(found.size() + 1); // [0]: of the token before the draft, [i + 1]: of found[i]
++        for (size_t i = 0; i < found.size(); ++i) {
++            followers[found[i].before + 1].push_back((int32_t) i);
++        }
++
++        std::vector<std::pair<int32_t, int32_t>> waiting; // guess and the row of its parent, the next one last
++        const auto wait = [&](const std::vector<int32_t> & next, int32_t row) {
++            for (auto it = next.rbegin(); it != next.rend(); ++it) {
++                waiting.push_back({ *it, row });
++            }
++        };
++
++        bool is_chain = true;
++        branch_parents = { -1 };
++        wait(followers[0], 0);
++        while (!waiting.empty()) {
++            const auto [i, parent] = waiting.back();
++            waiting.pop_back();
++
++            const int32_t row = (int32_t) branch_parents.size();
++            is_chain = is_chain && parent == row - 1;
++            branch_parents.push_back(parent);
++            result.push_back((llama_token) lattice[(size_t) found[i].depth * n_embd_dec + found[i].k]);
++            wait(followers[i + 1], row);
++        }
++
++        // a chain needs no parents and goes the usual way, where the draft context takes over the rows while the CPU still samples
++        if (is_chain) {
++            branch_parents.clear();
++        }
+     }
+ 
+     void begin(llama_seq_id seq_id, const llama_tokens & prompt) override {
+@@ -1775,6 +1924,15 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+             const float * lattice = llama_get_embeddings_nextn(ctx_dft);
+             GGML_ASSERT(lattice && "DFlash2 selector produced no lattice");
+ 
++            branch_parents.clear();
++
++            // the caller cuts a draft at dp.n_max, which could take a guess away from its followers. So there are never more guesses than that
++            const int32_t n_places = dp.n_max > 0 ? std::min(branch_places, dp.n_max) : branch_places;
++            if (n_places > n_block_tokens - 1 && dp.temp <= 0.0f) {
++                draft_branches(lattice + (size_t) (beg + 1) * n_embd_dec, n_block_tokens - 1, n_places, result);
++                continue;
++            }
++
+             // DFlash2 can instead sample each step and hand q to the verifier for rejection sampling
+             const bool sample = params.probabilistic && dp.result_q;
+ 
+@@ -3720,6 +3878,21 @@ void common_speculative_draft(common_speculative * spec) {
+     }
+ }
+ 
++const std::vector<int32_t> & common_speculative_get_parents(const common_speculative * spec, llama_seq_id seq_id) {
++    static const std::vector<int32_t> none;
++
++    const common_speculative_impl * impl = spec ? spec->impl_last[seq_id] : nullptr;
++    const std::vector<int32_t> * parents = impl ? impl->get_parents() : nullptr;
++
++    return parents ? *parents : none;
++}
++
++bool common_speculative_process_path(common_speculative * spec, llama_seq_id seq_id, llama_pos pos0, const std::vector<int32_t> & rows) {
++    common_speculative_impl * impl = spec ? spec->impl_last[seq_id] : nullptr;
++
++    return impl && impl->process_path(seq_id, pos0, rows);
++}
++
+ void common_speculative_accept(common_speculative * spec, llama_seq_id seq_id, uint16_t n_accepted) {
+     common_speculative_impl * impl = spec->impl_last[seq_id];
+ 
+diff --git a/common/speculative.h b/common/speculative.h
+--- a/common/speculative.h
++++ b/common/speculative.h
+@@ -92,6 +92,15 @@ bool common_speculative_process(common_speculative * spec, const common_batch &
+ // generate drafts for the sequences specified with `common_speculative_get_draft_params`
+ void common_speculative_draft(common_speculative * spec);
+ 
++// env: LLAMA_BRANCHES=1, only draft-dflash2 with a single sequence, see llama_batch_ext_set_parent()
++// The parents of the last draft, if it has branches: row 0 of the pass is the token before the draft (parent -1), row i + 1 is token i of the
++// draft. Empty if the draft is a plain chain
++const std::vector<int32_t> & common_speculative_get_parents(const common_speculative * spec, llama_seq_id seq_id);
++
++// For a draft with branches, in place of common_speculative_process(): takes over only the accepted rows of the last pass of the target.
++// Their places in the text are pos0, pos0 + 1, ... Afterwards the caller has to remove everything after the last one from the draft context
++bool common_speculative_process_path(common_speculative * spec, llama_seq_id seq_id, llama_pos pos0, const std::vector<int32_t> & rows);
++
+ // informs the speculative context that n_accepted tokens were accepted by the target model
+ void common_speculative_accept(common_speculative * spec, llama_seq_id, uint16_t n_accepted);
+ 
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -94,6 +94,48 @@ static std::vector<llama_token> server_accept_replay(
+     return result;
+ }
+ 
++// guesses with branches: samples along the path that the target's own tokens take through the tree of guesses, and stops where no guess follows.
++// The result is that of common_sampler_sample_and_accept_n(). rows: in, the batch index of every row. Out, only those of the path, one per token
++static std::vector<llama_token> server_accept_path(
++        common_sampler * smpl,
++        llama_context * ctx,
++        std::vector<int32_t> & rows,
++        const llama_tokens & draft,
++        const std::vector<int32_t> & parents) {
++    GGML_ASSERT(rows.size() == draft.size() + 1 && parents.size() == rows.size());
++
++    const llama_vocab * vocab = llama_model_get_vocab(llama_get_model(ctx));
++
++    std::vector<llama_token> result;
++    std::vector<int32_t>     path;
++
++    for (int32_t row = 0; row >= 0; ) {
++        const llama_token id = common_sampler_sample(smpl, ctx, rows[row]);
++        common_sampler_accept(smpl, id, true);
++
++        result.push_back(id);
++        path.push_back(rows[row]);
++
++        int32_t next = -1;
++        for (size_t i = row + 1; i < parents.size() && next < 0; ++i) {
++            if (parents[i] == row && draft[i - 1] == id) {
++                next = (int32_t) i;
++            }
++        }
++
++        // an EOG is not output, but would stay in the context
++        if (next >= 0 && llama_vocab_is_eog(vocab, id)) {
++            SRV_DBG("the text ends at a guess with branches, row %d\n", next);
++            next = -1;
++        }
++        row = next;
++    }
++
++    rows = std::move(path);
++
++    return result;
++}
++
+ // synthetic draft verification for benchmarking - accept draft tokens at random instead of by match with the target
+ // on replay the draft was already accepted before a context checkpoint restore, so repeat the same decisions
+ static std::vector<llama_token> server_sample_and_accept_synth(
+@@ -214,6 +256,10 @@ struct server_batch {
+     std::vector<float> embd; // n_embd per row
+     std::deque<server_media> media;
+ 
++    // guesses with branches (env: LLAMA_BRANCHES=1): the batch then holds a single slot and nothing else, and this is the parent of each of its
++    // tokens, see common_speculative_get_parents(). Empty in all other cases
++    std::vector<int32_t> parents;
++
+     float  alora_scale       = -1.0f;
+     size_t alora_disabled_id = 0;
+ 
+@@ -266,6 +312,7 @@ struct server_batch {
+         embd.clear();
+         view.clear();
+         media.clear();
++        parents.clear();
+         slot_batched      = nullptr;
+         alora_scale       = -1.0f;
+         alora_disabled_id = 0;
+@@ -4248,6 +4295,8 @@ private:
+             }
+ 
+             if (!draft.empty()) {
++                batch.parents = common_speculative_get_parents(spec.get(), slot.id);
++
+                 const bool use_ckpt_tgt =
+                     ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
+                    (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS && draft.size() > llama_n_rs_seq(ctx_tgt));
+@@ -5086,11 +5135,23 @@ private:
+             has_output |= batch.tokens[i].output;
+         }
+ 
++        if (!batch.parents.empty() && batch.view.size() != (int32_t) batch.parents.size()) {
++            throw std::runtime_error("a pass over guesses with branches cannot be split");
++        }
++
+         // yield to the queue, so we can still handle metrics tasks while decoding
+         // note: the sync is done here too, so that the wait is also covered by the yield
+         int ret = 0;
+         queue_tasks.yield_to_queue([&]() {
+-            ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.view.get());
++            llama_batch_ext * pass = batch.view.get();
++            for (size_t i = 0; i < batch.parents.size(); ++i) {
++                if (!llama_batch_ext_set_parent(pass, (int32_t) i, batch.parents[i])) {
++                    ret = -1; // invalid input batch
++                    return;
++                }
++            }
++
++            ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, pass);
+             if (ret == 0 && has_output) {
+                 llama_synchronize(ctx_tgt);
+             }
+@@ -5164,7 +5225,8 @@ private:
+         // TODO: avoid restoring the draft context and re-evaluating the drafted tokens when not needed [TAG_SPEC_AVOID_DRAFT_REEVAL]
+         //       for now, always re-evaluate for simplicity
+         //       ref: https://github.com/ggml-org/llama.cpp/pull/22728#issuecomment-4400925384
+-        if (spec) {
++        // for guesses with branches, post_decode() hands over the accepted rows alone, see keep_path()
++        if (spec && batch.parents.empty()) {
+             bool ok = true;
+             queue_tasks.yield_to_queue([&]() {
+                 ok = common_speculative_process(spec.get(), batch.view);
+@@ -5206,6 +5268,18 @@ private:
+         return true;
+     }
+ 
++    // guesses with branches: both contexts keep the accepted rows of the last pass and forget all others. pos_next: the next place in the text
++    void keep_path(server_slot & slot, const std::vector<int32_t> & rows, llama_pos pos_next) {
++        const bool ok =
++            llama_memory_seq_commit_path(ctx_tgt, slot.id, pos_next, rows.back()) &&
++            common_speculative_process_path(spec.get(), slot.id, pos_next - (llama_pos) rows.size(), rows) &&
++            llama_memory_seq_rm(llama_get_memory(ctx_dft), slot.id, pos_next, -1);
++
++        if (!ok) {
++            throw std::runtime_error("the accepted guesses could not be kept"); // the caller ends the request and clears its memory
++        }
++    }
++
+     void post_decode(int32_t n_batch_tokens, int32_t off) {
+         // for checking if a given batch index is inside the current sub-batch
+         auto is_inside_view = [&](int32_t idx) {
+@@ -5360,6 +5434,8 @@ private:
+                             synth_probs, slot.spec_synth_rng, slot.spec_is_replay);
+                 } else if (slot.spec_is_replay) {
+                     accepted = server_accept_replay(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft);
++                } else if (!batch.parents.empty()) {
++                    accepted = server_accept_path(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, batch.parents);
+                 } else if (use_rejection) {
+                     accepted = common_sampler_sample_and_accept_n_rejection(slot.smpl.get(), slot.ctx_tgt, spec_i_batch, slot.spec_draft, slot.spec_draft_q);
+                 } else {
+@@ -5443,7 +5519,11 @@ private:
+             slot.sampled = ids.back(); // last accepted token
+             SLT_DBG(slot, "add accepted tokens: sampled=%d, ids.size=%zu, n_draft=%zu\n", slot.sampled, ids.size(), n_draft);
+ 
+-            slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
++            if (batch.parents.empty()) {
++                slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
++            } else {
++                keep_path(slot, spec_i_batch, slot.prompt.tokens.pos_next());
++            }
+ 
+             for (size_t i = 0; i < ids.size(); ++i) {
+                 completion_token_output result;

@@ -81,6 +81,15 @@ The predictions are estimates from measured speeds, with the range that should h
 5. **Enough free RAM:** 19,000 MiB for OpenVINO, 15,000 for MiniCPM5, 13,500 for the rest. So a browser and other large programs are closed first. OpenVINO may leave only 3 to 4 GB free while it runs.
 6. The lid is open, the charger is connected, and nobody uses the laptop.
 
+## The rehearsal of 27 December 2026
+
+It ran from 11:07 to 11:27 (UTC-5), before the main run. **Nothing was changed after it: not the questions, the predictions, the limits or the setups.** Its figures are no results. What was known before the main run because of it:
+
+- All parts work except the two with OpenVINO. They were left out, because 18,195 MiB of RAM were free and they need 19,000. Under the same conditions, the main run will leave them out, too.
+- All checked answers were right.
+- MiniCPM5 wrote 7.0 tok/s with merged GPU steps and 14.8 without.
+- **MiniCPM5 takes 9 to 11 s to read 40 to 60 tokens,** every time, with both settings where both were tried. The 9B takes 0.7 to 0.8 s. Read one after the other at its writing speed, they would take about 4 s, so something in this build handles short inputs of this model badly. It will probably miss the limit of U2 because of that. The cause is a question for row 13.
+
 ## Start, stop, go on
 
 ```powershell

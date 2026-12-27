@@ -5,6 +5,7 @@ r"""Does the heat of the chip slow the RAM (E108)? Does less heat bring its spee
     python -B research\heat_test.py chip-long      E108 with a longer last phase with heat, to see how far the RAM can fall: 58 to 70 minutes
     python -B research\heat_test.py host           E110, by hand, only after E108: two power modes of Windows, 64 to 77 minutes
     python -B research\heat_test.py cores          E110, second part: the engine on the two low-power cores, 40 to 52 minutes
+    python -B research\heat_test.py efficiency     E110, only the power mode "Best power efficiency": 40 to 52 minutes
     python -B research\heat_test.py graphics-plan  E118, needs the approval of the laptop's owner, see below. 5 minutes, or 66 to 79
     python -B research\heat_test.py clock-info     what the graphics driver says about its clock. It only reads. A few seconds
     python -B research\heat_test.py chip 0.1       a rehearsal: each phase takes a tenth of its time, and the verdict means nothing. 8 minutes
@@ -87,6 +88,9 @@ TESTS = {
         ("as it is", 12, None), ('power mode "Best power efficiency"', 12, MODES[1]), ("as it is", 12, None),
         ('power mode "Best performance"', 12, MODES[0]), ("as it is", 12, None)]),
     "cores": ("server-igpu-dflux", "round", [("as it is", 12, None), ("engine on the low-power cores", 12, "cores"), ("as it is", 12, None)]),
+    # The only setting that passed the short look of 27 December 2026
+    "efficiency": ("server-igpu-dflux", "round", [
+        ("as it is", 12, None), ('power mode "Best power efficiency"', 12, MODES[1]), ("as it is", 12, None)]),
     "graphics-plan": ("server-igpu-dflux", "round", [
         ("as it is", 12, None), ('"Maximum Battery Life"', 12, "battery life"), ("as it is", 12, None),
         ('"Maximum Battery Life" again', 12, "battery life"), ("as it is", 12, None)]),

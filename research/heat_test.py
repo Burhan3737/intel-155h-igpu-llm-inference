@@ -325,9 +325,14 @@ def hindrance():
             None if winsys.on_ac() else "the charger is not connected")
 
 
-def refusal():
+def limit(factor):
+    """How many minutes a test may take at most. A rehearsal gets 20, and it ends by itself after them, like a real test after its own."""
+    return MINUTES if factor >= 1 else 20
+
+
+def refusal(factor=1):
     now = dt.datetime.now()
-    end = now + dt.timedelta(minutes=MINUTES)
+    end = now + dt.timedelta(minutes=limit(factor))
     if any(now < dt.datetime.combine(day, SCAN[1]) and end > dt.datetime.combine(day, SCAN[0]) for day in (now.date(), end.date())):
         return "it would run between 3:25 and 4:20, when Windows may scan for viruses"
     if others := bench.other_engines():
@@ -348,7 +353,7 @@ class Laptop:
         self.engine, self.heaters, self.programs, self.setting, self.tokens = None, [], {}, None, 0
         self.shared = mmap.mmap(-1, 8, tagname=NAME)
         self.shared[0] = 0
-        emergency = threading.Timer(60 * MINUTES, self.give_up)
+        emergency = threading.Timer(60 * limit(run.get("factor", 1)), self.give_up)
         emergency.daemon = True
         emergency.start()
         self.job(self.watch)
@@ -582,10 +587,10 @@ def run_test(test, factor, approved=False):
     if test == "graphics-plan" and not approved:
         raise Ended("not started: this changes a power setting of Windows, and only the owner of the laptop can allow that. The additional argument "
                     "--approved says that this has happened")
-    if why := refusal():
+    if why := refusal(factor):
         raise Ended(f"not started: {why}")
     k32.SetErrorMode(0x8003)  # no error windows that wait for a click
-    with bench.engine_lock(f"research\\{NAME} {test}, under {MINUTES} minutes"):
+    with bench.engine_lock(f"research\\{NAME} {test}, under {limit(factor)} minutes"):
         mode = winsys.power()["windows_power_mode"]["name"]
         if not mode.startswith("Balanced"):
             raise Ended(f'not started: the power mode is "{mode}" instead of "Balanced"')
@@ -1047,7 +1052,7 @@ def check_plan(folder):
             wrong_before, back = refused != bool(title.count("refuses")), windows.is_back(*old)
         wrong += told_right(title, changed and back and not wrong_before)
     windows = NoPowercfg(*old)
-    with mock.patch.multiple(sys.modules[__name__], powercfg=windows, running=lambda: False, refusal=lambda: "this is only the check", **files):
+    with mock.patch.multiple(sys.modules[__name__], powercfg=windows, running=lambda: False, refusal=lambda factor=1: "this is only the check", **files):
         try:
             said = run_test("graphics-plan", 1)
         except Ended as e:

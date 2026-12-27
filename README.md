@@ -84,7 +84,7 @@ A helper gets around this. It guesses the next few tokens, and the big model che
 
 Three more things hold the speed back:
 
-- **The warm laptop.** From a cool start, the full speed lasts about 3 to 4 minutes. Then the RAM lets through less and less: 34 GB per second at first, and only 20 to 21 after half an hour with a helper. The processor alone is slowed down, too. The clock of the RAM stays the same all the time. Everything I logged points to heat: the hotter the chip, the slower the RAM. A test that can prove it is planned.
+- **The warm laptop.** From a cool start, the full speed lasts about 3 to 4 minutes. Then the RAM lets through less and less: 34 GB per second at first, and only 20 to 21 after half an hour with a helper. The processor alone is slowed down, too. The clock of the RAM stays the same all the time. **It is the heat, a test has now shown that:** I heated the chip with programs that hardly use the RAM, and the RAM fell from 24 to 17 GB per second within 10 minutes. After the heat was off, it stayed slow for some minutes and then recovered. The speed falls in steps. Which sensor decides about them, I do not know.
 - **More than 8 tokens in one step.** With this version of llama.cpp, the graphics chip needs only 1.15 times as long for 8 tokens as for one, but 3.4 times as long for 9. Checking 7 guesses means 8 tokens, so DFlash guesses 7 and not more.
 - **Slow from the first second.** 8 of my first 18 runs on the graphics chip were 4-16% slower from start to end, among them all of round three. I noticed it only afterwards. The likeliest reason, not proven: Windows hands out the memory for the model in many small pieces. I have no proven fix yet, but my scripts now check for it before and after every run.
 
@@ -136,7 +136,7 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 ## What I do not know yet
 
 - **Are the answers as good as before?** The helpers passed a quick check. Only 6 of its 10 questions count, because the model gets the other 4 wrong even without a helper. Most answers use other words than before, but that also happens on the processor alone. The full test comes at the end.
-- **Is it really heat that slows the RAM?** And if so, how much would a cooler laptop help?
+- **How much would a cooler laptop help?** Heat slows the RAM, that is shown. Whether less heat makes long texts faster in practice is not tested.
 - **Do the prompts make DFlash look better?** Maybe a little. On average over the five types, the public prompts gave DFlash a 9% larger speedup than my own prompts, and MTP 5%. But I have only one prompt of my own per type. 12 of the 15 public ones come from test sets that the makers of DFlash use, too.
 - **What about other laptops and models?** Not tested.
 
@@ -146,7 +146,7 @@ The target is 3x without breaks, with the same model file and equally good answe
 
 1. **Finish the test of my own changes:** the third round, on another day.
 2. **Let the big model check more answers.** It reads them again and looks for words that it clearly would not have written itself. This is done for the long runs with DFlash and DFlux and for the short answers of the first official tests with DFlash and MTP: it found none. My own changes are still to be checked.
-3. **Test whether heat slows the RAM.** I heat up the chip on purpose and watch the speed.
+3. **Look for settings that make less heat,** now that it is clear that heat slows the RAM.
 4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer.
 5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
 6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes one to two days.

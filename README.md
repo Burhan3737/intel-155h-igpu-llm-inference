@@ -127,6 +127,7 @@ The last column shows how I know. *Timed* means whole answers, a *short test* on
 | A rough copy of the word list that picks the candidates first | In 14 of 13,599 cases, it lost a clearly better word. I had allowed none. A changed version passed, see above | Counted |
 | Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower | Short test |
 | The new graphics program with groups of 64 instead of 32 threads | Faster in two early tries, but not on the really warm laptop: once 12% slower and once 2% faster | Short test |
+| Windows' power modes, or llama.cpp on the low-power cores, to save heat | At most 0.7 watts less in the long test. Long texts got 1.7% faster at best, and I had asked for 5% | Short tests of up to 12 minutes per setting |
 | A lower clock for the graphics chip, to save heat in long texts | Not possible: Intel's driver does not let programs set it on this laptop | Asked the driver |
 | Processor and graphics chip reading the RAM at the same time | Together, they read more slowly than the processor alone: 28.6 instead of 33.7 GB per second | Short test, to be repeated |
 
@@ -147,7 +148,7 @@ The target is 3x without breaks, with the same model file and equally good answe
 
 1. **Finish the test of my own changes:** the third round, on another day.
 2. **Let the big model check more answers.** It reads them again and looks for words that it clearly would not have written itself. This is done for the long runs with DFlash and DFlux and for the short answers of the first official tests with DFlash and MTP: it found none. My own changes are still to be checked.
-3. **Look for settings that make less heat,** now that it is clear that heat slows the RAM.
+3. **Cool the laptop from outside,** now that it is clear that heat slows the RAM. The power settings I tried hardly help.
 4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer.
 5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
 6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes one to two days.

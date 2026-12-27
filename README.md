@@ -68,7 +68,8 @@ This is the same test without breaks, with my changed copy of llama.cpp. Two of 
 | With DFlux and my copy, all changes switched off (one run) | 10.7 | 2.5x |
 | **With DFlux and all my changes (two runs)** | **15.4 and 15.8** | **3.7x** |
 
-- **This is not "3x reached".** The default wrote 4.7 to 4.8 tokens per second on 25 December and only 4.0 to 4.3 here, because the RAM was in a slow phase for more of the time. I do not know why. The slow phase holds back the default more than my changed copy, so it makes the speedup larger. With a default as fast as on 25 December, it would be about 3.2x to 3.4x (calculated across two sessions, so not a result).
+- **This is not "3x reached".** The default wrote 4.7 to 4.8 tokens per second on 25 December and only 4.0 to 4.3 here, because the RAM was in a slow phase for more of the time. I do not know why. The slow phase holds back the default more than my changed copy, so it makes the speedup larger. With a default as fast as on 25 December, it would be about 3.2x to 3.4x (calculated across two sessions, so not a result). If the RAM is slow for the same share of the time on both sides, I calculate about 3.2x.
+- An independent look at the raw data found no error in counting or timing. 5 of the 20 prompts are below 3x.
 - The third round comes on another day. After that, the quality tests and 20 new prompts are still missing.
 - The gain depends on the text here, too: about 3.1x for facts and stories, 3.4x for summaries, 5.1x for code and 6.5x for school maths.
 

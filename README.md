@@ -149,7 +149,7 @@ The target is 3x without breaks, with the same model file and equally good answe
 1. **Finish the test of my own changes:** the third round, on another day.
 2. **Let the big model check more answers.** It reads them again and looks for words that it clearly would not have written itself. This is done for the long runs with DFlash and DFlux and for the short answers of the first official tests with DFlash and MTP: it found none. My own changes are still to be checked.
 3. **Cool the laptop from outside,** now that it is clear that heat slows the RAM. The power settings I tried hardly help.
-4. **Compare again with thinking mode on.** The model then writes down its reasoning first. That is easier to guess, but the whole answer takes longer.
+4. **Compare again with thinking mode on.** The model then writes down its reasoning first. A first count shows that this is easier to guess: 4.5 usable tokens per round at the median. But the whole answer takes longer, and one of 20 ran out of space before it even began.
 5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
 6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes one to two days.
 7. **Final check** of the best setup, with 20 new prompts and the full quality test.

@@ -93,6 +93,21 @@ How long a pass of 4 tokens took in each run, by the engine's log. With slow mem
 - `server-default` `1506`: 175.4 ms, normal is 175 (+0.2%)
 - `server-default` `f08f`: 173.7 ms, normal is 175 (-0.7%)
 
+## Block count: Thinking on: whole answers, counted
+
+E048. Session `20261228T092254Z`, finished 2026-12-28 05:09.
+
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `server-igpu-dflash+thinking` | timed | ok | 47 | 44.9 / 57.9 | 23.3 | 1950 | 15933 | ? | 3 |
+
+Warnings of the harness:
+
+- `server-igpu-dflash+thinking` `a4f1`: started warm: TZS0 60.9 C and TZS1 44.9 C, target TZS0 52 C and TZS1 45 C, waited 0 s
+- `server-igpu-dflash+thinking` `a4f1`: started without a quiet processor: load unknown, target under 5%
+- `server-igpu-dflash+thinking` `a4f1`: creative measured 4001: not finished after 4096 tokens, so it does not count
+
 ## Block e086: The smaller word table in our own engine: are the tokens the same
 
 E086. finished 2026-12-25 09:28.

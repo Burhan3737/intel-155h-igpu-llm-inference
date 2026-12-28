@@ -6,7 +6,7 @@ How fast can a language model write on a laptop without a separate graphics card
 
 **Newest, but not confirmed yet:** with my own changes to llama.cpp, writing without breaks got about 3.7 times as fast in two rounds. But the default was slower than usual in both, and that makes the number too good. See [below](#with-my-own-changes-not-finished).
 
-**Status on 27 December 2026:** these are early results. The three rounds with short answers are done, writing without breaks has had one round with the official version, and the full quality test is still missing.
+**Status on 28 December 2026:** these are early results. The three rounds with short answers are done, and writing without breaks has had one round with the official version. The three helpers in the official version have passed the quality test: they got the same 46 of 48 questions right as default llama.cpp. My own build has not taken it yet.
 
 **Three words first:** a *token* is a word or a part of a word. *llama.cpp* is the program that runs the model. *Calculated* means that I worked out a number from other measurements and did not time it.
 
@@ -70,7 +70,7 @@ This is the same test without breaks, with my changed copy of llama.cpp. Two of 
 
 - **This is not "3x reached".** The default wrote 4.7 to 4.8 tokens per second on 25 December and only 4.0 to 4.3 here, because the RAM was in a slow phase for more of the time. I do not know why. The slow phase holds back the default more than my changed copy, so it makes the speedup larger. With a default as fast as on 25 December, it would be about 3.2x to 3.4x (calculated across two sessions, so not a result). If the RAM is slow for the same share of the time on both sides, I calculate about 3.2x.
 - An independent look at the raw data found no error in counting or timing. 5 of the 20 prompts are below 3x.
-- The third round comes on another day. After that, the quality tests and 20 new prompts are still missing.
+- The third round comes on another day. After that, the quality tests of my own build and 20 new prompts are still missing.
 - The gain depends on the text here, too: about 3.1x for facts and stories, 3.4x for summaries, 5.1x for code and 6.5x for school maths.
 
 ### What others got
@@ -152,7 +152,7 @@ The target is 3x without breaks, with the same model file and equally good answe
 4. **Compare again with thinking mode on.** The model then writes down its reasoning first. A first count shows that this is easier to guess: 4.5 usable tokens per round at the median. But the whole answer takes longer, and one of 20 ran out of space before it even began.
 5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
 6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes one to two days.
-7. **Final check** of the best setup, with 20 new prompts and the full quality test.
+7. **Final check** of the best setup, with 20 new prompts, and the full quality test if it has not taken it yet.
 
 More: [plan](experiments/PLAN.md) and [open ideas](experiments/IDEAS.md).
 

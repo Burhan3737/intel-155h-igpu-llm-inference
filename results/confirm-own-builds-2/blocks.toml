@@ -1,0 +1,37 @@
+# A repeat of the confirming session (results\confirm-own-builds) on one day, in one place, without a break, for results\phase-1\session.py. Reasons,
+# commands and rules: plan.md. The words mean the same as in results\own-builds\blocks.toml. vs = "" means: compared with nothing.
+# server-default comes once more at the end by itself, so the list does not name it last.
+# No run says passed = true: that looks for ten questions in this folder's state.json, and there are none here. See plan.md.
+
+title = "Own engine changes: three rounds against the default, on one day"
+task = "Own engine changes, three rounds on one day, please keep the laptop quiet (results\\confirm-own-builds-2\\plan.md)"
+intro = """The plan, with the prediction and limits: [plan.md](plan.md).
+
+**One RAM stick, tuning prompts, thinking off.** It is not the final check on held-out prompts. "Change" is always better above 1.00x. From 1.5x \
+on, it is measured against the fastest run of the other setup. `server-p12-dflux-all` against `server-default` has three rounds. `compare` in the \
+harness shows the comparison in full. The ten questions were not asked again: the column takes the result of 26 December 2026 or stays empty."""
+
+[[block]]
+id = "headline"
+title = "Continuous writing"
+ledger = ["E147"]
+kind = "headline"
+repeat_disturbed = true
+rule = "see plan.md"
+runs = [ # default and the P12 setup take turns, which gives three rounds: runs 1+2, 3+4 and 5+6. The default that closes the session is run 7
+    { run = "server-default", vs = "", min = 37.5 },
+    { run = "server-p12-dflux-all", min = 37.5 },
+    { run = "server-default", vs = "", min = 37.5 },
+    { run = "server-p12-dflux-all", min = 37.5 },
+    { run = "server-default", vs = "", min = 37.5 },
+    { run = "server-p12-dflux-all", min = 37.5 },
+]
+
+[[block]]
+id = "read-back"
+title = "Reading the texts back"
+ledger = ["E147"]
+after = ["headline"]
+programs = [
+    { run = "-I -B research/read_back.py count", of = "headline", runs = ["server-default", "server-p12-dflux-all"], min = 60 },
+]

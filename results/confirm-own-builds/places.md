@@ -10,4 +10,6 @@ Written before each part of the session ([plan](plan.md)).
 
 The start of part 2 on 28 December at 04:20 was ended from outside after a minute, because RAM was short while the harness filled it. Run 7 had not measured anything yet (`others-3.csv`).
 
-**Second start of part 2: 28 December 2026, about 07:55 (UTC-5).** Place not known at the start. Charger connected, battery full and not charging, lid open, browser closed, processor not clamped (07:50), 24,768 MiB of RAM free. Since the first start, the engine ran for two tests without timing (04:22 to 05:09 and 05:12 to 05:29), then not until this start. No daily scan is expected, because the program that starts it is not running.
+**The usual place was a chair** whose seat may hold back the heat (learned on 28 December, about 07:55). **For this second start of part 2, it stands on a wooden floor** in the same room. It was put there while run 7 was still waiting to cool down, before anything was measured. So round 3 may run cooler than rounds 1 and 2. Both sides of round 3 ran there.
+
+**Second start of part 2: 28 December 2026, about 07:50 (UTC-5).** Charger connected, battery full and not charging, lid open, browser closed, processor not clamped (07:50), 24,768 MiB of RAM free. Since the first start, the engine ran for two tests without timing (04:22 to 05:09 and 05:12 to 05:29), then not until this start. No daily scan is expected, because the program that starts it is not running.

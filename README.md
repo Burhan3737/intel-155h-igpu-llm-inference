@@ -136,7 +136,7 @@ The last column shows how I know. *Timed* means whole answers, a *short test* on
 | Another calculation method on the graphics chip (`GGML_VK_FORCE_MMVQ`) | 3% slower | Short test |
 | The new graphics program with groups of 64 instead of 32 threads | Faster in two early tries, but not on the really warm laptop: once 12% slower and once 2% faster | Short test |
 | Windows' power modes, or llama.cpp on the low-power cores, to save heat | At most 0.7 watts less in the long test. Long texts got 1.7% faster at best, and I had asked for 5% | Short tests of up to 12 minutes per setting |
-| A lower clock for the graphics chip, to save heat in long texts | Not possible: Intel's driver does not let programs set it on this laptop | Asked the driver |
+| A lower clock for the graphics chip, to save heat in long texts | Not possible: Intel's driver does not let programs set it on this laptop. Windows' own power setting for the graphics chip changes nothing either | Asked the driver, and a short test of one hour |
 | Processor and graphics chip reading the RAM at the same time | Together, they read more slowly than the processor alone: 28.6 instead of 33.7 GB per second | Short test, to be repeated |
 
 **My own mistake: the closed lid.** With the lid closed, this laptop gives the chip about 8 watts instead of 28, probably to limit heat. That made all speeds from several hours of the first night useless. Now my scripts check the lid.
@@ -324,6 +324,7 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 | The same, by type of text | About 2.9x for facts, summaries and stories, 5.7x for code and school maths. 7 of 20 prompts are below 3x | Found out |
 | The big model reads these texts again | 1 clearly wrong token in about 28,000. My limit was 1 in 10,000 | Worked |
 | The quality test of 48 questions for my own build | The same 46 right as the default, and the same 2 wrong | Worked |
+| Windows' power-saving setting for the graphics chip, to make less heat | No difference: same clock, same heat, same speed | Did not work |
 | A search for mistakes in this result, by somebody who had no part in it | Same numbers, no mistake found | Worked |
 
 **Best confirmed speed so far:** short answers 2.4x, long texts 3.3x on my 20 prompts.

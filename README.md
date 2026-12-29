@@ -296,7 +296,7 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 
 ### Monday, 28 December 2026
 
-**In short:** the helpers passed the full quality test. The long-text test with my changes finished all three rounds, but I have to repeat it. The day is not over.
+**In short:** the helpers passed the full quality test. The long-text test with my changes finished all three rounds, but the default differed too much, so I have to repeat it.
 
 | What I tried | Result | Verdict |
 |---|---|---|
@@ -304,7 +304,8 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 | Counting guesses with thinking mode on (the model writes down its reasoning first) | 4.51 tokens per check, 4.5 needed to go on. 1 of 20 answers ran out of space while still thinking | Found out |
 | Third round of the long-text test with my changes | 3.2x over all three rounds. The default runs were 27% apart (20% allowed). The laptop stood on a wooden floor this time, not on a chair | Not clear yet |
 | The big model reads the long texts of my own build again | 1 clearly wrong token in about 28,000. My limit was 1 in 10,000 | Worked |
+| The repeat of the long-text test, first try | One round, 3.6x (17.5 instead of 4.7 tokens per second). Then I needed the laptop and had to stop | Not clear yet |
 
 **Best confirmed speed so far:** short answers 2.4x, long texts none yet (3.2x in three rounds, not confirmed).
 
-**Next:** repeat the long-text test in one place on one day, and check the quality of my own changes.
+**Next:** run the whole repeat in one place on one day.

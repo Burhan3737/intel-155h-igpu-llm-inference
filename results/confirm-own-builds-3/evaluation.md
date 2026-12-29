@@ -36,4 +36,6 @@
 
 **Reading back: passed.** 1 clearly wrong token in 28,154 (0.4 per 10,000, limit 1.0); the default has none in 9,006. The setup writes nearly the same texts in every session, so this is no independent repeat of the count of 28 December (1 in 27,898).
 
+**The exam of 48 questions (E149, the same day): passed.** 0 of 46 counted questions wrong. So both quality checks are passed. What is missing for the target is the check on the held-out prompts ([plan](../final-check/plan.md)).
+
 **Prediction against result:** official 3.4x (3.1-3.65), measured 3.32x. Rounds 3.55x (3.25-3.75), measured 3.31x, 3.78x and 3.51x. Default 4.8 tok/s at the median, measured 4.81. P12 17.4, measured 17.5. Slow time of the default 50%, measured 40 to 65%; of P12 20%, measured 18%.

@@ -85,6 +85,24 @@ The speeds are tokens per second. **The result is 3.3x (3.32x),** because I comp
 
 The author of my DFlash file got 2.46x with the same two files on a desktop graphics card (RTX 4090). Intel got 2.8x for chat, 3.3x for code and 3.4x for maths, with this model, DFlash and OpenVINO, on a newer laptop with about 3.3 times the memory speed of mine. Both are tests by the makers themselves. I found no published numbers for this chip with one RAM stick. More: [published speedups](research/published-speedups.md).
 
+## How long until a right answer is finished?
+
+This is a separate question from writing speed. **None of it counts toward 3x.** Here I changed the question, the model, the engine or the number of chats, and timed the wait.
+
+| What I tried | What came out | What happens now |
+|---|---|---|
+| Adding "Answer briefly." to the question | 48 new questions: done 55% sooner, all still right. My 20 prompts: 71% sooner, but 2 of 4 calculation tasks came out wrong | Goes on, with care |
+| Another model: MiniCPM5 or the small LFM3 | 0.62x and 1.24x as many right answers per minute. LFM3 got 6 fewer of 48 right | Dropped |
+| Long input: a simple search picks 1,000 of 4,000 tokens first | 256 tokens of answer after 29 instead of 60 seconds | Goes on |
+| Long input: Intel's OpenVINO with a helper | 92 instead of 60 seconds | Dropped |
+| Eight chats at once | 28.3 tokens per second in all, I needed 30 | Dropped |
+
+- **One round** on the same laptop with one RAM stick, at temperature 0 and with thinking off. My usual setup is Qwen3.5-9B with the helper DFlux (by SJTU-DAI-Sys). The sentence, the search and all comparisons use it; the eight chats ran the 9B without a helper.
+- **The 48 questions may be too easy.** The 9B got all of them right every time, so they can hardly show a loss. The wrong calculations came up in my 20 prompts.
+- **MiniCPM5 waits 6 to 8 seconds before its first word,** even for a short question. I found the cause afterwards: llama.cpp reads more than 20 tokens at once in a slow way with this model. With at most 20 at once, 42 tokens take 1.3 instead of 5.7 seconds. I will ask the 48 questions again with this setting.
+- The answers with "Answer briefly." are shorter. Whether they are as useful, nobody has judged.
+- Predictions, limits and all figures: [plan](results/assistant/plan.md), [evaluation](results/assistant/evaluation.md) and [full tables](results/assistant/2026-12-27-1130/summary.md).
+
 ## What limits the speed
 
 For every token, the laptop has to read almost the whole model from RAM, about 5 GB. My RAM stick delivers 41.6 GB per second in theory, and about 34 in a first short test that I still have to repeat. So without a helper, the limit is about 8 tokens per second in theory, and a bit under 7 with the speed I measured (calculated).
@@ -326,6 +344,10 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 | The quality test of 48 questions for my own build | The same 46 right as the default, and the same 2 wrong | Worked |
 | Windows' power-saving setting for the graphics chip, to make less heat | No difference: same clock, same heat, same speed | Did not work |
 | A search for mistakes in this result, by somebody who had no part in it | Same numbers, no mistake found | Worked |
+| "Answer briefly." added to the question (separate from 3x) | 55% sooner on 48 questions, all still right. But 2 of 4 calculation tasks among my prompts then came out wrong | Not clear yet |
+| Two other models, judged by right answers per minute (separate from 3x) | 0.62x and 1.24x of my usual setup, and the faster one was right less often | Did not work |
+| Long input: a simple search picks the part that matters first (separate from 3x) | An answer of 256 tokens after 29 instead of 60 seconds | Worked |
+| Why one of the other models, MiniCPM5, starts so slowly (separate from 3x) | More than 20 tokens at once are read in a slow way. With at most 20, a short question takes 1.3 instead of 5.7 seconds | Found out |
 
 **Best confirmed speed so far:** short answers 2.4x, long texts 3.3x on my 20 prompts.
 

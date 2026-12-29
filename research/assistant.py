@@ -8,6 +8,7 @@ Predictions, limits and order: results\assistant\plan.md. None of these results 
     python -B research\assistant.py u2           MiniCPM5 and LFM3-1.7B, also both ways, and the 9B with DFlux: 63 minutes. U1 needs these pairs, too
     python -B research\assistant.py u4           the 9B with eight chats at once: 15 minutes
     python -B research\assistant.py u3           long inputs, in llama.cpp and in OpenVINO's own engine: 35 minutes
+    python -B research\assistant.py u2-again     E152: MiniCPM5 with passes of 20 tokens, then the 9B with DFlux, without the sentence: 27 minutes
     python -B research\assistant.py u2-thinking  for another evening: the three models of u2, each with at most 512 tokens of thinking. 1 h 55 min
                                                  in a new folder, which chooses the setting for MiniCPM5 first, else 1 h 49 min
     python -B research\assistant.py one 9b       the 48 questions for any one setup, with and without the sentence. Also with --thinking
@@ -88,6 +89,7 @@ SETUPS = {
     "9b-dflux": Setup("server-igpu-dflux", "9B with DFlux", (8, 45)),
     "minicpm5": Setup("minicpm5-default", "MiniCPM5", (8, 42), 15000),
     "minicpm5-no-fusion": Setup("minicpm5-no-fusion", "MiniCPM5 with fusion off", (8, 42), 15000),
+    "minicpm5-20": Setup("minicpm5-no-fusion", "MiniCPM5 with passes of 20 tokens", (5, 42), 15000),
     "lfm3": Setup("server-default", "LFM3-1.7B", (3, 15)),
     "9b-openvino": Setup("ovms-gpu", "9B in OpenVINO", (18, None), 19000),
     "9b-openvino-dflash": Setup("ovms-gpu-dflash", "9B in OpenVINO with DFlash", (10, None), 19000),
@@ -115,6 +117,7 @@ PARTS = {p.name: p for p in (
     Part("pick-default", "minicpm5", 3, "pick", quick=True),
     Part("pick-no-fusion", "minicpm5-no-fusion", 3, "pick", quick=True),
     Part("u2-minicpm5", "minicpm5", 25, briefs=(False, True)),
+    Part("u2-minicpm5-20", "minicpm5-20", 15),
     Part("u2-lfm3", "lfm3", 17, briefs=(False, True)),
     Part("u2-9b", "9b-dflux", 15),
     Part("u4", "9b", 15, "together", chats=8),
@@ -128,7 +131,8 @@ PICK = "pick-default", "pick-no-fusion"
 TESTS = {"u1": ("u1",), "u2": (*PICK, "u2-minicpm5", "u2-lfm3", "u2-9b"), "u4": ("u4",), "u3": ("u3-9b", "u3-openvino", "u3-openvino-helper")}
 TESTS["all"] = tuple(name for names in list(TESTS.values()) for name in names)
 TESTS["u2-thinking"] = *PICK, "thinking-minicpm5", "thinking-lfm3", "thinking-9b"  # for another evening
-TESTS["trial"] = tuple(dict.fromkeys((*TESTS["all"], *TESTS["u2-thinking"])))
+TESTS["u2-again"] = "u2-minicpm5-20", "u2-9b"  # E152, results\minicpm5-reading\plan-2.md
+TESTS["trial"] = tuple(dict.fromkeys((*TESTS["all"], *TESTS["u2-thinking"], *TESTS["u2-again"])))
 BOTH_WAYS = "u1", "u2-minicpm5", "u2-lfm3"  # three models, and there each question is asked with and without the sentence
 PAIRS = 48 * len(BOTH_WAYS)
 
@@ -466,6 +470,8 @@ def settings(cfg, part, setup):
     if setup == "lfm3":
         run = dict(run, name="lfm3-default", model="lfm3", track="B")
     more = ["--reasoning-budget", str(BUDGET)] if part.thinking else []
+    if setup == "minicpm5-20":  # E151: above 20 tokens per pass, llama.cpp reads this model in a slow way
+        run, more = dict(run, name="minicpm5-no-fusion-ub20"), [*more, "-ub", "20"]
     return dict(run, args=bench.merge_args(run["args"], more), context=part.context, parallel=part.chats, request_limit_s=REQUEST_S)
 
 
@@ -957,7 +963,7 @@ def report_u2(good, parts):
                       sum(not r["marked"] for r in rows), sum(r["stop_reason"] == "limit" for r in rows), f"{middle(rows, 'wait_s'):.1f} s",
                       f"{middle(rows, 'tokens'):.0f}", f"**{per_minute(rows):.1f}**", "-" if ratio is None else f"{ratio:.2f}x",
                       "-" if ratio is None else f"{low:.2f} to {high:.2f}"])
-        if part in ("u2-minicpm5", "u2-lfm3") and not brief and ratio is not None:
+        if part in ("u2-minicpm5", "u2-minicpm5-20", "u2-lfm3") and not brief and ratio is not None:
             fewer = sum(a["right"] - b["right"] for a, b in both)
             count = f"{abs(fewer)} {'fewer' if fewer > 0 else 'more'} right" if fewer else "as many right"
             verdicts.append((title, verdict_u2(ratio, fewer, low),

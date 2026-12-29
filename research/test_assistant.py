@@ -707,12 +707,15 @@ class Settings(unittest.TestCase):
         args = bench.server_args(self.cfg, assistant.settings(self.cfg, PARTS["u4"], "9b"))
         self.assertEqual((args[args.index("-np") + 1], args[args.index("-c") + 1]), ("8", "32768"))
         self.assertIn("LFM3", " ".join(bench.server_args(self.cfg, assistant.settings(self.cfg, PARTS["u2-lfm3"], "lfm3"))))
+        run = assistant.settings(self.cfg, PARTS["u2-minicpm5-20"], "minicpm5-20")
+        args = bench.server_args(self.cfg, run)
+        self.assertEqual((args.count("-ub"), args[args.index("-ub") + 1], run["env"]["GGML_VK_DISABLE_FUSION"]), (1, "20", "1"))
 
     def test_parts(self):
         tests = assistant.TESTS
         self.assertEqual(assistant.TUNING, self.cfg["prompt_sets"]["standard"])
         self.assertEqual(set(tests["trial"]), set(PARTS))
-        self.assertEqual({*tests["all"], *tests["u2-thinking"]}, set(PARTS))
+        self.assertEqual({*tests["all"], *tests["u2-thinking"], *tests["u2-again"]}, set(PARTS))
         self.assertFalse([name for name in tests["all"] if PARTS[name].thinking])
         self.assertEqual([sum(PARTS[name].minutes for name in tests[test]) for test in ("all", "u2-thinking")], [168, 115])  # as in the plan
         self.assertEqual([PARTS[name].briefs for name in assistant.BOTH_WAYS], [(False, True)] * 3)

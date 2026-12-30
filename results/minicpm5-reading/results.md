@@ -15,4 +15,5 @@
 - **The way around it:** `-ub 20`. Short questions are read 4.2 and 2.1 times as fast. The 900 tokens took no longer, but that is one run, and a difference of 7% shows nothing.
 - **Prediction:** all six figures lie within their ranges, and the jump came between 20 and 24 as expected.
 - **Limit met:** both short lengths at least twice as fast. 104 tokens met it narrowly (2.06 times).
+- **On the 48 questions (E152, [plan](plan-2.md), [figures](../assistant/2026-12-30-0226/summary.md)):** all 48 right, 7.4 right answers per minute instead of 4.5, against 7.2 for the 9B with DFlux. 1.03x (90% range 0.88-1.19) is a tie, and 1.2x was needed.
 - **Not shown:** which part of the slow method costs the time, whether other models with experts have the same jump, and whether any answer changes.

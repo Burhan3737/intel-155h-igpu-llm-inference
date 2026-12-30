@@ -32,7 +32,7 @@ MiniCPM5 and LFM3 as replacements by this yardstick, OpenVINO with a helper for 
 
 - **U1 does not show that nothing is lost.** The 9B got all 48 questions right in every variant, so the questions may be too easy. The script does not judge the tuning prompts. With the sentence, two of their four reasoning prompts got a wrong answer (`reasoning-3`: 523 instead of 623; `reasoning-4`: 12 instead of 7); without it, both were right. Each of these two answers with the sentence is just the number, without working.
 - **Whether a shorter answer is as useful.**
-- **How good MiniCPM5 is once it reads normally.** It took 6 to 8 s before the first word, even for questions of 40 to 60 tokens. The cause was found afterwards ([E151](../minicpm5-reading/results.md)): a slow way of reading more than 20 tokens at once, which `-ub 20` avoids. Its median wait was 12.0 s, so this delay weighs heavily on its verdict.
+- **How good MiniCPM5 is once it reads normally.** It took 6 to 8 s before the first word, even for questions of 40 to 60 tokens. The cause was found afterwards ([E151](../minicpm5-reading/results.md)): a slow way of reading more than 20 tokens at once, which `-ub 20` avoids. **With it, MiniCPM5 got 1.03x as many right answers per minute as the 9B with DFlux (E152, 30 December, 90% range 0.88-1.19), all 48 right:** a tie, so it still ends. In this test, its median wait was 12.0 s, so this delay weighs heavily on its verdict.
 - **Small differences,** and anything about other days: there is one round. U3 rests on three questions about one made-up log book.
 - **A fair comparison of engines.** OpenVINO uses another file of the same model and keeps the chat in other numbers.
 

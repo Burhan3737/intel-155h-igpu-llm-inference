@@ -92,14 +92,15 @@ This is a separate question from writing speed. **None of it counts toward 3x.**
 | What I tried | What came out | What happens now |
 |---|---|---|
 | Adding "Answer briefly." to the question | 48 new questions: done 55% sooner, all still right. My 20 prompts: 71% sooner, but 2 of 4 calculation tasks came out wrong | Goes on, with care |
-| Another model: MiniCPM5 or the small LFM3 | 0.62x and 1.24x as many right answers per minute. LFM3 got 6 fewer of 48 right | Dropped |
+| Another model: MiniCPM5 | A tie: 1.03x as many right answers per minute, all 48 right. I wanted 1.2x | Dropped |
+| Another model: the small LFM3 | 1.24x as many right answers per minute, but 6 fewer of 48 right | Dropped |
 | Long input: a simple search picks 1,000 of 4,000 tokens first | 256 tokens of answer after 29 instead of 60 seconds | Goes on |
 | Long input: Intel's OpenVINO with a helper | 92 instead of 60 seconds | Dropped |
 | Eight chats at once | 28.3 tokens per second in all, I needed 30 | Dropped |
 
 - **One round** on the same laptop with one RAM stick, at temperature 0 and with thinking off. My usual setup is Qwen3.5-9B with the helper DFlux (by SJTU-DAI-Sys). The sentence, the search and all comparisons use it; the eight chats ran the 9B without a helper.
 - **The 48 questions may be too easy.** The 9B got all of them right every time, so they can hardly show a loss. The wrong calculations came up in my 20 prompts.
-- **MiniCPM5 waits 6 to 8 seconds before its first word,** even for a short question. I found the cause afterwards: llama.cpp reads more than 20 tokens at once in a slow way with this model. With at most 20 at once, 42 tokens take 1.3 instead of 5.7 seconds. I will ask the 48 questions again with this setting.
+- **MiniCPM5 needed the right setting.** At first it waited 6 to 8 seconds before its first word and got only 0.62x. The cause: llama.cpp reads more than 20 tokens at once in a slow way with this model. With at most 20 at once (`-ub 20`), it waits about 2 seconds and draws level, without any helper.
 - The answers with "Answer briefly." are shorter. Whether they are as useful, nobody has judged.
 - Predictions, limits and all figures: [plan](results/assistant/plan.md), [evaluation](results/assistant/evaluation.md) and [full tables](results/assistant/2026-12-27-1130/summary.md).
 
@@ -349,6 +350,18 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 | Long input: a simple search picks the part that matters first (separate from 3x) | An answer of 256 tokens after 29 instead of 60 seconds | Worked |
 | Why one of the other models, MiniCPM5, starts so slowly (separate from 3x) | More than 20 tokens at once are read in a slow way. With at most 20, a short question takes 1.3 instead of 5.7 seconds | Found out |
 | MiniCPM5 again, with at most 20 tokens at once (separate from 3x) | All 48 questions right. The other half of the comparison was cut off, so it starts afresh | Not clear yet |
+
+**Best confirmed speed so far:** short answers 2.4x, long texts 3.3x on my 20 prompts.
+
+**Next:** the same speed test with 20 new prompts.
+
+### Wednesday, 30 December 2026
+
+**In short:** with the right setting, another model is as good as my usual one, but not better. The day is not over.
+
+| What I tried | Result | Verdict |
+|---|---|---|
+| MiniCPM5 with at most 20 tokens read at once, on the 48 questions (separate from 3x) | All 48 right. 7.4 right answers per minute, against 7.2 for my usual setup | Did not work |
 
 **Best confirmed speed so far:** short answers 2.4x, long texts 3.3x on my 20 prompts.
 

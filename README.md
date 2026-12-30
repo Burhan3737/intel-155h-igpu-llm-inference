@@ -4,9 +4,9 @@ How fast can a language model write on a laptop without a separate graphics card
 
 **So far:** in short answers, the model writes 13.5 tokens per second instead of 5.6, on a laptop with one RAM stick. That is 2.4 times the speed of llama.cpp with its default settings, with the same model file. It is the middle of 20 prompts: facts, summaries and stories come about 2 times as fast, code and school maths 2.6 to 4.7 times. What helps is a small second model that guesses the next words. **When the model writes without breaks, the gain is smaller:** the laptop gets warm, and the best helper so far writes 10.9 instead of 4.8 tokens per second, 2.2 times as fast.
 
-**Newest: with my own changes to llama.cpp, writing without breaks is 3.3 times as fast** on my 20 prompts, 17.5 instead of 5.1 tokens per second, confirmed over three rounds. It depends a lot on the text: about 2.9 times for facts, summaries and stories, 5.7 times for code and school maths. A test with 20 new prompts is still missing, so I do not call my goal of 3x reached yet. See [below](#with-my-own-changes).
+**Newest: I reached my goal of 3x. With my own changes to llama.cpp and a helper model, writing without breaks is 3.1 times as fast** on 20 prompts that I had never used before: 17.1 instead of 5.2 tokens per second, over three rounds. It depends a lot on the text: about 2.8 times for facts, summaries and stories, 5.4 times for code and school maths. 9 of the 20 prompts are below 3x. Both of my quality checks are passed. See [below](#the-final-check-20-new-prompts).
 
-**Status on 29 December 2026:** these are early results. The three rounds with short answers and the three rounds without breaks are done. The three helpers in the official version have passed the quality test: they got the same 46 of 48 questions right as default llama.cpp. My own build has passed it too, with the same 46.
+**Status on 30 December 2026:** the main test is done, and the work goes on. The three rounds with short answers and the three rounds without breaks are done, also with 20 new prompts. The three helpers in the official version have passed the quality test: they got the same 46 of 48 questions right as default llama.cpp. My own build has passed it too, with the same 46.
 
 **Three words first:** a *token* is a word or a part of a word. *llama.cpp* is the program that runs the model. *Calculated* means that I worked out a number from other measurements and did not time it.
 
@@ -79,6 +79,29 @@ The speeds are tokens per second. **The result is 3.3x (3.32x),** because I comp
 - **Not all of it comes from my changes.** In an earlier session, the helper alone got about 2.45x against the default run next to it.
 - I had expected 3.4x.
 
+### The final check: 20 new prompts
+
+I had chosen my changes with the help of my 20 prompts, so they could make the result look better than it is. That is why I kept 20 other prompts aside and used them only now. Same test, three rounds in one night:
+
+| Round | llama.cpp, default settings | With DFlux and all my changes | Speedup in this round |
+|---|---|---|---|
+| 1 | 5.2 | 17.1 | 3.1x |
+| 2 | 4.9 | 17.1 | 3.3x |
+| 3 | 4.9 | 17.1 | 3.3x |
+| One more default run at the end | 4.9 | | |
+
+**The result is 3.1x (3.11x),** against my fastest default run (5.2). This is the number that counts, not the 3.3x from above.
+
+- **What it means:** "3x on these prompts", on this laptop with one RAM stick. It does not mean "always at least 3x": with other prompts, it could be between 2.8x and 4.6x.
+- **By type of text:** 2.75x for facts, 2.8x for stories, 2.95x for summaries, 4.4x for code and 5.7x for school maths. 9 of 20 prompts are below 3x.
+- My own 5 prompts got 2.7x, the 15 from public test sets 3.2x.
+- With reading the prompt included, whole answers come 2.9 times as fast.
+- **The answers stay as good, as far as my checks can see.** The big model read all the new texts again and found 2 clearly wrong tokens in about 28,000. My limit was 1 in 10,000.
+- The default runs lie within 7% of each other (my limit is 20%). All numbers were calculated again from the raw data by an independent check, with the same result.
+- I had expected 3.35x. Before this test, I had timed 13 setups on my other prompts, and only this one on the new ones.
+
+### An earlier try
+
 **An earlier session** (26 to 28 December) gave 3.2x over three rounds, but its five default runs were 27% apart, so I do not count it. It also showed that my copy with all changes switched off writes as fast as the official version, and that the newest and the previous version of my changes are too close to tell apart (one run of the previous one).
 
 ### What others got
@@ -125,7 +148,7 @@ Both were faster than the default in all three rounds and on all 20 prompts. Whi
 
 ## My changes, one by one
 
-These are changes to llama.cpp itself. Together with the helper, they get [3.3x in whole answers](#with-my-own-changes). How much each one adds there is not measured, so the numbers here come from single steps. The graphics chip calculates correctly with them in every check so far.
+These are changes to llama.cpp itself. Together with the helper, they write [3.1 times as fast](#the-final-check-20-new-prompts). How much each one adds there is not measured, so the numbers here come from single steps. The graphics chip calculates correctly with them in every check so far.
 
 - **A new graphics program for the warm laptop.** When the RAM is slow, it matters how the graphics chip reads. The new program works on eight rows of the model's tables together and reads from fewer places at the same time. In a test outside of llama.cpp, the RAM then delivered 27 to 29 instead of 23 GB per second, and the main calculation took 16% less time than with my best program so far, two times out of two. It should also make it cheap to check more than 7 guesses. It is now part of my own copy of llama.cpp. A first test there, with single steps on the warm laptop, went well too.
 - **Checking guesses faster.** The graphics chip now works on two rows of the model's tables at a time, in larger groups. Checking 7 guesses then takes 178 instead of 194 milliseconds, 8% less, in 4 of 4 repeats. It extends a patch from the yoga-ai project.
@@ -164,7 +187,8 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 
 ## What I do not know yet
 
-- **Does my own build get 3x on other prompts, too?** The 3.3x come from the 20 prompts that I also used to choose my changes. The test with 20 new ones comes next.
+- **How fast is it with your prompts?** Code and maths gain a lot more than stories and facts. My 3.1x is the middle of one mix of 20 prompts, and another mix gives another number.
+- **What about single long answers?** Each answer had up to 256 tokens. I have not timed longer ones.
 - **Are the answers really as good as before?** In my two checks, yes: my own build got the same 46 of 48 questions right as the default, and the big model found only 1 clearly wrong token in about 28,000 when it read the long texts again. But such checks can miss rare mistakes: a setup that spoils one answer in ten would be caught in 95% of cases (calculated).
 - **How much would a cooler laptop help?** Heat slows the RAM, that is shown. Whether less heat makes long texts faster in practice is not tested.
 - **Do the prompts make DFlash look better?** Maybe a little. On average over the five types, the public prompts gave DFlash a 9% larger speedup than my own prompts, and MTP 5%. But I have only one prompt of my own per type. 12 of the 15 public ones come from test sets that the makers of DFlash use, too.
@@ -172,15 +196,15 @@ Every test, with its prediction and result: [experiment log](experiments/LEDGER.
 
 ## What comes next
 
-The target is 3x without breaks, with the same model file and equally good answers. On my 20 test prompts, my own build is there. It has also passed both quality checks. Now I have to show the speed with new prompts.
+The target was 3x without breaks, with the same model file and equally good answers. My own build is there, also with new prompts. Now I look for what brings more, and test what is still open.
 
-1. **Test my own build with 20 new prompts** that I have never used.
+1. **Time single long answers,** with 1,000 tokens and more.
 2. **Let the big model check more answers.** It reads them again and looks for words that it clearly would not have written itself. This is done for the long runs with DFlash and DFlux and for the short answers of the first official tests with DFlash and MTP: it found none. In the long texts of my own build, it found 1 clearly wrong token in about 28,000, which is within my limit.
 3. **Cool the laptop from outside,** now that it is clear that heat slows the RAM. The power settings I tried hardly help.
 4. **Compare again with thinking mode on.** The model then writes down its reasoning first. A first count shows that this is easier to guess: 4.5 usable tokens per round at the median. But the whole answer takes longer, and one of 20 ran out of space before it even began.
 5. **Try another kind of model,** MiniCPM5, which uses only a part of itself for each token.
 6. **Test the rest of the basics,** such as processor threads, power mode, several chats at once, the SYCL version of llama.cpp and EAGLE-3, a third ready-made helper. [The plan](results/phase-1/plan.md) for steps 5 and 6 is ready and takes one to two days.
-7. **Repeat the final check** if a later change makes the best setup faster.
+7. **Repeat the final check** with another 20 new prompts, if a later change makes the best setup faster.
 
 More: [plan](experiments/PLAN.md) and [open ideas](experiments/IDEAS.md).
 
@@ -357,12 +381,16 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 
 ### Wednesday, 30 December 2026
 
-**In short:** with the right setting, another model is as good as my usual one, but not better. The day is not over.
+**In short:** I reached my goal: 3.1x without breaks on 20 prompts that I had never used before.
 
 | What I tried | Result | Verdict |
 |---|---|---|
 | MiniCPM5 with at most 20 tokens read at once, on the 48 questions (separate from 3x) | All 48 right. 7.4 right answers per minute, against 7.2 for my usual setup | Did not work |
+| The final check: long texts with 20 new prompts, three rounds in one night | 3.1x (17.1 instead of 5.2 tokens per second). The default runs were within 7% (20% allowed) | Worked |
+| The same, by type of text | About 2.8x for facts, summaries and stories, 5.4x for code and school maths. 9 of 20 prompts are below 3x | Found out |
+| The big model reads the new texts again | 2 clearly wrong tokens in about 28,000. My limit was 1 in 10,000 | Worked |
+| A search for mistakes in this result, by an independent check | Same numbers, no mistake found | Worked |
 
-**Best confirmed speed so far:** short answers 2.4x, long texts 3.3x on my 20 prompts.
+**Best confirmed speed so far:** short answers 2.4x, long texts 3.1x on 20 new prompts.
 
-**Next:** the same speed test with 20 new prompts.
+**Next:** single long answers, and new ideas for more speed.

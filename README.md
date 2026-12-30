@@ -334,7 +334,7 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 
 ### Tuesday, 29 December 2026
 
-**In short:** the long-text test with my changes ran from start to end and is stable this time: 3.3x on my 20 prompts. My build also passed the full quality test. The day is not over.
+**In short:** the long-text test with my changes ran from start to end and is stable this time: 3.3x on my 20 prompts. My build also passed the full quality test.
 
 | What I tried | Result | Verdict |
 |---|---|---|
@@ -348,6 +348,7 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 | Two other models, judged by right answers per minute (separate from 3x) | 0.62x and 1.24x of my usual setup, and the faster one was right less often | Did not work |
 | Long input: a simple search picks the part that matters first (separate from 3x) | An answer of 256 tokens after 29 instead of 60 seconds | Worked |
 | Why one of the other models, MiniCPM5, starts so slowly (separate from 3x) | More than 20 tokens at once are read in a slow way. With at most 20, a short question takes 1.3 instead of 5.7 seconds | Found out |
+| MiniCPM5 again, with at most 20 tokens at once (separate from 3x) | All 48 questions right. The other half of the comparison was cut off, so it starts afresh | Not clear yet |
 
 **Best confirmed speed so far:** short answers 2.4x, long texts 3.3x on my 20 prompts.
 

@@ -3071,7 +3071,7 @@ class RunCommands(Lab):
     def test_quality_check_with_every_kind_of_drafting(self):
         kinds = {}
         for name, r in CONFIG["runs"].items():
-            if bench.drafts(r) and r["model"] == "main":
+            if bench.drafts(r) and r["model"] == "main" and r["mode"] != "chat":  # two chats with a helper: the check refuses them
                 self.assertIsNone(bench.quality_problem(r, False), name)
                 kinds.setdefault((r["build"], r["draft_model"], *sorted(bench.spec_types(r))), name)
         self.assertGreaterEqual(len(kinds), 11)

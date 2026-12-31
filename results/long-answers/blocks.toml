@@ -1,0 +1,28 @@
+# Longer answers, for results\phase-1\session.py. Reasons, commands and limits: plan.md. The words mean the same as in results\phase-1\blocks.toml.
+# server-default comes once more at the end by itself, so the list does not name it last.
+
+title = "The own engine with answers of up to 1,024 tokens"
+task = "Longer answers, please keep the laptop quiet (results\\long-answers\\plan.md)"
+intro = """The plan, with the prediction and limits: [plan.md](plan.md).
+
+**One RAM stick, tuning prompts, thinking off, one round: indicative only.** "Change" is always better above 1.00x."""
+
+[[block]]
+id = "long"
+title = "Continuous writing, answers of up to 1,024 tokens"
+ledger = ["E153"]
+kind = "headline"
+rule = "see plan.md"
+runs = [
+    { run = "server-default+long20", vs = "", min = 58 },
+    { run = "server-p12-dflux-all+long20", min = 58 },
+]
+
+[[block]]
+id = "read-back"
+title = "Reading the longer texts back"
+ledger = ["E153"]
+after = ["long"]
+programs = [
+    { run = "-I -B research/read_back.py count", of = "long", runs = ["server-default+long20", "server-p12-dflux-all+long20"], min = 35 },
+]

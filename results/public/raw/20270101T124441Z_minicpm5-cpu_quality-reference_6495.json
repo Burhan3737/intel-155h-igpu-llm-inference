@@ -1,0 +1,108 @@
+{
+ "run_id": "20270101T124441Z_minicpm5-cpu_quality-reference_6495",
+ "kind": "quality-reference",
+ "session": "20270101T120449Z-quality",
+ "purpose": "benchmark",
+ "runs": [
+  "20270101T123951Z_minicpm5-cpu_quality_8e88",
+  "20270101T124216Z_minicpm5-cpu_quality_5d96"
+ ],
+ "config": {
+  "engine": "llama-server",
+  "build": "llama_cpp",
+  "model": "minicpm5",
+  "draft_model": null,
+  "track": "B",
+  "args": [
+   "-dev",
+   "none"
+  ],
+  "env": {},
+  "mode": "standard",
+  "prompt_set": "standard",
+  "caching": false,
+  "disk_cache": false,
+  "parallel": 1,
+  "fresh_server": false,
+  "guesses": null,
+  "repetitions": 1,
+  "thinking": false,
+  "temperature": 0,
+  "top_p": null,
+  "top_k": null,
+  "min_p": null,
+  "warmup": 1,
+  "context": 8192,
+  "max_tokens": 600,
+  "seed": 42,
+  "rep_delay_s": 5,
+  "headline_warmup_minutes": 5,
+  "headline_minutes": 25,
+  "request_timeout_s": 1800,
+  "request_limit_s": 3600,
+  "load_timeout_s": 600,
+  "start_temp_c": {
+   "TZS0": 52,
+   "TZS1": 45
+  },
+  "start_load_pct": 5,
+  "cooldown_limit_s": 15,
+  "name": "minicpm5-cpu",
+  "row": 13,
+  "base": "minicpm5-default",
+  "note": null,
+  "to_beat": null,
+  "prompts": [
+   "quality/01-arithmetic",
+   "quality/02-average-speed",
+   "quality/03-date",
+   "quality/04-code-output",
+   "quality/05-balanced-brackets",
+   "quality/06-merge-intervals",
+   "quality/07-binary-search",
+   "quality/08-json",
+   "quality/09-sort-words",
+   "quality/10-locker-code"
+  ]
+ },
+ "model": {
+  "name": "minicpm5",
+  "file": "models/gguf/MiniCPM5-15B-A2.5B-Q4_K_M.gguf",
+  "size_bytes": 9115883936,
+  "sha256": "658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523",
+  "source": "https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF",
+  "helper": null,
+  "prompt_prefix": "<|im_start|>user\n",
+  "prompt_suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+ },
+ "counted": [
+  "01-arithmetic",
+  "02-average-speed",
+  "03-date",
+  "04-code-output",
+  "05-balanced-brackets",
+  "06-merge-intervals",
+  "07-binary-search",
+  "09-sort-words",
+  "10-locker-code"
+ ],
+ "dropped": {
+  "08-json": "failed in the reference: wrong content: {\"name\": \"Priya\", \"qty\": 5, \"total\": 28.15}"
+ },
+ "texts": {
+  "01-arithmetic": "17 * 23 = 391  \n468 / 12 = 39  \n391 + 39 = 430\n\n430",
+  "02-average-speed": "We need the average speed for the whole trip:\n\n\\[\n\\text{Average speed}=\\frac{\\text{total distance}}{\\text{total time}}\n\\]\n\nFirst part:\n\n\\[\nt_1=\\frac{180}{60}=3\\text{ h}\n\\]\n\nSecond part:\n\n\\[\nt_2=\\frac{240}{80}=3\\text{ h}\n\\]\n\nTotal distance:\n\n\\[\n180+240=420\\text{ km}\n\\]\n\nTotal time:\n\n\\[\n3+3=6\\text{ h}\n\\]\n\nSo average speed:\n\n\\[\n\\frac{420}{6}=70\\text{ km/h}\n\\]\n\n\\[\n\\boxed{70\\text{ km/h}}\n\\]",
+  "03-date": "Let's go step-by-step.\n\n**Step 1: Start date**  \n27 February 2024.\n\n**Step 2: Check if 2024 is a leap year**  \n2024 is divisible by 4 and not by 100, so it is a leap year.  \nFebruary 2024 has 29 days.\n\n**Step 3: Days remaining in February after the 27th**  \nFrom Feb 27 to Feb 29:  \n- Feb 27 → Feb 28 = 1 day  \n- Feb 28 → Feb 29 = 1 day  \nSo from Feb 27 to end of Feb (Feb 29) is 2 days if we count Feb 28 and Feb 29? Let's be careful.\n\nBetter:  \nIf today is Feb 27, then:\n- Feb 28 is +1 day\n- Feb 29 is +2 days\n\nSo after Feb 27, there are 2 days left in February (Feb 28, Feb 29).\n\n**Step 4: Subtract those days from 100**  \n100 − 2 = 98 days remaining after Feb 29.\n\n**Step 5: Move to March**  \nMarch has 31 days.  \n98 − 31 = 67 days remaining after March 31.\n\n**Step 6: Move to April**  \nApril has 30 days.  \n67 − 30 = 37 days remaining after April 30.\n\n**Step 7: Move to May**  \nMay has 31 days.  \n37 − 31 = 6 days remaining after May 31.\n\n**Step 8: Move to June**  \nWe have 6 days left to add after May 31.  \nJune 1 is +1, June 2 is +2, …, June 6 is +6.\n\nSo the date is June 6, 2024.\n\n**Final check:**  \nFeb 27 + 100 days:  \n- Feb 27 → Feb 29 = 2 days  \n- March = 31 days → total 33 days by Mar 31  \n- April = 30 days → total 63 days by Apr 30  \n- May = 31 days → total 94 days by May 31  \n- Need 100 − 94 = 6 more days → June 6.\n\n**Answer:**  \n\\[\n\\boxed{2024-06-06}\n\\]",
+  "04-code-output": "We need to trace the function step by step.\n\nThe function:\n\n```python\ndef f(xs):\n    out = []\n    for i, x in enumerate(xs):\n        if x % 2 == 0:\n            out.append(x * i)\n        else:\n            out.insert(0, x)\n    return out\n```\n\nInput: `[3, 4, 7, 10, 5]`\n\n---\n\n**Step-by-step:**\n\n- `out = []`\n\n**i=0, x=3**  \n3 is odd → `out.insert(0, 3)`  \n`out = [3]`\n\n**i=1, x=4**  \n4 is even → `out.append(4 * 1)` → append 4  \n`out = [3, 4]`\n\n**i=2, x=7**  \n7 is odd → `out.insert(0, 7)`  \n`out = [7, 3, 4]`\n\n**i=3, x=10**  \n10 is even → `out.append(10 * 3)` → append 30  \n`out = [7, 3, 4, 30]`\n\n**i=4, x=5**  \n5 is odd → `out.insert(0, 5)`  \n`out = [5, 7, 3, 4, 30]`\n\n---\n\nFinal output: `[5, 7, 3, 4, 30]`\n\nSo the program prints:\n\n```\n[5, 7, 3, 4, 30]\n```",
+  "05-balanced-brackets": "```python\ndef is_balanced(s):\n    stack = []\n    pairs = {')': '(', ']': '[', '}': '{'}\n    \n    for char in s:\n        if char in '([{':\n            stack.append(char)\n        elif char in ')]}':\n            if not stack or stack[-1] != pairs[char]:\n                return False\n            stack.pop()\n    \n    return len(stack) == 0\n```",
+  "06-merge-intervals": "```python\ndef merge_intervals(x):\n    if not x:\n        return []\n    \n    # Sort intervals by start time\n    x.sort(key=lambda interval: interval[0])\n    \n    merged = [x[0]]\n    \n    for current in x[1:]:\n        last = merged[-1]\n        # Check if current interval overlaps or touches the last merged interval\n        if current[0] <= last[1]:\n            # Merge them by updating the end time to the maximum of both ends\n            merged[-1] = [last[0], max(last[1], current[1])]\n        else:\n            merged.append(current)\n    \n    return merged\n```",
+  "07-binary-search": "```python\ndef find(a, x):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        m = (lo + hi) // 2\n        if a[m] == x:\n            return m\n        if a[m] < x:\n            lo = m + 1\n        else:\n            hi = m\n    return -1\n```",
+  "08-json": "{\"name\":\"Priya\",\"qty\":5,\"total\":28.15}",
+  "09-sort-words": "fig, kiwi, pear, apple, banana",
+  "10-locker-code": "The locker code is **7Q4-MANGO-58**."
+ },
+ "public_copy": {
+  "original_sha256": "6c18234e9f8df4b145357ad1ee9f746f35c9c80b1a8b758968f3107e8ebf583a",
+  "left_out": "whether somebody was at the laptop and when the lid moved; texts and token numbers of the answers about news articles"
+ }
+}

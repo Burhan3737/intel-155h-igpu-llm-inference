@@ -65,6 +65,51 @@ Warnings of the harness:
 
 - `passes-q4` `5bd3`: the GPU ran below 90% of its normal 1950 MHz in 12% of the time it was busy; usual clock 1950 MHz. Limits: current limit 88%
 
+## Block 13a: MiniCPM5: does it run, and with which settings
+
+E054. Session `20270101T120449Z`, finished 2027-01-01 07:58. Prompts: short.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `minicpm5-default` | `server-default` | writing, tok/s | 1.71x | factual 6.09 → 10.46 (1.71x) | one round, indicative only; 1.72x against its usual speed | +0.4% | 45.9 / 44.9 |  | 0 of 5 |  | another model file |
+|  |  | reading, tok/s | 0.13x | factual 78.22 → 10.40 (0.13x) | one round, indicative only | -0.5% | 45.9 / 44.9 |  |  |  |  |
+| `minicpm5-no-fusion` | `minicpm5-default` | writing, tok/s | 1.71x | factual 10.46 → 17.94 (1.71x) | one round, indicative only |  | 44.9 / 44.9 |  | 0 of 5 | **failed** | **no: wrong answers** |
+|  |  | reading, tok/s | 0.97x | factual 10.40 → 10.06 (0.97x) | one round, indicative only, and inconclusive under 10% |  | 44.9 / 44.9 |  |  |  |  |
+| `minicpm5-no-fusion-ub20` | `minicpm5-no-fusion` | writing, tok/s | 1.00x | factual 17.94 → 17.96 (1.00x) | one round, indicative only, and inconclusive under 10% |  | 44.9 / 43.9 |  | 0 of 5 |  | **yes: reading** |
+|  |  | reading, tok/s | 3.18x | factual 10.06 → 31.94 (3.18x) | one round, indicative only |  | 44.9 / 43.9 |  |  |  |  |
+| `minicpm5-cmoe` | `minicpm5-no-fusion` | writing, tok/s | 0.79x | factual 17.94 → 14.19 (0.79x) | one round, indicative only |  | 44.9 / 50.9 |  | 0 of 5 | **failed** | **no: wrong answers** |
+|  |  | reading, tok/s | 0.98x | factual 10.06 → 9.90 (0.98x) | one round, indicative only, and inconclusive under 10% |  | 44.9 / 50.9 |  |  |  |  |
+| `minicpm5-cpu` | `minicpm5-no-fusion` | writing, tok/s | 1.05x | factual 17.94 → 18.80 (1.05x) | one round, indicative only, and inconclusive under 10% |  | 44.9 / 53.9 |  | 0 of 5 |  | **yes: writing and reading** |
+|  |  | reading, tok/s | 11.55x | factual 10.06 → 116.22 (11.55x) | one round, indicative only |  | 44.9 / 53.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `server-default` | timed | ok | 6 | 43.9 / 45.9 | 18.0 | 1950 | 18430 | 0 of 5 |  |
+| `minicpm5-default` | timed | ok | 6 | 43.9 / 44.9 | 15.9 | 1950 | 15485 | 0 of 5 |  |
+| `minicpm5-no-fusion` | timed | ok | 4 | 43.9 / 44.9 | 17.4 | 1950 | 15502 | 0 of 5 | 1 |
+| `minicpm5-no-fusion-ub20` | timed | ok | 4 | 43.9 / 43.9 | 17.5 | 1950 | 15659 | 0 of 5 |  |
+| `minicpm5-cmoe` | timed | ok | 5 | 43.9 / 50.9 | 34.2 | 1050 | 15323 | 0 of 5 | 1 |
+| `minicpm5-cpu` | timed | ok | 4 | 42.9 / 53.9 | 42.1 | ? | 9311 | 0 of 5 |  |
+| `server-default` | timed | ok | 7 | 42.9 / 45.9 | 17.9 | 1950 | 18464 | 0 of 5 |  |
+| `minicpm5-cpu` | ten questions | ok | | | | | | | |
+| `minicpm5-default` | ten questions | failed: engine error: {'code': 500, 'message': 'Compute error.', 'type': 'server_error'} | 5 | 56.9 / 46.9 | 15.8 | 1950 | 15263 | 0 of 9 | 1 |
+| `minicpm5-no-fusion` | ten questions | ok | 4 | 46.9 / 45.9 | 13.6 | 1950 | 15270 | 0 of 10 | 1 |
+| `minicpm5-cmoe` | ten questions | ok | 5 | 45.9 / 52.9 | 17.8 | 1950 | 15080 | 0 of 10 | 2 |
+
+How long a pass of 4 tokens took in each run, by the engine's log. With slow memory, every pass takes longer:
+
+- `server-default` `a404`: 175.0 ms, normal is 175 (+0.0%)
+- `server-default` `3180`: 175.9 ms, normal is 175 (+0.5%)
+
+Warnings of the harness:
+
+- `minicpm5-no-fusion` `a5a0`: CPU was 36.5% busy before the run
+- `minicpm5-cmoe` `2eed`: the GPU ran below 90% of its normal 1950 MHz in 70% of the time it was busy; usual clock 1050 MHz. Limits: current limit 99%
+- `minicpm5-default` `8359`: started warm: TZS0 60.9 C and TZS1 56.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+- `minicpm5-no-fusion` `0303`: started warm: TZS0 53.9 C and TZS1 46.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+- `minicpm5-cmoe` `44fe`: started warm: TZS0 52.9 C and TZS1 45.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+- `minicpm5-cmoe` `44fe`: the GPU ran below 90% of its normal 1950 MHz in 45% of the time it was busy; usual clock 1950 MHz. Limits: current limit 100%
+
 ## Block C3: The helper in long chats
 
 E114, E071. Session `20270101T071313Z`, finished 2027-01-01 03:07.
@@ -90,3 +135,54 @@ How long a pass of 4 tokens took in each run, by the engine's log. With slow mem
 Warnings of the harness:
 
 - `long-default` `a35d`: the GPU ran below 90% of its normal 1950 MHz in 14% of the time it was busy; usual clock 1950 MHz. Limits: current limit 96%
+
+## Block 9: Several chats at once
+
+E074. Session `20270101T143726Z`, finished 2027-01-01 10:40.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `parallel-2` | `parallel-1` | writing, tok/s | 0.97x | code 6.10 → 5.69 (0.93x), factual 5.91 → 5.69 (0.96x), creative 5.73 → 5.56 (0.97x), reasoning 5.69 → 5.65 (0.99x) | one round, indicative only, and inconclusive under 10% | -1.9% | 48.9 / 48.9 |  | 2 of 20 |  | **yes: all chats together** |
+|  |  | all chats together, tok/s | 1.87x | all chats 5.73 → 10.76 (1.87x) | one round, indicative only; 1.88x against its usual speed | -1.6% | 48.9 / 48.9 |  |  |  |  |
+|  |  | first token, ms | 0.52x | code 1141.63 → 2171.82 (0.53x), factual 1105.45 → 2170.04 (0.51x), creative 1080.40 → 2008.29 (0.54x), reasoning 1153.08 → 2385.22 (0.48x) | one round, indicative only | +0.0% | 48.9 / 48.9 |  |  |  |  |
+| `parallel-4` | `parallel-1` | writing, tok/s | 0.88x | code 6.10 → 5.17 (0.85x), factual 5.91 → 5.16 (0.87x), creative 5.73 → 5.14 (0.90x), reasoning 5.69 → 5.17 (0.91x) | one round, indicative only | -1.9% | 48.9 / 48.9 |  | 2 of 20 | passed | **yes: all chats together** |
+|  |  | all chats together, tok/s | 3.25x | all chats 5.73 → 18.77 (3.25x) | one round, indicative only; 3.28x against its usual speed | -1.6% | 48.9 / 48.9 |  |  |  |  |
+|  |  | first token, ms | 0.24x | code 1141.63 → 4716.75 (0.24x), factual 1105.45 → 4718.07 (0.23x), creative 1080.40 → 4544.81 (0.24x), reasoning 1153.08 → 5041.80 (0.23x) | one round, indicative only | +0.0% | 48.9 / 48.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `parallel-1` | timed | ok | 20 | 43.9 / 48.9 | 17.8 | 1950 | 18459 | 0 of 20 | 1 |
+| `parallel-2` | timed | ok | 12 | 43.9 / 48.9 | 19.0 | 1950 | 18279 | 0 of 20 | 1 |
+| `parallel-4` | timed | ok | 8 | 43.9 / 48.9 | 20.9 | 1950 | 17813 | 0 of 20 | 3 |
+| `parallel-1` | timed | ok | 20 | 43.9 / 48.9 | 17.8 | 1950 | 18511 | 0 of 20 | 1 |
+| `parallel-4` | ten questions | ok | 3 | 48.9 / 48.9 | 20.8 | 1950 | 17328 | 0 of 10 | 1 |
+
+Warnings of the harness:
+
+- `parallel-1` `0e2c`: generation speed fell steadily during the run (all prompts: 1.04 1.02 1.00 0.99 0.98 of the median)
+- `parallel-2` `df2b`: creative measured 3002: nothing was written for 1.1 s in the middle of the answer, against 0.18 s usually. Was the engine compiling, or another program busy?
+- `parallel-4` `2a33`: code measured 1002: nothing was written for 1.2 s in the middle of the answer, against 0.19 s usually. Was the engine compiling, or another program busy?
+- `parallel-4` `2a33`: creative measured 3002: nothing was written for 1.2 s in the middle of the answer, against 0.19 s usually. Was the engine compiling, or another program busy?
+- `parallel-4` `2a33`: creative measured 3003: nothing was written for 1.6 s in the middle of the answer, against 0.19 s usually. Was the engine compiling, or another program busy?
+- `parallel-1` `4a4c`: generation speed fell steadily during the run (all prompts: 1.05 1.01 1.00 0.99 0.99 of the median)
+- `parallel-4` `7068`: started warm: TZS0 54.9 C and TZS1 48.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+
+## Block 19b: The 3-bit file in continuous writing
+
+E068. Session `20270101T125853Z`, finished 2027-01-01 09:36. Continuous writing.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `server-q3` | `server-default` | writing, tok/s | 1.13x | code 1.13x, factual 1.13x, summary 1.14x, creative 1.13x, reasoning 1.14x, own prompts 1.13x, public prompts 1.13x | one round, indicative only | -2.2% | 48.9 / 48.9 |  | 0 of 34 |  | another model file |
+|  |  | whole answers, tok/s | 1.13x | code 1.13x, factual 1.13x, summary 1.13x, creative 1.13x, reasoning 1.14x, own prompts 1.12x, public prompts 1.13x | one round, indicative only | -2.1% | 48.9 / 48.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `server-default` | headline | ok | 32 | 43.9 / 48.9 | 17.7 | 1950 | 18305 | 0 of 34 |  |
+| `server-q3` | headline | ok | 33 | 43.9 / 48.9 | 19.8 | 1950 | 19320 | 0 of 39 |  |
+| `server-default` | headline | ok | 33 | 43.9 / 48.9 | 17.6 | 1950 | 18503 | 0 of 33 |  |
+
+How long a pass of 4 tokens took in each run, by the engine's log. With slow memory, every pass takes longer:
+
+- `server-default` `fe2a`: 173.7 ms, normal is 175 (-0.7%)
+- `server-default` `7988`: 175.6 ms, normal is 175 (+0.3%)

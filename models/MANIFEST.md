@@ -69,6 +69,19 @@ Downloaded 2026-12-24 from Hugging Face over HTTPS, without an account, pinned t
 - Revision: `e7308df4309d7025eef868718d8b69dedf4322ba`
 - SHA-256: `b4381f2af108206a02b846d9154580b4ef515edafc1d2691f39b76e275396c26`
 
+## Qwen4-35B-A3B (test row 14)
+
+Downloaded on 1 January 2027 in the same way. **2 of 2 files match on size and SHA-256,** 30,881,001,760 bytes, in `models/gguf/Qwen4-35B-A3B-UD-Q3_K_XL/`. Apache 2.0. Not loaded yet.
+- Repo: [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), folder `UD-Q3_K_XL`
+- Revision: `3260a77d6f04ad2a5b227b1915b6a1d148140fad`
+
+| File | Role | Bytes | SHA-256 |
+|---|---|---:|---|
+| `Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf` | Weights, in RAM | 19,360,743,520 | `8f74f0d5a9dda914c5dc2046249002d529cdbb84155559514921779d68b61810` |
+| `Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf` | Lookup table, can stay on the SSD | 11,520,258,240 | `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4` |
+
+llama.cpp gets the first file and finds the second by its name, so both stay in one folder. Settings and risks: `research/models.md`, section c.
+
 ## OpenVINO model and DFlash source (test row 15)
 
 Hugging Face publishes a SHA-256 only for large files. For small ones it gives the git blob ID (SHA-1 of the content with a short header), which was compared instead.

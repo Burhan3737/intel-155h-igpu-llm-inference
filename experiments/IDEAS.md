@@ -157,7 +157,7 @@ Details, sources and correctness tests: `research\engine-level-tweaks.md`, secti
 | Row | Idea | Expected effect | Cost | Status |
 |---|---|---|---|---|
 | 12 | Compress some layers harder | Calculated limit rises from 8.2 to at most 9.3 tok/s, with less precision | M | Needs a 17.9 GB source file |
-| 14 | Qwen4-35B-A3B (30.9 GB) | Calculated limit about 14 tok/s, better quality scores | M | **Allowed since 1 January 2027:** MiniCPM5 wrote 18.8 tok/s on the processor and 17.9 on the GPU (E054), at least 11.6 needed. Same `GGML_VK_DISABLE_FUSION=1` check as row 13 |
+| 14 | Qwen4-35B-A3B (30.9 GB) | Calculated limit about 14 tok/s, better quality scores | M | **Allowed since 1 January 2027:** MiniCPM5 wrote 18.8 tok/s on the processor and 17.9 on the GPU (E054), at least 11.6 needed. Files downloaded and checked. Same `GGML_VK_DISABLE_FUSION=1` check as row 13 |
 
 ## New angles
 

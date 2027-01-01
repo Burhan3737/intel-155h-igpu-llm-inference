@@ -270,5 +270,5 @@ Also left out: `--prio -1` and running only on the two low-power cores. Both bel
 
 - **Row 4:** only by hand, see above.
 - **Row 27 with a helper on the processor:** nobody has checked yet whether it loads. The two checks are planned in [openvino-prep.md](../openvino-prep.md) and come first.
-- **Row 14:** waits for row 13, see the limit above.
+- **Row 14:** the limit above is reached (E054, 1 January 2027), and the files are there. It still needs entries in the harness, a block and a prediction.
 - **DFlux in the other blocks:** if it becomes the main helper (E047), blocks 5a, 6, 16 and 20-cpu still use DFlash. They would need new entries.

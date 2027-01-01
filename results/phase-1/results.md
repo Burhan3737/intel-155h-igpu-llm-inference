@@ -167,13 +167,63 @@ Warnings of the harness:
 - `parallel-1` `4a4c`: generation speed fell steadily during the run (all prompts: 1.05 1.01 1.00 0.99 0.99 of the median)
 - `parallel-4` `7068`: started warm: TZS0 54.9 C and TZS1 48.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
 
+## Block 25: SYCL build; the ten questions for 3 and 6 bits
+
+E067, E068. Session `20270101T154154Z`, finished 2027-01-01 11:20.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `bench-sycl` | `bench-default` | writing, tok/s | 1.01x | tg128 6.12 → 6.18 (1.01x) | one round, indicative only, and inconclusive under 10% | +0.5% | 46.9 / 51.9 |  |  |  | no |
+|  |  | reading, tok/s | 1.01x | pp512 143.63 → 138.91 (0.97x), pp2048 132.50 → 138.46 (1.04x) | one round, indicative only, and inconclusive under 10% | +0.0% | 46.9 / 51.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `bench-default` | timed | ok | 5 | 43.9 / 46.9 | 21.0 | 1950 | 18368 | 0 of 15 |  |
+| `bench-sycl` | timed | ok | 6 | 43.9 / 51.9 | 32.5 | 1950 | 13564 | 0 of 15 |  |
+| `bench-default` | timed | ok | 6 | 43.9 / 46.9 | 20.9 | 1950 | 18380 | 0 of 15 |  |
+| `server-sycl` | ten questions | ok | 7 | 47.9 / 52.9 | 25.6 | 1950 | 13539 | 0 of 10 | 1 |
+| `server-q3` | ten questions | ok | 6 | 51.9 / 48.9 | 20.1 | 1950 | 19363 | 0 of 9 | 1 |
+| `server-q6` | ten questions | ok | 8 | 49.9 / 46.9 | 17.5 | 1950 | 16746 | 0 of 10 | 1 |
+
+Warnings of the harness:
+
+- `server-sycl` `d22a`: started warm: TZS0 53.9 C and TZS1 47.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+- `server-q3` `5d02`: started warm: TZS0 57.9 C and TZS1 51.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+- `server-q6` `d5d7`: started warm: TZS0 56.9 C and TZS1 49.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+
+## Block 8: Picking tokens on the GPU
+
+E062. Session `20270101T162056Z`, finished 2027-01-01 11:47. Prompts: short.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `server-backend-sampling` | `server-default` | writing, tok/s | 1.00x | factual 6.10 → 6.12 (1.00x) | one round, indicative only, and inconclusive under 10% | -0.2% | 46.9 / 46.9 |  | 5 of 5 | passed | no |
+|  |  | reading, tok/s | 0.99x | factual 78.47 → 77.98 (0.99x) | one round, indicative only, and inconclusive under 10% | +0.1% | 46.9 / 46.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `server-default` | timed | ok | 6 | 43.9 / 46.9 | 17.8 | 1950 | 18786 | 0 of 5 |  |
+| `server-backend-sampling` | timed | ok | 7 | 43.9 / 46.9 | 17.9 | 1950 | 18647 | 0 of 5 |  |
+| `server-default` | timed | ok | 7 | 43.9 / 46.9 | 17.9 | 1950 | 18661 | 0 of 5 |  |
+| `server-backend-sampling` | ten questions | ok | 7 | 47.9 / 48.9 | 17.9 | 1950 | 18484 | 0 of 10 | 1 |
+
+How long a pass of 4 tokens took in each run, by the engine's log. With slow memory, every pass takes longer:
+
+- `server-default` `38e5`: 173.6 ms, normal is 175 (-0.8%)
+- `server-backend-sampling` `6c61`: 175.0 ms, normal is 178.9 (-2.2%)
+- `server-default` `6e7c`: 176.5 ms, normal is 175 (+0.9%)
+
+Warnings of the harness:
+
+- `server-backend-sampling` `41c7`: started warm: TZS0 53.9 C and TZS1 47.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
+
 ## Block 19b: The 3-bit file in continuous writing
 
 E068. Session `20270101T125853Z`, finished 2027-01-01 09:36. Continuous writing.
 
 | Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `server-q3` | `server-default` | writing, tok/s | 1.13x | code 1.13x, factual 1.13x, summary 1.14x, creative 1.13x, reasoning 1.14x, own prompts 1.13x, public prompts 1.13x | one round, indicative only | -2.2% | 48.9 / 48.9 |  | 0 of 34 |  | another model file |
+| `server-q3` | `server-default` | writing, tok/s | 1.13x | code 1.13x, factual 1.13x, summary 1.14x, creative 1.13x, reasoning 1.14x, own prompts 1.13x, public prompts 1.13x | one round, indicative only | -2.2% | 48.9 / 48.9 |  | 0 of 34 | passed | another model file |
 |  |  | whole answers, tok/s | 1.13x | code 1.13x, factual 1.13x, summary 1.13x, creative 1.13x, reasoning 1.14x, own prompts 1.12x, public prompts 1.13x | one round, indicative only | -2.1% | 48.9 / 48.9 |  |  |  |  |
 
 | Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |

@@ -97,7 +97,7 @@ TESTS = {
         ("as it is", 12, None), ('"Maximum Battery Life"', 12, "battery life"), ("as it is", 12, None),
         ('"Maximum Battery Life" again', 12, "battery life"), ("as it is", 12, None)]),
     # Programs cannot change this mode, so somebody presses Fn+Q. It begins with the mode that is tested, and judge_lenovo() turns the comparison around
-    "lenovo": ("server-igpu-dflux", "round", [("Extreme Performance", 12, None), ("automatic", 12, "automatic"), ("Extreme Performance again", 12, None)]),
+    "lenovo": ("server-default", "token", [("Extreme Performance", 12, None), ("automatic", 12, "automatic"), ("Extreme Performance again", 12, None)]),
     "clock": ("server-igpu-dflux", "round", [("as it is", 6, None), ("at most 1,400 MHz", 6, 1400), ("as it is", 6, None), ("at most 1,000 MHz", 6, 1000),
                                              ("as it is", 6, None)])}
 CHIP = "chip", "chip-long"
@@ -822,7 +822,7 @@ def judge_lenovo(last):
     new = {k: (first[k] + again[k]) / 2 for k in ("ms", "gbs", "slow", "chip_w", "gpu_mhz", "tzs0_c", "tzs1_c")}
     gain, apart = 100 * (1 - new["ms"] / old["ms"]), 100 * abs(first["ms"] / again["ms"] - 1)
     word = "A RUN OF ITS OWN" if gain >= 5 else "OPEN" if gain >= 3 else "NOISE" if gain > -3 else "SLOWER"
-    return [f"- **{word}:** with \"Extreme Performance\", {new['ms']:.0f} instead of {old['ms']:.0f} ms per round, so {abs(gain):.1f}% "
+    return [f"- **{word}:** with \"Extreme Performance\", {new['ms']:.0f} instead of {old['ms']:.0f} ms per token, so {abs(gain):.1f}% "
             f"{'shorter' if gain > 0 else 'longer'}. RAM {new['gbs']:.1f} instead of {old['gbs']:.1f} GB/s, slow readings {new['slow']:.0f} instead of "
             f"{old['slow']:.0f}%, chip {new['chip_w']:.1f} instead of {old['chip_w']:.1f} W, graphics unit {new['gpu_mhz']:.0f} instead of "
             f"{old['gpu_mhz']:.0f} MHz, TZS0 {new['tzs0_c']:.1f} instead of {old['tzs0_c']:.1f} °C, TZS1 {new['tzs1_c']:.1f} instead of "

@@ -472,6 +472,8 @@ server-dflash-log        = { row = 11, base = "server-igpu-dflash", prompt_set =
 minicpm5-default    = { row = 13, base = "server-default", model = "minicpm5", track = "B" }
 minicpm5-cpu        = { row = 13, base = "minicpm5-default", add = ["-dev", "none"] }
 minicpm5-no-fusion  = { row = 13, base = "minicpm5-default", env = { GGML_VK_DISABLE_FUSION = "1" } }
+# E151: above 20 tokens per pass, llama.cpp reads this model in a slow way
+minicpm5-no-fusion-ub20 = { row = 13, base = "minicpm5-no-fusion", add = ["-ub", "20"] }
 minicpm5-cmoe       = { row = 13, base = "minicpm5-default", add = ["-cmoe"] }
 
 # Row 15: OpenVINO's own server, another engine with a converted model file. So these runs compare engines and never count toward

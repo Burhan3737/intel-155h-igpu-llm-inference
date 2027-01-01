@@ -61,7 +61,7 @@ Every block is a session of its own, with its baseline first and last. Runs are 
 |---|---|---|---|---|---|---|
 | 19 | Single passes with the 4-bit, 3-bit and 6-bit file | E111 |  | 7: **`passes-q4`**, `passes-q3`, `passes-q6`; all of it 2 times, every second time with the others in reverse order |  | 36 |
 | 25-passes | Single passes with the SYCL build | E115 |  | 4: **`passes-q4`**, `passes-sycl`, `passes-sycl-no-opt` |  | 30 |
-| 13a | MiniCPM5: does it run, and with which settings | E054 | short | 6: **`server-default`**, `minicpm5-default`†, `minicpm5-no-fusion`† (against `minicpm5-default`), `minicpm5-cmoe`† (against `minicpm5-no-fusion`), `minicpm5-cpu`† (against `minicpm5-no-fusion`) | 5 | 61 |
+| 13a | MiniCPM5: does it run, and with which settings | E054 | short | 7: **`server-default`**, `minicpm5-default`†, `minicpm5-no-fusion`† (against `minicpm5-default`), `minicpm5-no-fusion-ub20` (against `minicpm5-no-fusion`), `minicpm5-cmoe`† (against `minicpm5-no-fusion`), `minicpm5-cpu`† (against `minicpm5-no-fusion`) | 5 | 66 |
 | C3 | The helper in long chats | E114, E071 |  | 3: **`long-default`**, `long-dflux` |  | 62 |
 | 16 | Prefix caching | E072 |  | 5: **`chat-cache-off`**, `chat-cache-on`, `chat-cache-off-dflash`, `chat-cache-on-dflash` (against `chat-cache-off-dflash`) |  | 66 |
 | 7 | N-gram drafting | E061 |  | 4: **`copying-default`**, `copying-ngram-mod`, `copying-ngram-simple` |  | 64 |
@@ -83,7 +83,7 @@ Every block is a session of its own, with its baseline first and last. Runs are 
 | 22 | Without repacked weights | E069 |  | 3: **`bench-cpu`**, `bench-cpu-no-repack` |  | 32 |
 | 26 | Process priority and waiting threads | E066 |  | 6: **`bench-cpu`**, `bench-cpu-prio1`, `bench-cpu-prio2`, `bench-cpu-blocktime0`, `bench-cpu-blocktime-infinite` |  | 40 |
 | 23 | Loading modes | E073 |  | 6: **`load-gpu`**, `load-gpu-mmap`, `load-gpu-mlock`, `load-gpu-mmap-mlock`, `load-gpu-dio` |  | 29 |
-| **All** | 24 blocks | | | **112** | **22** | **1298, about 22 hours** |
+| **All** | 24 blocks | | | **113** | **22** | **1304, about 22 hours** |
 
 **Why this order:** first what can change the direction of the study (19, 25-passes, 13a), then what readers need most (C3 to 20), then the settings of the graphics unit, and the processor last. By days: 19 to 13a on 25 December, about two hours. C3 to 20 on 26 December, about seven hours. The rest on the days after, about 13 hours, with row 4 as soon as a person is there for 75 minutes. E101 comes at the very end, because it can leave the laptop slow. Block 29 follows the count for E048.
 

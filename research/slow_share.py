@@ -66,7 +66,7 @@ def series(rec):
     reps = rec["repetitions"]
     zero = when(reps[0]["started_utc"]) - (reps[0].get("t_start_s") or 0)
     spans = [(when(x["started_utc"]) + (x["ttft_ms"] or 0) / 1000 + .2, when(x["started_utc"]) + x["wall_ms"] / 1000 - .2,
-              x["gen_tokens"] - 1 - (x.get("draft_accepted") or 0), x["gen_ms"], x["prompt"]) for x in reps if x["gen_tokens"] > 30]
+              x["gen_tokens"] - 1 - (x.get("draft_accepted") or 0), x["gen_ms"], x["prompt"]) for x in reps if (x.get("gen_tokens") or 0) > 30]  # tests of single passes write nothing
     s = np.array([(zero + x["t_s"], x.get("package_w") or np.nan, (x.get("thermal_c") or {}).get("TZS0") or np.nan,
                    (x.get("thermal_c") or {}).get("TZS1") or np.nan) for x in rec["samples"]], float)
     return zero, spans, s

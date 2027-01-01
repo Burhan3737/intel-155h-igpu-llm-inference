@@ -7,6 +7,8 @@ r"""Does the heat of the chip slow the RAM (E108)? Does less heat bring its spee
     python -B research\heat_test.py cores          E110, second part: the engine on the two low-power cores, 40 to 52 minutes
     python -B research\heat_test.py efficiency     E110, only the power mode "Best power efficiency": 40 to 52 minutes
     python -B research\heat_test.py graphics-plan  E118, needs the approval of the laptop's owner, see below. 5 minutes, or 66 to 79
+    python -B research\heat_test.py lenovo         E154, by hand: Lenovo's mode "Extreme Performance" against "automatic". Somebody has to press Fn+Q
+                                                   twice, when the program asks for it. 40 to 58 minutes
     python -B research\heat_test.py clock-info     what the graphics driver says about its clock. It only reads. A few seconds
     python -B research\heat_test.py chip 0.1       a rehearsal: each phase takes a tenth of its time, and the verdict means nothing. 8 minutes
     python -B research\heat_test.py stop           ends a running test within seconds, from another window
@@ -94,9 +96,12 @@ TESTS = {
     "graphics-plan": ("server-igpu-dflux", "round", [
         ("as it is", 12, None), ('"Maximum Battery Life"', 12, "battery life"), ("as it is", 12, None),
         ('"Maximum Battery Life" again', 12, "battery life"), ("as it is", 12, None)]),
+    # Programs cannot change this mode, so somebody presses Fn+Q. It begins with the mode that is tested, and judge_lenovo() turns the comparison around
+    "lenovo": ("server-igpu-dflux", "round", [("Extreme Performance", 12, None), ("automatic", 12, "automatic"), ("Extreme Performance again", 12, None)]),
     "clock": ("server-igpu-dflux", "round", [("as it is", 6, None), ("at most 1,400 MHz", 6, 1400), ("as it is", 6, None), ("at most 1,000 MHz", 6, 1000),
                                              ("as it is", 6, None)])}
 CHIP = "chip", "chip-long"
+LENOVO_MINUTES, PRESS_S = 58, 240  # the longest run of "lenovo", and how long it waits for somebody to press Fn+Q
 FREE_MHZ = 1500  # with a higher clock than this, the graphics unit has no limit from "clock"
 WARM_PCT, WARM_S = 30, (120, 720)  # the phases begin with so many slow readings in the last 2 minutes, or after 12 minutes at the latest
 LAST_S = 180  # of each phase count
@@ -329,14 +334,14 @@ def hindrance():
             None if winsys.on_ac() else "the charger is not connected")
 
 
-def limit(factor):
+def limit(factor, test=None):
     """How many minutes a test may take at most. A rehearsal gets 20, and it ends by itself after them, like a real test after its own."""
-    return MINUTES if factor >= 1 else 20
+    return (LENOVO_MINUTES if test == "lenovo" else MINUTES) if factor >= 1 else 20
 
 
-def refusal(factor=1):
+def refusal(factor=1, test=None):
     now = dt.datetime.now()
-    end = now + dt.timedelta(minutes=limit(factor))
+    end = now + dt.timedelta(minutes=limit(factor, test))
     if any(now < dt.datetime.combine(day, SCAN[1]) and end > dt.datetime.combine(day, SCAN[0]) for day in (now.date(), end.date())):
         return "it would run between 3:25 and 4:20, when Windows may scan for viruses"
     if others := bench.other_engines():
@@ -357,7 +362,7 @@ class Laptop:
         self.engine, self.heaters, self.programs, self.setting, self.tokens = None, [], {}, None, 0
         self.shared = mmap.mmap(-1, 8, tagname=NAME)
         self.shared[0] = 0
-        emergency = threading.Timer(60 * limit(run.get("factor", 1)), self.give_up)
+        emergency = threading.Timer(60 * limit(run.get("factor", 1), run["test"]), self.give_up)
         emergency.daemon = True
         emergency.start()
         self.job(self.watch)
@@ -511,6 +516,17 @@ class Laptop:
         if setting == "battery life":
             change_plan()
 
+    def wait_for_mode(self, wanted):
+        """Lenovo's mode can only be changed with Fn+Q. The engine goes on writing, and the phase begins after the change."""
+        end = self.now() + PRESS_S
+        if lenovo_mode() != wanted:
+            print(f"  PRESS FN+Q NOW, until the mode is {wanted}", flush=True)
+        while lenovo_mode() != wanted:
+            if self.now() > end:
+                raise Ended(f"nobody changed Lenovo's mode to {wanted}")
+            self.wait(1)
+        print(f"  Lenovo's mode is {wanted}", flush=True)
+
     def phase(self, name, seconds, setting):
         end = self.now() + 40
         while not 10 <= self.tokens <= 150 and self.now() < end:  # so that no prompt is read right after the switch
@@ -521,6 +537,8 @@ class Laptop:
             self.switch(setting)
             while (left := phase["begin"] + seconds - self.now()) > 0.2:
                 self.wait(min(60, left))
+                if self.run["test"] == "lenovo" and (mode := lenovo_mode()) != (setting or "Extreme Performance"):
+                    raise Ended(f"Lenovo's mode changed to {mode} within a phase")
                 if "lenovo" not in phase and self.now() - phase["begin"] >= seconds / 2:
                     phase["lenovo"] = lenovo_mode()
                 w = window(self.log(), self.now() - 60, self.now())
@@ -542,6 +560,8 @@ class Laptop:
             if test != "graphics-plan" or self.look("battery life", factor):
                 self.warm_up(factor)
                 for name, minutes, setting in plan:
+                    if test == "lenovo":
+                        self.wait_for_mode(setting or "Extreme Performance")
                     self.phase(name, 60 * minutes * factor, setting)
         except (Ended, bench.RunError, KeyboardInterrupt) as e:
             self.run["ended_early"] = self.why or str(e) or "Ctrl+C"
@@ -591,11 +611,13 @@ def run_test(test, factor, approved=False):
     if test == "graphics-plan" and not approved:
         raise Ended("not started: this changes a power setting of Windows, and only the owner of the laptop can allow that. The additional argument "
                     "--approved says that this has happened")
-    if why := refusal(factor):
+    if why := refusal(factor, test):
         raise Ended(f"not started: {why}")
     k32.SetErrorMode(0x8003)  # no error windows that wait for a click
-    with bench.engine_lock(f"research\\{NAME} {test}, under {limit(factor)} minutes"):
+    with bench.engine_lock(f"research\\{NAME} {test}, under {limit(factor, test)} minutes"):
         mode = winsys.power()["windows_power_mode"]["name"]
+        if test == "lenovo" and lenovo_mode() != "Extreme Performance":
+            raise Ended(f"not started: Lenovo's mode is {lenovo_mode()} instead of Extreme Performance")
         if not mode.startswith("Balanced"):
             raise Ended(f'not started: the power mode is "{mode}" instead of "Balanced"')
         (setup, _, plan), now, lenovo = TESTS[test], dt.datetime.now().astimezone(), lenovo_mode()
@@ -792,6 +814,21 @@ def judge_settings(last, plan):
     return lines, ", ".join(kinds)
 
 
+def judge_lenovo(last):
+    """E154. Here the phase in the middle is the one without the tested mode, so the comparison goes the other way round than in judge_settings()."""
+    if len(last) < 3:
+        return ["- Nothing to judge, because not all three phases were over"], "NO VERDICT"
+    first, old, again = last
+    new = {k: (first[k] + again[k]) / 2 for k in ("ms", "gbs", "slow", "chip_w", "gpu_mhz", "tzs0_c", "tzs1_c")}
+    gain, apart = 100 * (1 - new["ms"] / old["ms"]), 100 * abs(first["ms"] / again["ms"] - 1)
+    word = "A RUN OF ITS OWN" if gain >= 5 else "OPEN" if gain >= 3 else "NOISE" if gain > -3 else "SLOWER"
+    return [f"- **{word}:** with \"Extreme Performance\", {new['ms']:.0f} instead of {old['ms']:.0f} ms per round, so {abs(gain):.1f}% "
+            f"{'shorter' if gain > 0 else 'longer'}. RAM {new['gbs']:.1f} instead of {old['gbs']:.1f} GB/s, slow readings {new['slow']:.0f} instead of "
+            f"{old['slow']:.0f}%, chip {new['chip_w']:.1f} instead of {old['chip_w']:.1f} W, graphics unit {new['gpu_mhz']:.0f} instead of "
+            f"{old['gpu_mhz']:.0f} MHz, TZS0 {new['tzs0_c']:.1f} instead of {old['tzs0_c']:.1f} °C, TZS1 {new['tzs1_c']:.1f} instead of "
+            f"{old['tzs1_c']:.1f} °C", f"- The two phases with it are {apart:.1f}% apart"], word
+
+
 def ending(log, end):
     """The graphics clock and TZS1 in the last 10 s of a phase, and by how much TZS1 had changed within a minute. It reports whole degrees, so one
     step within this minute is 1 °C, whatever the real change was."""
@@ -828,7 +865,7 @@ def report(log):
         verdict, word = ["**CHANGES NOTHING:** a minute after the change to \"Maximum Battery Life\", the graphics unit still ran at {1:.0f} MHz while "
                          "writing, instead of {0:.0f}. So the test ended after this first look.".format(*look)], "CHANGES NOTHING"
     elif run["test"] not in CHIP:
-        verdict, word = judge_settings(last[:whole], plan)
+        verdict, word = judge_lenovo(last[:whole]) if run["test"] == "lenovo" else judge_settings(last[:whole], plan)
         verdict = [f"**This run is not complete:** {early}", "", *verdict] if early else verdict
         if look:
             verdict.append("- In the first look, the graphics unit ran at {1:.0f} MHz with the setting and at {0:.0f} without it".format(*look))
@@ -843,7 +880,7 @@ def report(log):
             verdict.append(f"- {(p['end'] - p['begin']) / 60:.2g} minutes were too short for phase {n}, {p['name']}: in its last minute, TZS1 still "
                            f"changed by {change:+.1f} °C")
     lines = [f"# Heat test `{run['test']}`, {run['made']}", "", f"`{setup}` wrote without pauses. One RAM stick, lid open, charger connected. A "
-             "diagnosis: no speed from it is a result. Predictions and limits: `experiments/LEDGER.md`, E108, E110, E116 and E118.", "", *verdict, ""]
+             "diagnosis: no speed from it is a result. Predictions and limits: `experiments/LEDGER.md`, E108, E110, E116, E118 and E154.", "", *verdict, ""]
     if run["factor"] != 1:
         lines += [f"**A rehearsal with {100 * run['factor']:.0f}% of the time: the verdict means nothing.**", ""]
     lines += [f"Before the phases, it wrote for {run['warm_up_s']} s. In the last 2 minutes of that, {run['slow_at_start_pct']:.0f}% of the readings "
@@ -890,7 +927,8 @@ CASES = [("chip", (26, 21, 26, 21, 26), 120, "SHOWN, ONE FLOOR"), ("chip", (26, 
          ("chip", (26, 21), 120, "NO VERDICT"), ("chip-long", (26, 22, 25, 19.1, 25), 120, "SHOWN, A SECOND STEP"),
          ("chip-long", (26, 22, 25, 19.8, 25), 120, "SHOWN, A LOWER LEVEL", USUAL, True),
          ("host", (24, 25.8, 24, 24.1, 24), 5, "A RUN OF ITS OWN, NOISE"), ("host", (24, 22.6, 24, 25, 24), 5, "SLOWER, OPEN"),
-         ("host", (24, 25.8, 24, 24.1), 5, "A RUN OF ITS OWN, NO VERDICT"), ("cores", (24, 25, 24), 5, "OPEN"), ("cores", (24, 25.8), 5, "NO VERDICT"),
+         ("host", (24, 25.8, 24, 24.1), 5, "A RUN OF ITS OWN, NO VERDICT"), ("lenovo", (26, 24, 26), 5, "A RUN OF ITS OWN"), ("lenovo", (24, 26, 24), 5, "SLOWER"), ("lenovo", (25, 24.9, 25), 5, "NOISE"),
+         ("lenovo", (25, 24.05, 25), 5, "OPEN"), ("lenovo", (26, 24), 5, "NO VERDICT"), ("cores", (24, 25, 24), 5, "OPEN"), ("cores", (24, 25.8), 5, "NO VERDICT"),
          ("graphics-plan", (24, 25.8, 24, 25.2, 24), 5, "A RUN OF ITS OWN"), ("graphics-plan", (24, 25.8, 24, 24.3, 24), 5, "OPEN"),
          ("graphics-plan", (24, 25.8, 24, 22), 5, "A RUN OF ITS OWN"),
          ("clock", (22, 24.5, 22, 21.1, 22), 60, "A RUN OF ITS OWN, SLOWER", (1950, 1400, 1950, 1000, 1950)),

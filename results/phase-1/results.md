@@ -217,6 +217,39 @@ Warnings of the harness:
 
 - `server-backend-sampling` `41c7`: started warm: TZS0 53.9 C and TZS1 47.9 C, target TZS0 52 C and TZS1 45 C, waited 15 s
 
+## Block 23: Loading modes
+
+E073. Session `20270101T164916Z`, finished 2027-01-01 12:06.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `load-gpu-mmap` | `load-gpu` | start until ready, s | 0.86x | factual 5.17 → 6.05 (0.86x) | one round, indicative only | +0.5% | 44.9 / 45.4 |  | 5 of 5 |  | no |
+|  |  | start until the first token, s | 0.89x | factual 7.21 → 8.09 (0.89x) | one round, indicative only | +0.3% | 44.9 / 45.4 |  |  |  |  |
+| `load-gpu-mlock` | `load-gpu` | start until ready, s | 0.97x | factual 5.17 → 5.34 (0.97x) | one round, indicative only, and inconclusive under 10% | +0.5% | 44.9 / 44.9 |  | 5 of 5 |  | no |
+|  |  | start until the first token, s | 0.98x | factual 7.21 → 7.38 (0.98x) | one round, indicative only, and inconclusive under 10% | +0.3% | 44.9 / 44.9 |  |  |  |  |
+| `load-gpu-mmap-mlock` | `load-gpu` | start until ready, s | 0.73x | factual 5.17 → 7.08 (0.73x) | one round, indicative only | +0.5% | 44.9 / 44.9 |  | 5 of 5 |  | no |
+|  |  | start until the first token, s | 0.79x | factual 7.21 → 9.13 (0.79x) | one round, indicative only | +0.3% | 44.9 / 44.9 |  |  |  |  |
+| `load-gpu-dio` | `load-gpu` | start until ready, s | 0.96x | factual 5.17 → 5.37 (0.96x) | one round, indicative only, and inconclusive under 10% | +0.5% | 44.9 / 43.9 |  | 5 of 5 |  | no |
+|  |  | start until the first token, s | 0.97x | factual 7.21 → 7.41 (0.97x) | one round, indicative only, and inconclusive under 10% | +0.3% | 44.9 / 43.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `load-gpu` | timed | ok | 3 | 42.9 / 44.9 | 21.2 | 1950 | 18732 | 0 of 5 | 1 |
+| `load-gpu-mmap` | timed | ok | 3 | 43.9 / 45.4 | 20.9 | 250 | 14403 | 0 of 5 | 1 |
+| `load-gpu-mlock` | timed | ok | 3 | 42.9 / 44.9 | 21.2 | 1950 | 18659 | 0 of 5 | 1 |
+| `load-gpu-mmap-mlock` | timed | ok | 3 | 42.9 / 44.9 | 26.0 | 1950 | 13786 | 0 of 5 | 1 |
+| `load-gpu-dio` | timed | ok | 3 | 42.9 / 43.9 | 22.0 | 1950 | 18614 | 1 of 5 | 1 |
+| `load-gpu` | timed | ok | 3 | 42.9 / 44.9 | 21.1 | 1125 | 18621 | 0 of 5 | 1 |
+
+Warnings of the harness:
+
+- `load-gpu` `7f6b`: the GPU ran below 90% of its normal 1950 MHz in 31% of the time it was busy; usual clock 1950 MHz. Limits: current limit 75%
+- `load-gpu-mmap` `a830`: the GPU ran below 90% of its normal 1950 MHz in 69% of the time it was busy; usual clock 250 MHz. Limits: current limit 54%
+- `load-gpu-mlock` `9e42`: the GPU ran below 90% of its normal 1950 MHz in 44% of the time it was busy; usual clock 1950 MHz. Limits: current limit 72%
+- `load-gpu-mmap-mlock` `6965`: the GPU ran below 90% of its normal 1950 MHz in 46% of the time it was busy; usual clock 1950 MHz. Limits: current limit 64%
+- `load-gpu-dio` `eeef`: the GPU ran below 90% of its normal 1950 MHz in 36% of the time it was busy; usual clock 1950 MHz. Limits: current limit 64%
+- `load-gpu` `e8b2`: the GPU ran below 90% of its normal 1950 MHz in 50% of the time it was busy; usual clock 1125 MHz. Limits: current limit 61%
+
 ## Block 19b: The 3-bit file in continuous writing
 
 E068. Session `20270101T125853Z`, finished 2027-01-01 09:36. Continuous writing.

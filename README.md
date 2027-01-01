@@ -451,7 +451,7 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 
 ### Friday, 1 January 2027
 
-**In short:** on a cooler laptop, the default gets faster and my version does not, so my gain shrinks. I also tested five basics.
+**In short:** on a cooler laptop, the default gets faster and my version does not, so my gain shrinks. I also tested more of the basics.
 
 | What I tried | Result | Verdict |
 |---|---|---|
@@ -462,6 +462,7 @@ My goal is to make a laptop write long texts 3 times as fast (3x) as llama.cpp w
 | Two and four chats at once, without a helper (separate from 3x) | Together 1.9 and 3.3 times as much text. Each single chat is a bit slower | Worked |
 | The SYCL version of llama.cpp, without a helper | As fast as the normal version | Did not work |
 | Letting the graphics chip pick the next word | No difference | Did not work |
+| Four other ways to load the model file | None starts faster than the default (5.2 seconds) | Did not work |
 
 **Best confirmed speed so far:** short answers 2.4x, long texts 3.1x on 20 new prompts.
 

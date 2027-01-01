@@ -27,6 +27,7 @@ DFlash and MTP are two ready-made helper models. OpenVINO is Intel's software fo
 - For each prompt, I divide the two speeds. The speedup is the middle of these 20 numbers. For DFlash and MTP, I compare with my fastest default round (5.6), so that a slow round cannot make them look better. That is why the speedups are a bit smaller than the speeds in the table suggest.
 - At writing, the graphics chip and the processor are about equally fast. The difference is smaller than the one between my own rounds. Compared with the faster of the two on each prompt, DFlash still gets 2.30x and MTP 2.19x.
 - A helper speeds up writing, not reading. A long prompt is still read at about 130 tokens per second. So with about 1,000 tokens to read first, the whole answer comes 1.6 to 1.9 times as fast with DFlash, not 1.8 to 2.2 times (calculated).
+- **In long chats, a helper brings less.** With 1,000 tokens in the chat, the newer helper DFlux wrote 2.1 times as fast as the default, with 4,000 tokens 1.9 times and with 8,000 tokens 1.5 times. This is one round with one text per length, and without my own changes to llama.cpp.
 - A helper also saves almost half of the energy for each token: about 1.9 joules with DFlash and 1.7 with MTP, instead of 3.4 (calculated, for the chip only, without the RAM).
 
 **The gain depends on the text.** Maths and code are easier to guess than stories:

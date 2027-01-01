@@ -64,3 +64,29 @@ E115. Session `20261231T125122Z`, finished 2026-12-31 08:07.
 Warnings of the harness:
 
 - `passes-q4` `5bd3`: the GPU ran below 90% of its normal 1950 MHz in 12% of the time it was busy; usual clock 1950 MHz. Limits: current limit 88%
+
+## Block C3: The helper in long chats
+
+E114, E071. Session `20270101T071313Z`, finished 2027-01-01 03:07.
+
+| Run | Against | What | Change | Single tests, before → after | Verdict | Baseline drift | TZS1, °C, before / after | Usable tokens per round | Same text | Ten questions | Goes on |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `long-dflux` | `long-default` | writing, tok/s | 1.94x | long/1k 6.04 → 12.68 (2.10x), long/4k 5.95 → 11.52 (1.94x), long/8k 5.82 → 8.64 (1.48x) | one round, indicative only | +0.0% | 47.4 / 48.9 | 3.05, a round costs 1.57 normal tokens | 0 of 9 |  | **yes: writing** |
+|  |  | reading, tok/s | 0.99x | long/1k 132.87 → 131.87 (0.99x), long/4k 117.07 → 116.61 (1.00x), long/8k 98.52 → 97.97 (0.99x) | one round, indicative only, and inconclusive under 10% | +0.1% | 47.4 / 48.9 |  |  |  |  |
+
+| Run | Kind | Result | Minutes | TZS1 at the start / usual, °C | Chip, W | GPU, MHz | Lowest free RAM, MiB | Disturbed answers | Warnings |
+|---|---|---|---|---|---|---|---|---|---|
+| `long-default` | timed | repeat: the lid was closed during the run | 2 | 41.9 / ? | 19.2 | 1950 | 18397 | ? | 1 |
+| `long-default` | timed | ok | 18 | 42.9 / 46.9 | 18.3 | 1950 | 18404 | 0 of 9 |  |
+| `long-dflux` | timed | ok | 15 | 43.9 / 48.9 | 22.2 | 1950 | 16340 | 0 of 9 |  |
+| `long-default` | timed | ok | 19 | 43.9 / 47.9 | 18.4 | 1950 | 17697 | 0 of 9 |  |
+
+How long a pass of 4 tokens took in each run, by the engine's log. With slow memory, every pass takes longer:
+
+- `long-default` `072c`: 178.5 ms, normal is 178.9 (-0.2%)
+- `long-dflux` `8618`: 180.2 ms, normal is 178.9 (+0.8%)
+- `long-default` `c9a4`: 181.3 ms, normal is 178.9 (+1.3%)
+
+Warnings of the harness:
+
+- `long-default` `a35d`: the GPU ran below 90% of its normal 1950 MHz in 14% of the time it was busy; usual clock 1950 MHz. Limits: current limit 96%

@@ -32,7 +32,7 @@
 
 **Timed before:** 13 setups with whole answers, 9 of them in continuous writing, all on the tuning prompts, and many more tests of single passes. This setup was chosen with them, and only this one was timed on these prompts.
 
-**Over the faster of the two references:** the same 3.11x. `server-cpu` was slower than `server-default` in continuous writing (0.90x, E047), so by the rules it did not take part here.
+**Over the faster of the two references:** the same 3.11x. `server-cpu` was slower than `server-default` in continuous writing (0.89x, E047), so by the rules it did not take part here.
 
 **Outside check:** somebody with no part in the runs calculated everything again from the raw answers. Same figures; tokens and times of all 627 requests agree with the engine's log; no cached tokens; same model file, context, settings and order of prompts; no gaps, no loops; harness and plan unchanged since before the start. Not checked: whether the makers of DFlux trained with these public prompts.
 

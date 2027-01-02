@@ -9,7 +9,7 @@ The queue of everything waiting for a measurement. How tests are run: [RULES.md]
 - **Ready** = the runs are defined in `bench\config.toml`. Flags in that file's `untried` list have not been seen working yet.
 - **The order is a choice, not a finding. What is done:** the short first session (E019-E023), the official session (E024-E028, `results\official-session.md`) and the first runs in continuous writing (E047). At the median of the 20 prompts, against `server-default`, with one RAM stick:
   - **Short answers, three rounds:** DFlash (row 5) 2.39x and MTP with a cut word table (row 20) 2.24x, both confirmed. Which of the two is faster stays open. From one round only: DFlux (N11) 2.79x, and llama.cpp's OpenVINO build with DFlash (row 27) 1.25x. `server-cpu` (row 1) gets 1.05x, within the noise.
-  - **Continuous writing, one round (25 December):** DFlux 2.20x, DFlash 2.12x and `server-cpu` 0.90x. **DFlux is the main setup now.**
+  - **Continuous writing, one round (25 December):** DFlux 2.20x, DFlash 2.12x and `server-cpu` 0.90x, against the middle default run. **DFlux is the main setup now.**
 - **What comes next** is a table in [PLAN.md](PLAN.md), with durations. After all that comes the rest of Phase 1, in the order of its [plan](../results/phase-1/plan.md). E040 and E041 need only the official build and come later. E039 waits until several chats at once (row 9) give a reason for P9. H2, H4, H7-H9 and H11-H13 have no place in this order yet.
 - **What others measured, and how far it applies to this laptop:** `research\published-speedups.md`.
 - **Exact flags, defaults and how to measure each Phase 1 row:** `research\phase-1-checklist.md`.
@@ -178,7 +178,7 @@ Ideas from a fresh look at the facts, or our own that no source suggested. **Rou
 | | Short answers, as in the official session | Continuous writing |
 |---|---|---|
 | DFlash today | 2.39x, **measured** (three rounds) | 2.12x, **measured** (one round) |
-| DFlux (N11) today | 2.79x, **measured** (one round) | 2.20x, **measured** (one round) |
+| DFlux (N11) today | 2.79x, **measured** (one round) | 2.20x, **measured** (one round, against the middle default run) |
 | DFlux with P7, P10 and N10 | about 3.2x | about 2.5x |
 | DFlux with P12 instead of P7, and with branches (N25) | Not calculated yet | Not calculated yet. In whole answers, P12 against P7 is inconclusive (E139, 28 December: one run of P7) |
 

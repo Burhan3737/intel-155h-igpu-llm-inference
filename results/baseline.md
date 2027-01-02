@@ -135,6 +135,6 @@ engines\llama.cpp-b13683-vulkan\llama-server.exe -m models/gguf/Qwen3.5-9B-Q4_K_
 | Round 3 | [`20261225T060327Z_server-default_5bd4`](public/raw/20261225T060327Z_server-default_5bd4.json) | [`20261225T070452Z_server-cpu_fdb1`](public/raw/20261225T070452Z_server-cpu_fdb1.json) |
 | At the end | [`20261225T073243Z_server-default_a075`](public/raw/20261225T073243Z_server-default_a075.json) | |
 
-- The links lead to cleaned copies of the records ([what is left out](../README.md#what-is-in-this-repository)). The engine's logs and the answers have the same names in `raw\`.
+- The links lead to cleaned copies of the records ([what is left out](../README.md#files-credits-and-licence)). The engine's logs and the answers have the same names in `raw\`.
 - All setups in tables: [all-runs.md](official-session/all-runs.md). Every prompt of every run: [summary-standard-2.csv](public/summary-standard-2.csv).
 - Runs that must not be quoted: [EXCLUDED_RUNS.md](raw/EXCLUDED_RUNS.md). The older runs are in [summary.csv](summary.csv).

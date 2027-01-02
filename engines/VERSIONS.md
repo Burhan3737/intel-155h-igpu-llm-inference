@@ -5,13 +5,13 @@ Three official Windows x64 builds of the same llama.cpp version (b13683, commit 
 | Build | Directory | Used for | Run on this laptop? |
 |---|---|---|---|
 | Vulkan | `llama.cpp-b13683-vulkan/` | Reference for every test | Yes |
-| SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | **Unfinished:** still warming up after 7 minutes on the clamped CPU (`results\feasibility.md`) |
+| SYCL | `llama.cpp-b13683-sycl/` | Test row 25 | Yes, since 31 December: single passes (E115), then writing, reading and the ten questions (E067, 1 January 2027). The first try had still been warming up after 7 minutes (`results\feasibility.md`) |
 | OpenVINO 2026.5.1 | `llama.cpp-b13683-openvino/` | Test row 27 | Yes, on the GPU and the CPU without drafting. Drafting: `results\openvino-prep.md` |
 | Vulkan with our own DLL | `llama.cpp-b13683-own/` | Test row 11 (E036-E039) | Yes, for short timings of single passes and steps (E036, E037, E084, E085). Its results passed llama.cpp's check of single steps on 25 December, in the second run (E038) |
-| Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | **Only with a small model,** where it did what it should. No speed measured |
+| Vulkan with our own `llama.dll` | `llama.cpp-b13683-word-table/` | Idea N10 | Yes: with the 9B it passed its check of 30,576 tokens (E086, 25 December). No speed measured in this folder |
 | Vulkan with both of our DLLs | `llama.cpp-b13683-both/` | Test row 11, all changes together (E089-E093) | **Yes:** started on 25 December, and it passed the ten questions (25-26 December). Timed in five runs of a session that was closed as unfinished (26 December) |
 | Vulkan with our DLL with shared inputs | `llama.cpp-b13683-shared/` | P12 (E128, E133) | Allowed since 26 December. Only timed in single passes so far, whole answers run in the folder below |
-| Vulkan with shared inputs and our `llama.dll` | `llama.cpp-b13683-both-shared/` | P12 in whole answers (E139) | Yes, since 26 December. No timed run yet |
+| Vulkan with shared inputs and our `llama.dll` | `llama.cpp-b13683-both-shared/` | P12 in whole answers (E139, E148, E150, E153, E155) | **Yes, this is the version behind the 3.11x** (E150). Timed in all five sessions, and it passed the exam (E149) |
 | Vulkan with our DLL for passes over trees | `llama.cpp-b13683-shared-trees/` | N25 | For diagnoses only, not for the harness |
 | Vulkan with our DLL for trees and our `llama.dll` | `llama.cpp-b13683-branches/` | N25, N19 (E140, E141) | For diagnoses only, not for the harness |
 | OpenVINO Model Server 2026.5.1 | `ovms-2026.5.1/ovms/` | Test row 15 | See `results\openvino-prep.md` |
@@ -82,7 +82,7 @@ Built on 24 December 2026 from 14:27:48 to 14:34:27 (6.6 minutes) with `engines\
 
 ## Our own llama.dll
 
-Built on 24 December 2026 from 21:40:00 to 21:45:10 (5.2 minutes, 4.3 of them compiling) with `engines\patches\llama\build.py`, after E046 had passed. It contains patch 0004: with the switch `LLAMA_WORD_TABLE`, a small copy of the word table finds the best tokens (`research\word-table.md`). **Its speed is unknown, and it has not run with the 9B yet.**
+Built on 24 December 2026 from 21:40:00 to 21:45:10 (5.2 minutes, 4.3 of them compiling) with `engines\patches\llama\build.py`, after E046 had passed. It contains patch 0004: with the switch `LLAMA_WORD_TABLE`, a small copy of the word table finds the best tokens (`research\word-table.md`). **It has passed its check with the 9B** (E086, 25 December: 30,576 tokens, none lost). Alone, it was never timed.
 
 | File in `engines\` | Bytes | SHA-256 |
 |---|---|---|
@@ -111,7 +111,7 @@ Put together on 25 December 2026, without building anything, for the runs in `re
 
 - **What is ours:** these two files, with patches 0001-0004. Compared file by file with the official Vulkan folder, the other 51 of the 53 files have the same hashes.
 - **The word table** is not in this folder: `models\gguf\word-table.gguf`, see `models\MANIFEST.md`.
-- **Not started yet,** so it is unknown whether the two files work together.
+- **The two files work together:** it started on 25 December and passed the ten questions.
 
 ## Our DLL with shared inputs (P12)
 
@@ -176,5 +176,5 @@ This is the source of our own `ggml-vulkan.dll` and `llama.dll`, downloaded on 2
 - **Checked, first two:** GitHub publishes no hash for these archives. Instead, every unpacked file was compared with the commit in the GitHub API: all 5,328 files of llama.cpp and all 89 of the headers are identical. It is the commit that the three official builds above report.
 - **Unpacked, ready for a build without internet:** `llama.cpp-b13683\src\`, `vulkan-headers-1.4.357\src\` and `shaderc-2026.4\src\`. The last three packages are unpacked in its `third_party\` folder, where `-DGGML_VULKAN_SHADERC_SOURCE_DIR=<path>\shaderc-2026.4\src` expects them.
 - **Keep these folders unchanged.** Apply patches from `engines\patches\` to a copy.
-- **Our own files:** `engines\patches\` holds three patches, the build script `build.cmd`, the test runner `passes.py` with its own tests in `test_passes.py`, and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. Five more patches in `engines\patches\llama\` change `llama.dll` instead: 0004 (idea N10), and on top of it 0005 (N16), 0006 (N20), 0007 (N19) and 0008 (N21, part a). They have their own script, `engines\patches\llama\build.py`; `build.cmd` neither applies nor builds them.
+- **Our own files:** `engines\patches\` holds patches 0001 to 0003, the build script `build.cmd`, the test runner `passes.py` with its own tests in `test_passes.py`, and `ram_read.py`, which measures the speed of the RAM without a build (it uses the Python of `ov-export/`, because that one has numpy). `engines\src\ram-read\` holds the same RAM test for a compiler. Five more patches in `engines\patches\llama\` change `llama.dll` instead: 0004 (idea N10), and on top of it 0005 (N16), 0006 (N20), 0007 (N19) and 0008 (N21, part a). They have their own script, `engines\patches\llama\build.py`; `build.cmd` neither applies nor builds them. Patches 0009 to 0014 lie in `engines\patches\branches\`, with their own `build.py`. Which file holds which patch: [list of the patches](patches/README.md).
 - **After another build,** replace the hash of the DLL above. `build.cmd` prints the new one.

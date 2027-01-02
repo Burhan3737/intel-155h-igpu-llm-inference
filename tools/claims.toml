@@ -1,0 +1,1399 @@
+# The facts that the public pages take from the measured results. tools/check_claims.py reads this list.
+# The sources win: experiments/LEDGER.md, the evaluation.md files and the generated results.md files.
+#
+# [[claim]]         id       name, used with --checked (for a claim from the ledger, --checked takes the row, such as E150)
+#                   source   file that the fact comes from; for the ledger also row = "E150"
+#                   says     text that the source (or the result or verdict of the row) has to contain
+#                   pages    for each page the texts that have to stand there
+# [[exception]]     a figure in README.md that is no result (version, size, date, command option, limit or setting),
+#                   and times = how often its text stands there, if not once
+# [[not_on_pages]]  ledger rows with a result that no page has to name, and why
+# [checked]         at the end, written by check_claims.py: the fingerprint of each source, ledger row and detail page
+
+[[claim]]
+id = "final-official"
+source = "results/final-check/evaluation.md"
+says = "**The official figure is 3.11x** in continuous writing"
+[claim.pages]
+"README.md" = [
+    "writing 3.1 times as fast",
+    "3.11 times as fast.**",
+    "| **Median of all 20 prompts** | **3.11x** |",
+    "what each change adds to the 3.11x is not measured",
+    "**The 3.1x version is not a ready recipe yet.**",
+    "The 3.11x comes from 20 others",
+    "## Other findings, not part of the 3.1x",
+]
+"results/README.md" = [
+    "**3.11x, the result that counts**",
+    "**The result is 3.11x,**",
+    "The one that counts is the 3.11x from the new prompts.",
+    "The 3.11x belongs to the usual mode",
+    "The result that counts stays 3.11x.",
+    "**None of this is part of the 3.11x.**",
+]
+"engines/patches/README.md" = [
+    "write [3.11 times as fast",
+    "What one change adds to the 3.11x is not known.",
+    "## Switched on in the 3.11x version",
+    "Why it does nothing in the 3.11x version",
+    "## Written, but not in the 3.11x version",
+    "**Whole answers:** the 3.11x version",
+]
+
+[[claim]]
+id = "final-speeds"
+source = "experiments/LEDGER.md"
+row = "E150"
+says = "Default 5.16, 4.88, 4.95, 4.89 tok/s (within 7%), P12 17.12, 17.14, 17.15"
+[claim.pages]
+"README.md" = [
+    "**Result: 17.1 instead of 5.2 tokens per second",
+    "It is not the same as 17.1 divided by 5.2.",
+]
+"results/README.md" = [
+    """
+| Round | Default | With the helper DFlux and my changes | Speedup in this round |
+|---|---|---|---|
+| 1 | 5.16 | 17.12 | 3.11x |
+| 2 | 4.88 | 17.14 | 3.29x |
+| 3 | 4.95 | 17.15 | 3.34x |
+| One more default run at the end | 4.89 | | |""",
+    "The default runs lie within 7% of each other",
+]
+"engines/patches/README.md" = [
+    "17.1 instead of 5.2 tokens per second",
+]
+
+[[claim]]
+id = "final-types"
+source = "results/final-check/evaluation.md"
+says = "**By type of text:** code 4.37x, facts 2.75x, summaries 2.95x, creative 2.80x, school maths 5.70x"
+[claim.pages]
+"README.md" = [
+    "| Facts | 2.75x |",
+    "| Stories | 2.80x |",
+    "| Summaries | 2.95x |",
+    "| Code | 4.37x |",
+    "| School maths | 5.70x |",
+]
+"results/README.md" = [
+    "| Facts | 2.75x |",
+    "| Stories and other creative writing | 2.80x |",
+    "| Summaries | 2.95x |",
+    "| Code | 4.37x |",
+    "| School maths | 5.70x |",
+]
+
+[[claim]]
+id = "final-range"
+source = "experiments/LEDGER.md"
+row = "E150"
+says = "Range 2.78-4.62x (places, counts), 2.90-3.82x (other prompts drawn)"
+[claim.pages]
+"README.md" = [
+    "**Range:** 2.78x to 4.62x with other prompts",
+]
+"results/README.md" = [
+    "The range is 2.78x to 4.62x, and by another method 2.90x to 3.82x.",
+]
+"engines/patches/README.md" = [
+    "with a range of 2.78x to 4.62x",
+]
+
+[[claim]]
+id = "final-groups"
+source = "results/final-check/evaluation.md"
+says = "The 12 prompts with ordinary text get 2.83x, the 8 with code and maths 5.39x. **9 of 20 prompts are below 3x.**"
+[claim.pages]
+"README.md" = [
+    "9 of my 20 prompts are below 3x.",
+    "2.83x for facts, summaries and stories, 5.39x for code and maths",
+]
+"results/README.md" = [
+    "The 12 prompts with ordinary text got 2.83x, the 8 with code and maths 5.39x.",
+    "9 of 20 prompts are below 3x.",
+]
+
+[[claim]]
+id = "final-own-public"
+source = "results/final-check/evaluation.md"
+says = "The 5 own prompts get 2.73x, the 15 public ones 3.17x"
+[claim.pages]
+"README.md" = [
+    "My own 5 prompts got [2.73x, the 15 public ones 3.17x]",
+]
+"results/README.md" = [
+    "My own 5 prompts got 2.73x, the 15 from public test sets 3.17x.",
+]
+
+[[claim]]
+id = "final-whole"
+source = "results/final-check/evaluation.md"
+says = "In whole answers, with the reading of the prompt, it is 2.87x."
+[claim.pages]
+"README.md" = [
+    "whole answers come [2.87 times as fast]",
+]
+"results/README.md" = [
+    "whole answers come 2.87 times as fast.",
+]
+
+[[claim]]
+id = "final-read-back"
+source = "results/final-check/evaluation.md"
+says = "2 clearly wrong tokens in 27,891 (0.7 per 10,000, limit 1.0); the default has none in 9,108"
+[claim.pages]
+"README.md" = [
+    "found [2 clearly wrong tokens in 27,891]",
+]
+"results/README.md" = [
+    """
+| Check | Default | Helpers in the official llama.cpp | Helper with my changes |
+|---|---|---|---|
+| **48 questions** with a clear answer (E146, E149) | 46 right | DFlash, MTP and DFlux: the same 46 right | The same 46 right |
+| **Reading back:** clearly wrong tokens in the long texts | 0 in 8,750 (E047), 0 in 9,006 (E148), 0 in 9,108 (E150) | DFlash 0 in 17,952, DFlux 0 in 19,375 (E047) | 1 in 27,898 (E139), 1 in 28,154 (E148), 1 in 48,977 (E153), **2 in 27,891 in the final check (E150)** |""",
+]
+"engines/patches/README.md" = [
+    "had 2 clearly wrong tokens in 27,891",
+]
+
+[[claim]]
+id = "tuning-official"
+source = "results/confirm-own-builds-3/evaluation.md"
+says = "the official figure is 3.32x"
+[claim.pages]
+"README.md" = [
+    "the speedup was 3.32x on the warm laptop",
+]
+"results/README.md" = [
+    "**The result on these prompts is 3.32x.** Only the 3.32x is a result",
+    """
+| | Usual mode, flat on the floor (E148) | "Extreme Performance", slightly raised |
+|---|---|---|
+| Default | 5.10, 4.49, 4.85, 4.78 | **5.87, 5.64, 5.62** |
+| With DFlux and my changes | 17.47, 17.55, 17.52 | 17.51, 17.49 |
+| Speedup | 3.32x | **2.97x** |""",
+    "3.54x in this one round, against 3.32x",
+]
+
+[[claim]]
+id = "cooler-speedup"
+source = "results/extreme-mode/evaluation.md"
+says = "**The speedup shrinks to 2.97x**"
+[claim.pages]
+"README.md" = [
+    "[only 2.97x on the cooler one]",
+]
+"results/README.md" = [
+    """
+| | Usual mode, flat on the floor (E148) | "Extreme Performance", slightly raised |
+|---|---|---|
+| Default | 5.10, 4.49, 4.85, 4.78 | **5.87, 5.64, 5.62** |
+| With DFlux and my changes | 17.47, 17.55, 17.52 | 17.51, 17.49 |
+| Speedup | 3.32x | **2.97x** |""",
+    "Range of the 2.97x: 2.66x to 3.62x.",
+]
+
+[[claim]]
+id = "cooler-default"
+source = "experiments/LEDGER.md"
+row = "E155"
+says = "`server-default` 5.87, 5.64 and 5.62 tok/s, by prompt **17.4% faster**"
+[claim.pages]
+"README.md" = [
+    "**Latest, 1 January 2027:** on a cooler laptop, the default gets 17% faster",
+]
+"results/README.md" = [
+    """
+| | Usual mode, flat on the floor (E148) | "Extreme Performance", slightly raised |
+|---|---|---|
+| Default | 5.10, 4.49, 4.85, 4.78 | **5.87, 5.64, 5.62** |
+| With DFlux and my changes | 17.47, 17.55, 17.52 | 17.51, 17.49 |
+| Speedup | 3.32x | **2.97x** |""",
+    "**The default gets 17% faster, my version does not.**",
+]
+
+[[claim]]
+id = "cooler-own"
+source = "experiments/LEDGER.md"
+row = "E155"
+says = "`server-p12-dflux-all` 17.51 and 17.49 tok/s"
+[claim.pages]
+"results/README.md" = [
+    """
+| | Usual mode, flat on the floor (E148) | "Extreme Performance", slightly raised |
+|---|---|---|
+| Default | 5.10, 4.49, 4.85, 4.78 | **5.87, 5.64, 5.62** |
+| With DFlux and my changes | 17.47, 17.55, 17.52 | 17.51, 17.49 |
+| Speedup | 3.32x | **2.97x** |""",
+]
+
+[[claim]]
+id = "long-answers"
+source = "results/long-answers/evaluation.md"
+says = "the own engine writes 3.54x as fast as `server-default`: one round, indicative only"
+[claim.pages]
+"results/README.md" = [
+    "3.54x in this one round",
+]
+
+[[claim]]
+id = "long-answers-same"
+source = "results/long-answers/evaluation.md"
+says = "**What this shows: no difference to shorter answers.**"
+[claim.pages]
+"README.md" = [
+    "I saw [no difference](results/long-answers/evaluation.md)",
+]
+"results/README.md" = [
+    "**I see no difference to shorter answers:**",
+]
+
+[[claim]]
+id = "own-vs-helper"
+source = "experiments/LEDGER.md"
+row = "E139"
+says = "P12 setup over the control: 1.51x (1.43x against run 4 alone)"
+[claim.pages]
+"results/README.md" = [
+    "about 1.5 times as fast as without them** (1.51x, and 1.43x",
+]
+"engines/patches/README.md" = [
+    "That is about 1.5 times as fast.",
+]
+
+[[claim]]
+id = "own-session"
+source = "experiments/LEDGER.md"
+row = "E139"
+says = "P12 setup 15.38, 15.84 and 17.48"
+[claim.pages]
+"README.md" = [
+    "and with my changes 15.4 to 17.5.",
+]
+"results/README.md" = [
+    "it wrote 15.38, 15.84 and 17.48 tokens per second",
+    "| **Helper DFlux with my changes,** three runs | 15.38, 15.84, 17.48 |",
+]
+"engines/patches/README.md" = [
+    "15.4 to 17.5 tokens per second with the changes",
+]
+
+[[claim]]
+id = "own-session-helper"
+source = "experiments/LEDGER.md"
+row = "E093"
+says = "10.68 against 10.78 tok/s"
+[claim.pages]
+"README.md" = [
+    "the helper alone wrote 10.8 tokens per second",
+]
+"results/README.md" = [
+    "| Helper DFlux in the official llama.cpp, one run | 10.78 | 21 W |",
+    "| Helper DFlux in my copy, all my changes off, one run | 10.68 | 21 W |",
+    "one more run of this setup, with 10.78 tokens per second",
+]
+"engines/patches/README.md" = [
+    "10.7 without them",
+]
+
+[[claim]]
+id = "own-off-same"
+source = "experiments/LEDGER.md"
+row = "E093"
+says = "**1.01x** at the median of the 20 prompts"
+[claim.pages]
+"results/README.md" = [
+    "writes as fast as the official version** (1.01x)",
+]
+"engines/patches/README.md" = [
+    "writes as fast as the official version:** 1.01x",
+]
+
+[[claim]]
+id = "own-unstable"
+source = "experiments/LEDGER.md"
+row = "E139"
+says = "**Unstable, repeat.** The runs of `server-default` are more than 20% apart"
+[claim.pages]
+"README.md" = [
+    "That session was unstable",
+]
+"results/README.md" = [
+    "Its five default runs are 27% apart",
+]
+"engines/patches/README.md" = [
+    "The session was unstable",
+]
+
+[[claim]]
+id = "long-round-dflux"
+source = "results/e047-e048/results.md"
+says = "| `server-igpu-dflux` | `server-default` | writing, tok/s | 2.17x |"
+[claim.pages]
+"README.md" = [
+    "**A helper model, DFlux.** It guesses 7 tokens, and the big model checks them in one step | [2.17x](results/e047-e048/results.md) without any other change (one round)",
+]
+"results/README.md" = [
+    "| **With DFlux, a newer helper** | **10.91** | **2.17x** |",
+]
+
+[[claim]]
+id = "long-round-others"
+source = "results/e047-e048/results.md"
+says = "| `server-igpu-dflash` | `server-default` | writing, tok/s | 2.09x |"
+[claim.pages]
+"results/README.md" = [
+    """
+| Setup | Tokens per second | Speedup | Power of the chip |
+|---|---|---|---|
+| Default, three runs | 4.76, 4.70, 4.80 | 1x | 18 W |
+| llama.cpp on the processor only | 4.24 | 0.89x | 28 W |
+| With the helper DFlash | 10.39 | 2.09x | 23 W |""",
+]
+
+[[claim]]
+id = "short-dflash"
+source = "experiments/LEDGER.md"
+row = "E025"
+says = "**2.39x at the median of the 20 prompts, over three rounds**"
+[claim.pages]
+"README.md" = [
+    "the helper DFlash in the official llama.cpp, without my changes. In short answers, it writes [2.39 times as fast as the default]",
+    "| DFlash in Intel's OpenVINO version of llama.cpp (E027) | 1.25x, against 2.39x in the normal version |",
+]
+"results/README.md" = [
+    "| **With the helper DFlash** | **13.52 (11.94-13.55)** | **2.39x** |",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| The OpenVINO version of llama.cpp, with the helper DFlash | 1.25x, against 2.39x with the normal version",
+]
+
+[[claim]]
+id = "short-mtp"
+source = "experiments/LEDGER.md"
+row = "E026"
+says = "**2.24x at the median of the 20 prompts, over three rounds**"
+[claim.pages]
+"results/README.md" = [
+    "| With the helper MTP | 12.72 (11.42-12.91) | 2.24x |",
+]
+
+[[claim]]
+id = "openvino"
+source = "experiments/LEDGER.md"
+row = "E027"
+says = "**One round: 1.25x at the median of the 20 prompts,**"
+[claim.pages]
+"README.md" = [
+    "| DFlash in Intel's OpenVINO version of llama.cpp (E027) | 1.25x, against",
+]
+"results/README.md" = [
+    "| DFlash in the OpenVINO version of llama.cpp | 7.07 (one round) | 1.25x |",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| The OpenVINO version of llama.cpp, with the helper DFlash | 1.25x, against",
+]
+
+[[claim]]
+id = "processor"
+source = "experiments/LEDGER.md"
+row = "E028"
+says = "**1.05x at the median of the 20 prompts, over three rounds**"
+[claim.pages]
+"README.md" = [
+    "| The processor instead of the graphics chip (E028) | 1.05x in short answers, within the noise |",
+]
+"results/README.md" = [
+    """
+| Setup | Tokens per second | Speedup | RAM while writing |
+|---|---|---|---|
+| Default | 5.41 (5.09-5.64) | 1x | 6.5 GB |
+| llama.cpp on the processor only | 5.89 (5.36-6.04) | 1.05x |""",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| The processor instead of the graphics chip | Short answers: 1.05x,",
+]
+
+[[claim]]
+id = "short-by-type"
+source = "results/official-session.md"
+says = """
+| Code (4) | 5.39 | 21.07 (**3.70x**) | 14.94 (**2.67x**) | 1.05x |
+| Factual (4) | 5.38 | 11.92 (**2.08x**) | 12.34 (**2.17x**) | 1.05x |
+| Summary (4) | 5.62 | 11.49 (**2.00x**) | 11.83 (**2.02x**) | 1.05x |
+| Creative (4) | 5.45 | 9.93 (**1.80x**) | 10.78 (**1.91x**) | 1.06x |
+| Reasoning (4) | 5.40 | 25.55 (**4.59x**) | 16.82 (**2.99x**) | 1.02x |"""
+[claim.pages]
+"results/README.md" = [
+    """
+| Type of text | Default | With DFlash | With MTP | DFlash, lowest to highest prompt |
+|---|---|---|---|---|
+| School maths | 5.40 | 25.55 (4.59x) | 16.82 (2.99x) | 4.5-4.7x |
+| Code | 5.39 | 21.07 (3.70x) | 14.94 (2.67x) | 2.6-4.5x |
+| Facts | 5.38 | 11.92 (2.08x) | 12.34 (2.17x) | 2.0-2.5x |
+| Summaries | 5.62 | 11.49 (2.00x) | 11.83 (2.02x) | 1.8-2.2x |
+| Creative writing | 5.45 | 9.93 (1.80x) | 10.78 (1.91x) | 1.4-3.0x |""",
+]
+
+[[claim]]
+id = "short-dflux"
+source = "experiments/LEDGER.md"
+row = "E047"
+says = "DFlux 2.79x (15.40 tok/s), DFlash 2.43x (13.49)"
+[claim.pages]
+"results/README.md" = [
+    "DFlux got 2.79x in short answers,** 15.40 tokens per second, and DFlash 2.43x",
+]
+
+[[claim]]
+id = "long-chats"
+source = "experiments/LEDGER.md"
+row = "E114"
+says = "**2.10x, 1.94x and 1.48x.**"
+[claim.pages]
+"README.md" = [
+    "[2.10x with 1,000 tokens in the chat and 1.48x with 8,000]",
+]
+"results/README.md" = [
+    """
+| Tokens already in the chat | Default | With DFlux | Speedup |
+|---|---|---|---|
+| 1,000 | 6.04 | 12.68 | 2.10x |
+| 4,000 | 5.95 | 11.52 | 1.94x |
+| 8,000 | 5.82 | 8.64 | 1.48x |""",
+]
+
+[[claim]]
+id = "thinking-count"
+source = "experiments/LEDGER.md"
+row = "E048"
+says = "4.51 usable tokens per round at the median"
+[claim.pages]
+"results/README.md" = [
+    "4.51 usable tokens per round at the median",
+]
+
+[[claim]]
+id = "three-bits"
+source = "experiments/LEDGER.md"
+row = "E068"
+says = "**3 bits write 1.13x as fast in long texts without a helper,**"
+[claim.pages]
+"README.md" = [
+    "(3 bits) writes [1.13 times as fast]",
+]
+"results/README.md" = [
+    "| The same model with 3 bits per number instead of 4, without breaks (E068) | 6.42 instead of 5.73 and 5.60 | 1.13x,",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "long texts come 13% faster",
+]
+
+[[claim]]
+id = "chats"
+source = "experiments/LEDGER.md"
+row = "E074"
+says = "2 chats **10.76 (1.87x),** 4 chats **18.77 (3.25x).**"
+[claim.pages]
+"README.md" = [
+    "four chats together write [3.25 times as much as one]",
+]
+"results/README.md" = [
+    "| Two chats at once (E074) | 10.76 in all | 1.87x in total |",
+    "| Four chats at once (E074) | 18.77 in all | 3.25x in total |",
+]
+
+[[claim]]
+id = "minicpm-cpu"
+source = "experiments/LEDGER.md"
+row = "E054"
+says = "processor alone **18.80;**"
+[claim.pages]
+"README.md" = [
+    "MiniCPM5 uses only a part of itself for each token. It writes [18.8 tokens per second on the processor]",
+]
+"results/README.md" = [
+    "**On the processor, MiniCPM5 does better still:** it writes 18.80 tokens per second there",
+]
+
+[[claim]]
+id = "long-input"
+source = "experiments/LEDGER.md"
+row = "E131"
+says = "29 s when a simple search first picks 1,000 tokens"
+[claim.pages]
+"README.md" = [
+    "[halves the wait]",
+]
+"results/README.md" = [
+    "| Long input: a simple search picks 1,000 of 4,000 tokens first | 256 tokens of answer after 29 instead of 60 seconds",
+]
+
+[[claim]]
+id = "openvino-long"
+source = "experiments/LEDGER.md"
+row = "E131"
+says = "OpenVINO: 57 s without a helper (54, 45-62), 92 s with DFlash"
+[claim.pages]
+"results/README.md" = [
+    "| Long input: Intel's OpenVINO with a helper | 92 instead of 60 seconds |",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| Intel's OpenVINO with a helper, for long input | 92 instead of 60 seconds |",
+]
+
+[[claim]]
+id = "brief"
+source = "experiments/LEDGER.md"
+row = "E129"
+says = "finished the 20 tuning prompts 71% sooner"
+[claim.pages]
+"results/README.md" = [
+    "| Adding \"Answer briefly.\" to the question | 48 new questions: done 55% sooner, all still right. My 20 prompts: 71% sooner",
+]
+
+[[claim]]
+id = "minicpm-tie"
+source = "experiments/LEDGER.md"
+row = "E152"
+says = "**1.03x (90% range 0.88-1.19).**"
+[claim.pages]
+"results/README.md" = [
+    "| Another model: MiniCPM5 | A tie: 1.03x as many right answers per minute, all 48 right",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| MiniCPM5 instead of the 9B with its helper | A tie: 1.03x as many right answers per minute, all 48 right",
+]
+
+[[claim]]
+id = "lfm"
+source = "experiments/LEDGER.md"
+row = "E130"
+says = "LFM3 1.24x (0.94-1.71) with 6 fewer"
+[claim.pages]
+"results/README.md" = [
+    "| Another model: the small LFM3 | 1.24x as many right answers per minute, but 6 fewer of 48 right",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| The small LFM3 | 1.24x as many right answers per minute, but 6 fewer of 48 right",
+]
+
+[[claim]]
+id = "eight-chats"
+source = "experiments/LEDGER.md"
+row = "E132"
+says = "28.3 tok/s in all, the median of three batches"
+[claim.pages]
+"results/README.md" = [
+    "| Eight chats at once | 28.3 tokens per second in all, I needed 30",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| Eight chats at once | 28.3 tokens per second in all | 30 |",
+]
+
+[[claim]]
+id = "exam"
+source = "experiments/LEDGER.md"
+row = "E149"
+says = "`server-default` got 46 of 48 right"
+[claim.pages]
+"README.md" = [
+    "My version got the [same 46 of 48 questions](results/README.md#are-the-answers-still-as-good) right as the default.",
+]
+"results/README.md" = [
+    """
+| Check | Default | Helpers in the official llama.cpp | Helper with my changes |
+|---|---|---|---|
+| **48 questions** with a clear answer (E146, E149) | 46 right | DFlash, MTP and DFlux: the same 46 right | The same 46 right |""",
+]
+"engines/patches/README.md" = [
+    "the 3.11x version got the same 46 of 48 questions right as default llama.cpp (E149)",
+]
+
+[[claim]]
+id = "read-back-helpers"
+source = "experiments/LEDGER.md"
+row = "E113"
+says = "Both helpers PASSED, with no clearly wrong token"
+[claim.pages]
+"results/README.md" = [
+    "| Reading back the short answers (E113) | 0 in 6,201 | DFlash 0 in 6,246, MTP 0 in 6,239 | Not tested |",
+]
+
+[[claim]]
+id = "ram-speed"
+source = "experiments/LEDGER.md"
+row = "E034"
+says = "Processor alone: at most 33.7 GB/s"
+[claim.pages]
+"README.md" = [
+    "about [34 GB per second]",
+    "a bit under 7 tokens per second (calculated)",
+]
+"results/README.md" = [
+    "My RAM stick delivers 41.6 GB per second in theory, and about 34 in a first short test",
+    "a bit under 7 with the speed I measured",
+]
+
+[[claim]]
+id = "heat"
+source = "experiments/LEDGER.md"
+row = "E108"
+says = "24.2 as it is, **17.3 with 11.2 W more**"
+[claim.pages]
+"README.md" = [
+    "it fell from 24 to 17 GB per second (E108",
+]
+"results/README.md" = [
+    "the RAM fell from 24 to 17 GB per second within 10 minutes",
+]
+
+[[claim]]
+id = "eight-tokens"
+source = "experiments/LEDGER.md"
+row = "E020"
+says = "**8 tokens 1.15, 9 tokens 3.41,"
+[claim.pages]
+"results/README.md" = [
+    "only 1.15 times as long for 8 tokens as for one, but 3.4 times as long for 9",
+]
+"engines/patches/README.md" = [
+    "a step takes 3.4 times as long as one with 1 token, but only 1.15 times with 8",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "9 tokens in a step take 3.4 times as long as one, 8 tokens only 1.15 times",
+]
+
+[[claim]]
+id = "ram-new-program"
+source = "experiments/LEDGER.md"
+row = "E128"
+says = "The RAM delivered 24.8 instead of 21.8 GB/s"
+[claim.pages]
+"results/README.md" = [
+    "the RAM delivered 24.8 GB per second with my new graphics program and 21.8",
+]
+"engines/patches/README.md" = [
+    "The RAM delivered 24.8 instead of 21.8 GB per second, and the chip drew 17.1 instead of 20.0 watts",
+]
+
+[[claim]]
+id = "new-program"
+source = "experiments/LEDGER.md"
+row = "E128"
+says = "shared inputs take 11.4 and 11.8% less time than P7's shape"
+[claim.pages]
+"README.md" = [
+    "11 to 12% less time than with the next change (E128)",
+]
+"engines/patches/README.md" = [
+    "a step takes 11.4 and 11.8% less time than with patch 0002",
+    "234.4 instead of 265.3 milliseconds",
+    "each token above 8 costs 1.86 milliseconds",
+]
+
+[[claim]]
+id = "two-rows"
+source = "experiments/LEDGER.md"
+row = "E036"
+says = "Passes of 8 tokens get 15.8 ms (8.2%) shorter on average"
+[claim.pages]
+"README.md" = [
+    "| **Two rows at a time** in the graphics program. For the large tables of the model, the new program above has replaced this. For the rest, it is still in use | A step takes 8% less time (E036) | Me, extending a patch of [yoga-ai](https://github.com/francescobianco/yoga-ai) by francescobianco |",
+]
+"engines/patches/README.md" = [
+    "A step takes 8.2% less time, in 4 of 4 pairs.",
+    "15.8 less on average",
+]
+
+[[claim]]
+id = "one-copy"
+source = "experiments/LEDGER.md"
+row = "E037"
+says = "Passes of 8 tokens get **3.9 ms (2.0%) shorter** on average"
+[claim.pages]
+"README.md" = [
+    "| **One copy less.** The model keeps a short summary of the text. llama.cpp calculates it and then copies it. Now it is written straight to its place | A step takes 2% less time (E037) | Me, based on work by ravel7524 and PrajwalMukatti |",
+]
+"engines/patches/README.md" = [
+    "A step takes 2.0% less time, in 4 of 4 pairs",
+    "3.9 milliseconds less for a step with 7 guesses (2.0%)",
+]
+
+[[claim]]
+id = "word-list-places"
+source = "experiments/LEDGER.md"
+row = "E143"
+says = "14,113 positions, no miss"
+[claim.pages]
+"README.md" = [
+    "| **A smaller word list.** To choose the next token, the model scores all 248,320 tokens. Now a small, rough table picks the best ones first, and only those get exact scores | No best word lost in 14,113 places of new text (E143). About 6% less time per round (calculated) | Me, with the steps of SVD-softmax (Shim and others, 2017) |",
+]
+"engines/patches/README.md" = [
+    "also not in 14,113 places together with patch 0014 (E143)",
+    "On the 14,113 new places alone",
+]
+
+[[claim]]
+id = "word-list-saving"
+source = "experiments/LEDGER.md"
+row = "E046"
+says = "13.2 ms with DFlux"
+[claim.pages]
+"README.md" = [
+    "| **A smaller word list.** To choose the next token, the model scores all 248,320 tokens. Now a small, rough table picks the best ones first, and only those get exact scores | No best word lost in 14,113 places of new text (E143). About 6% less time per round (calculated) | Me, with the steps of SVD-softmax (Shim and others, 2017) |",
+]
+"engines/patches/README.md" = [
+    "**Calculated, not timed:** about 13 milliseconds less per round with DFlux, about 6%.",
+    "The gain is calculated: about 6% per step with its guesses",
+]
+
+[[claim]]
+id = "word-list-first"
+source = "experiments/LEDGER.md"
+row = "E086"
+says = "30,576 positions, no miss"
+[claim.pages]
+"engines/patches/README.md" = [
+    "0 best words lost in 30,576 places.",
+    "in 30,576 places, the best token was never lost (E086)",
+]
+
+[[claim]]
+id = "branches"
+source = "experiments/LEDGER.md"
+row = "E145"
+says = "**+3.2%** as the median change per prompt"
+[claim.pages]
+"README.md" = [
+    "| Up to 15 guesses instead of 7, with second choices for the same position (E145) | 3.2% faster, in a small test program of my own |",
+]
+"engines/patches/README.md" = [
+    "Each round brought 19.7% more usable tokens but took 15.6% longer. That left 3.2% more speed",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "19.7% more usable tokens per round, but a round takes 15.6% longer. **That left 3.2% more speed**",
+    "3.2% were left",
+]
+
+[[claim]]
+id = "sycl"
+source = "experiments/LEDGER.md"
+row = "E115"
+says = "**400 ms** with SYCL"
+[claim.pages]
+"README.md" = [
+    "| The SYCL version of llama.cpp with a helper (E115) | A step takes 400 instead of 192 milliseconds |",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| The SYCL version of llama.cpp, with a helper | Checking 7 guesses takes 400 instead of 192 milliseconds",
+]
+
+[[claim]]
+id = "three-bits-helper"
+source = "experiments/LEDGER.md"
+row = "E111"
+says = "so 3 bits are 3% slower there"
+[claim.pages]
+"README.md" = [
+    "| A smaller model file (3 bits) with a helper (E111) | A step takes 3% longer, not shorter |",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| A smaller model file (3 bits per number instead of 4), with a helper | Checking 7 guesses takes 3% longer, not shorter: 197 instead of 192 milliseconds",
+]
+
+[[claim]]
+id = "power-modes"
+source = "experiments/LEDGER.md"
+row = "E110"
+says = "**Long phase, 27 December 2026, 10:25 to 11:06 (UTC-5): rounds 1.7% shorter**"
+[claim.pages]
+"README.md" = [
+    "| Windows' power modes, to save heat (E110) | Rounds 1.7% shorter |",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "rounds only 1.7% shorter",
+]
+
+[[claim]]
+id = "closed-lid"
+source = "results/baseline.md"
+says = "**With the lid closed, this laptop holds the whole chip at about 8 W. The default limit is 28 W.**"
+[claim.pages]
+"README.md" = [
+    "[about 8 watts, its normal limit is 28]",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "holds the chip at about 8 watts",
+]
+
+[[claim]]
+id = "small-helper"
+source = "experiments/LEDGER.md"
+row = "E014"
+says = "Factual 2.36 usable tokens per round"
+[claim.pages]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "2.36 usable tokens per step on facts",
+]
+
+[[claim]]
+id = "word-list-helper"
+source = "experiments/LEDGER.md"
+row = "E144"
+says = "**0.50% of the usable tokens lost**"
+[claim.pages]
+"engines/patches/README.md" = [
+    "it lost 0.50% of the usable tokens",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "loses 0.50% of the usable tokens on 20 new prompts",
+]
+
+[[claim]]
+id = "four-rows"
+source = "experiments/LEDGER.md"
+row = "E119"
+says = "That is 2.5% shorter than their mean."
+[claim.pages]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "a step took 2.5% less time",
+]
+
+[[claim]]
+id = "tuning-types"
+source = "results/confirm-own-builds-3/evaluation.md"
+says = "**By type of text:** code 4.70x, facts 3.04x, summaries 2.83x, creative 2.80x, school maths 5.77x"
+[claim.pages]
+"results/README.md" = [
+    "stories 2.80x, summaries 2.83x, facts 3.04x, code 4.70x, school maths 5.77x",
+]
+
+[[claim]]
+id = "processor-long"
+source = "results/e047-e048/results.md"
+says = "| `server-cpu` | `server-default` | writing, tok/s | 0.89x |"
+[claim.pages]
+"results/README.md" = [
+    "| llama.cpp on the processor only | 4.24 | 0.89x |",
+]
+"experiments/NEGATIVE_RESULTS.md" = [
+    "| The processor instead of the graphics chip | Short answers: 1.05x, which is within the noise. It reads long prompts half as fast. Without breaks: 0.89x |",
+]
+
+[[claim]]
+id = "own-session-ratios"
+source = "experiments/LEDGER.md"
+row = "E139"
+says = "**3.18x** at the median of the 20 prompts"
+[claim.pages]
+"results/README.md" = [
+    "the helper with my changes 3.18x.",
+]
+
+[[claim]]
+id = "long-speed-dflux"
+source = "experiments/LEDGER.md"
+row = "E047"
+says = "DFlux 2.20x (10.91 tok/s"
+[claim.pages]
+"results/README.md" = [
+    "| **With DFlux, a newer helper** | **10.91** | **2.17x** |",
+]
+
+[[claim]]
+id = "long-speed-dflash"
+source = "experiments/LEDGER.md"
+row = "E047"
+says = "DFlash 2.12x (10.39"
+[claim.pages]
+"results/README.md" = [
+    "| With the helper DFlash | 10.39 | 2.09x |",
+]
+
+[[claim]]
+id = "long-speed-cpu"
+source = "experiments/LEDGER.md"
+row = "E047"
+says = "`server-cpu` 0.90x (4.24"
+[claim.pages]
+"results/README.md" = [
+    "| llama.cpp on the processor only | 4.24 | 0.89x |",
+]
+
+[[claim]]
+id = "exam-helpers"
+source = "experiments/LEDGER.md"
+row = "E146"
+says = "`server-igpu-mtp45k-n3` got **0 wrong;**"
+[claim.pages]
+"results/README.md" = [
+    "| **48 questions** with a clear answer (E146, E149) | 46 right | DFlash, MTP and DFlux: the same 46 right | The same 46 right |",
+]
+
+[[claim]]
+id = "ram-at-first"
+source = "experiments/LEDGER.md"
+row = "E100"
+says = "instead of 33.7"
+[claim.pages]
+"results/README.md" = [
+    "34 GB per second at first, and only 20 to 21 after half an hour with a helper",
+]
+
+[[claim]]
+id = "ram-half-hour"
+source = "experiments/LEDGER.md"
+row = "E100"
+says = "DFlash 21.1, DFlux 20.3"
+[claim.pages]
+"results/README.md" = [
+    "34 GB per second at first, and only 20 to 21 after half an hour with a helper",
+]
+
+[[claim]]
+id = "word-list-percent"
+source = "research/word-table.md"
+says = "13 ms with DFlux, about 6% each"
+[claim.pages]
+"README.md" = [
+    "| **A smaller word list.** To choose the next token, the model scores all 248,320 tokens. Now a small, rough table picks the best ones first, and only those get exact scores | No best word lost in 14,113 places of new text (E143). About 6% less time per round (calculated) | Me, with the steps of SVD-softmax (Shim and others, 2017) |",
+]
+"engines/patches/README.md" = [
+    "about 13 milliseconds less per round with DFlux, about 6%.",
+    "The gain is calculated: about 6% per step with its guesses",
+]
+
+[[claim]]
+id = "ram-for-dflash"
+source = "research/field-map.md"
+says = "9.1 GB with DFlash (measured)"
+[claim.pages]
+"README.md" = [
+    "about 9 GB of free RAM",
+]
+"results/README.md" = [
+    "| **With the helper DFlash** | **13.52 (11.94-13.55)** | **2.39x** | 9.1 GB |",
+]
+
+[[claim]]
+id = "read-back-dflux"
+source = "experiments/LEDGER.md"
+row = "E047"
+says = "DFlux: 19,375 tokens"
+[claim.pages]
+"results/README.md" = [
+    "| **Reading back:** clearly wrong tokens in the long texts | 0 in 8,750 (E047), 0 in 9,006 (E148), 0 in 9,108 (E150) | DFlash 0 in 17,952, DFlux 0 in 19,375 (E047) | 1 in 27,898 (E139), 1 in 28,154 (E148), 1 in 48,977 (E153), **2 in 27,891 in the final check (E150)** |",
+]
+
+[[claim]]
+id = "read-back-dflash"
+source = "experiments/LEDGER.md"
+row = "E047"
+says = "DFlash: 17,952 tokens"
+[claim.pages]
+"results/README.md" = [
+    "| **Reading back:** clearly wrong tokens in the long texts | 0 in 8,750 (E047), 0 in 9,006 (E148), 0 in 9,108 (E150) | DFlash 0 in 17,952, DFlux 0 in 19,375 (E047) | 1 in 27,898 (E139), 1 in 28,154 (E148), 1 in 48,977 (E153), **2 in 27,891 in the final check (E150)** |",
+]
+
+[[claim]]
+id = "read-back-unstable"
+source = "experiments/LEDGER.md"
+row = "E139"
+says = "1 clearly wrong token in 27,898"
+[claim.pages]
+"results/README.md" = [
+    "| **Reading back:** clearly wrong tokens in the long texts | 0 in 8,750 (E047), 0 in 9,006 (E148), 0 in 9,108 (E150) | DFlash 0 in 17,952, DFlux 0 in 19,375 (E047) | 1 in 27,898 (E139), 1 in 28,154 (E148), 1 in 48,977 (E153), **2 in 27,891 in the final check (E150)** |",
+]
+
+[[claim]]
+id = "read-back-tuning"
+source = "experiments/LEDGER.md"
+row = "E148"
+says = "1 clearly wrong token in 28,154"
+[claim.pages]
+"results/README.md" = [
+    "| **Reading back:** clearly wrong tokens in the long texts | 0 in 8,750 (E047), 0 in 9,006 (E148), 0 in 9,108 (E150) | DFlash 0 in 17,952, DFlux 0 in 19,375 (E047) | 1 in 27,898 (E139), 1 in 28,154 (E148), 1 in 48,977 (E153), **2 in 27,891 in the final check (E150)** |",
+]
+
+[[claim]]
+id = "read-back-long"
+source = "experiments/LEDGER.md"
+row = "E153"
+says = "1 clearly wrong in 48,977"
+[claim.pages]
+"results/README.md" = [
+    "| **Reading back:** clearly wrong tokens in the long texts | 0 in 8,750 (E047), 0 in 9,006 (E148), 0 in 9,108 (E150) | DFlash 0 in 17,952, DFlux 0 in 19,375 (E047) | 1 in 27,898 (E139), 1 in 28,154 (E148), 1 in 48,977 (E153), **2 in 27,891 in the final check (E150)** |",
+]
+
+[[claim]]
+id = "default-short"
+source = "experiments/LEDGER.md"
+row = "E024"
+says = "**5.41 tok/s at the median of the 20 prompts"
+[claim.pages]
+"results/README.md" = [
+    "| Default | 5.41 (5.09-5.64) | 1x |",
+]
+
+[[claim]]
+id = "default-long"
+source = "experiments/LEDGER.md"
+row = "E047"
+says = "came first and wrote 4.80 tok/s"
+[claim.pages]
+"results/README.md" = [
+    "| Default, three runs | 4.76, 4.70, 4.80 | 1x |",
+]
+
+[[claim]]
+id = "easy-prompts"
+source = "experiments/LEDGER.md"
+row = "E112"
+says = "DFlux gets 3.89 usable tokens per round at the median of the prompts (tuning prompts 3.62)"
+[claim.pages]
+"results/README.md" = [
+    "- **No sign that these prompts are too easy:** on 100 new prompts, DFlux got 3.89 usable tokens per round (the right guesses plus one), at the median, against 3.62 on these 20. The difference is within chance. That is a count, nothing was timed (E112).",
+]
+
+[[exception]]
+text = "Core Ultra 7 155H"
+why = "name of the chip"
+
+[[exception]]
+text = "32 GB"
+times = 2
+why = "size of the RAM stick"
+
+[[exception]]
+text = "ThinkBook 16 G7 IML"
+why = "name of the laptop"
+
+[[exception]]
+text = "for 30 minutes"
+why = "setting of the test"
+
+[[exception]]
+text = "answers of up to 256 tokens"
+why = "setting of the test"
+
+[[exception]]
+text = "With up to 1,024 tokens"
+why = "setting of the test"
+
+[[exception]]
+text = "\"always at least 3x\""
+why = "wording of the target, not a measurement"
+
+[[exception]]
+text = "It guesses 7 tokens"
+why = "setting of the helper"
+
+[[exception]]
+text = "up to 7 guesses"
+why = "setting of the helper"
+
+[[exception]]
+text = "checks 7 guesses in one step"
+why = "setting of the helper"
+
+[[exception]]
+text = "Up to 15 guesses instead of 7"
+why = "setting of a test"
+
+[[exception]]
+text = "all 248,320 tokens"
+why = "size of the word list of the model"
+
+[[exception]]
+text = "and others, 2017"
+why = "year of a publication"
+
+[[exception]]
+text = "1 in 10,000"
+why = "limit set before the test"
+
+[[exception]]
+text = "about 5 GB"
+why = "size of the model in RAM"
+
+[[exception]]
+text = "(5.7 GB)"
+why = "size of a download"
+
+[[exception]]
+text = "(1 GB)"
+why = "size of a download"
+
+[[exception]]
+text = "A smaller model file (3 bits)"
+why = "setting of a test"
+
+[[exception]]
+text = "of the same model** (3 bits)"
+why = "setting of a test"
+
+[[exception]]
+text = "Within 15% of the best helper"
+why = "limit set before the test"
+
+[[exception]]
+text = "| Under 177 |"
+why = "limit set before the test"
+
+[[exception]]
+text = "| 5% |"
+times = 2
+why = "limit set before the test"
+
+[[exception]]
+text = "-n-max 7 --spec-draft-p-min 0 -dev Vulkan0 -ngl all -ngld all -c 4096 -np 1 --temp 0 --reasoning off --port 8080"
+why = "command options"
+
+[[exception]]
+text = "-c 4096 -np 1 --temp 0 --reasoning off --port 8080"
+times = 2
+why = "command options"
+
+[[exception]]
+text = "http://127.0.0.1:8080"
+why = "address of the local server"
+
+[[exception]]
+text = "(temperature 0)"
+why = "setting of the test"
+
+[[exception]]
+text = "of these 20 ratios"
+why = "number of prompts"
+
+[[exception]]
+text = "5 of the 20 prompts are my own, and 15 come from"
+why = "number of prompts"
+
+[[exception]]
+text = "my first 20 prompts"
+times = 2
+why = "number of prompts"
+
+[[exception]]
+text = "from 20 others"
+why = "number of prompts"
+
+[[exception]]
+text = "of 20 new prompts"
+why = "number of prompts"
+
+[[exception]]
+text = "Windows 11 Pro"
+why = "version"
+
+[[exception]]
+text = "32.0.101.8508"
+why = "version of the graphics driver"
+
+[[exception]]
+text = "1 January 2027"
+why = "date"
+
+[[not_on_pages]]
+rows = ["E001"]
+why = "counts of right guesses for DFlash before any speed was timed; its speed is in E025"
+
+[[not_on_pages]]
+rows = ["E002", "E008", "E009"]
+why = "counts of right guesses for MTP before any speed was timed; its speed is in E026"
+
+[[not_on_pages]]
+rows = ["E003"]
+why = "counts of right guesses for EAGLE-3, which never got a speed"
+
+[[not_on_pages]]
+rows = ["E004"]
+why = "counts of right guesses for a small Qwen model as the helper, which never got a speed"
+
+[[not_on_pages]]
+rows = ["E042"]
+why = "count that decided to time DFlux; the pages give the timed figures of E047"
+
+[[not_on_pages]]
+rows = ["E044", "E045"]
+why = "counts of right guesses with thinking on, which has no speed yet; the pages give the count of E048"
+
+[[not_on_pages]]
+rows = ["E000"]
+why = "first baseline, replaced by E024"
+
+[[not_on_pages]]
+rows = ["E005", "E006", "E017", "E018", "E030"]
+why = "first tries whether a helper or an engine runs at all, no speed"
+
+[[not_on_pages]]
+rows = ["E007"]
+why = "correction of an estimate, not a measurement"
+
+[[not_on_pages]]
+rows = ["E019"]
+why = "early provisional speed, replaced by the official session (E025)"
+
+[[not_on_pages]]
+rows = ["E021", "E031", "E095", "E097"]
+why = "diagnoses of heat, RAM and where the time goes; the pages give what later rows showed"
+
+[[not_on_pages]]
+rows = ["E026"]
+why = "MTP in short answers: on results/README.md inside the range E024 to E028, its figure is in the claim short-mtp"
+
+[[not_on_pages]]
+rows = ["E053", "E089", "E092", "E147"]
+why = "not run, or closed unfinished without a verdict, so no figure may be quoted"
+
+[[not_on_pages]]
+rows = ["E071"]
+why = "only the default side of the long chats, which results/README.md shows with E114"
+
+[[not_on_pages]]
+rows = ["E098"]
+why = "counts for variants of the word list, which engines/patches/README.md describes without a figure of this row"
+
+
+[[not_on_pages]]
+rows = ["E121", "E124", "E125", "E134", "E135", "E136", "E137"]
+why = "single-step tests and checks on the way to the new graphics program; the pages give what came out (E126 to E128, E133)"
+
+# ---- Written by check_claims.py --checked. Do not edit below this line. ----
+[checked]
+"E000" = { date = "2027-01-02", hash = "1176aeb24c1d8e2e", why = "first fingerprint only: this row was not compared with the pages" }
+"E001" = { date = "2027-01-02", hash = "48173e4bb03ae436", why = "first fingerprint only: this row was not compared with the pages" }
+"E002" = { date = "2027-01-02", hash = "02d2e30127d12105", why = "first fingerprint only: this row was not compared with the pages" }
+"E003" = { date = "2027-01-02", hash = "23efb23fbba3e4a6", why = "first fingerprint only: this row was not compared with the pages" }
+"E004" = { date = "2027-01-02", hash = "19d6f94c8f156117", why = "first fingerprint only: this row was not compared with the pages" }
+"E005" = { date = "2027-01-02", hash = "5e88c271435f3018", why = "first fingerprint only: this row was not compared with the pages" }
+"E006" = { date = "2027-01-02", hash = "30477f36ff14a261", why = "first fingerprint only: this row was not compared with the pages" }
+"E007" = { date = "2027-01-02", hash = "c894fd950af21390", why = "first fingerprint only: this row was not compared with the pages" }
+"E008" = { date = "2027-01-02", hash = "4c30b4f650d0dd0c", why = "first fingerprint only: this row was not compared with the pages" }
+"E009" = { date = "2027-01-02", hash = "9eb28ab9e50debbc", why = "first fingerprint only: this row was not compared with the pages" }
+"E010" = { date = "2027-01-02", hash = "7008719440ad7848", why = "first fingerprint only: this row was not compared with the pages" }
+"E011" = { date = "2027-01-02", hash = "e48b45a6ac101a32", why = "first fingerprint only: this row was not compared with the pages" }
+"E012" = { date = "2027-01-02", hash = "934b492bdce48237", why = "first fingerprint only: this row was not compared with the pages" }
+"E013" = { date = "2027-01-02", hash = "160c249170a3382f", why = "first fingerprint only: this row was not compared with the pages" }
+"E014" = { date = "2027-01-02", hash = "e3788b4f088fe323", why = "2.36 usable tokens in the result = what did not work" }
+"E015" = { date = "2027-01-02", hash = "01d46e0c5b153525", why = "first fingerprint only: this row was not compared with the pages" }
+"E017" = { date = "2027-01-02", hash = "b9992218b3556054", why = "first fingerprint only: this row was not compared with the pages" }
+"E018" = { date = "2027-01-02", hash = "6a445325c28817bb", why = "first fingerprint only: this row was not compared with the pages" }
+"E019" = { date = "2027-01-02", hash = "304d77e6041edd03", why = "first fingerprint only: this row was not compared with the pages" }
+"E020" = { date = "2027-01-02", hash = "cbefcbef37f4e1bb", why = "1.15 and 3.41 in the result = 1.15 and 3.4 times on three pages" }
+"E021" = { date = "2027-01-02", hash = "6f1d2c36d751bad0", why = "first fingerprint only: this row was not compared with the pages" }
+"E022" = { date = "2027-01-02", hash = "109e960ead428af1", why = "first fingerprint only: this row was not compared with the pages" }
+"E023" = { date = "2027-01-02", hash = "a494bab142860758", why = "first fingerprint only: this row was not compared with the pages" }
+"E024" = { date = "2027-01-02", hash = "d8663f3256f643f9", why = "5.41 (5.09-5.64) in the result = the default row of the short-answer tables" }
+"E025" = { date = "2027-01-02", hash = "c26c81b5b06d5a46", why = "2.39x, 13.52 (11.94-13.55) and the types in the result = README and results tables" }
+"E026" = { date = "2027-01-02", hash = "c4518acb77a22f8b", why = "2.24x and 12.72 (11.42-12.91) in the result = the MTP row" }
+"E027" = { date = "2027-01-02", hash = "ab39c008e28f4f84", why = "1.25x and 7.07 in the result = three pages" }
+"E028" = { date = "2027-01-02", hash = "6a31af641db66f7b", why = "1.05x and 5.89 (5.36-6.04) in the result = three pages" }
+"E029" = { date = "2027-01-02", hash = "d3047f7b5ea16c7b", why = "first fingerprint only: this row was not compared with the pages" }
+"E030" = { date = "2027-01-02", hash = "91b635d20a0768a5", why = "first fingerprint only: this row was not compared with the pages" }
+"E031" = { date = "2027-01-02", hash = "a6df09db47976379", why = "first fingerprint only: this row was not compared with the pages" }
+"E032" = { date = "2027-01-02", hash = "fd5c1d4d72bd671d", why = "first fingerprint only: this row was not compared with the pages" }
+"E033" = { date = "2027-01-02", hash = "738cf03b4f441121", why = "first fingerprint only: this row was not compared with the pages" }
+"E034" = { date = "2027-01-02", hash = "58305985d017d568", why = "33.7 GB/s in the result = about 34 GB/s on two pages; under 7 tokens/s is calculated" }
+"E036" = { date = "2027-01-02", hash = "1b8e077be0d47902", why = "15.8 ms and 8.2% in the result = 8% on README, 8.2% on the patches page" }
+"E037" = { date = "2027-01-02", hash = "b96e51b8b134039b", why = "3.9 ms and 2.0% in the result = README and patches page" }
+"E038" = { date = "2027-01-02", hash = "e3bed29e364609b7", why = "first fingerprint only: this row was not compared with the pages" }
+"E042" = { date = "2027-01-02", hash = "a245950d8eb1e56b", why = "first fingerprint only: this row was not compared with the pages" }
+"E043" = { date = "2027-01-02", hash = "0d246729c7db8478", why = "first fingerprint only: this row was not compared with the pages" }
+"E044" = { date = "2027-01-02", hash = "297b4625a1f03a40", why = "first fingerprint only: this row was not compared with the pages" }
+"E045" = { date = "2027-01-02", hash = "4668b83100488c77", why = "first fingerprint only: this row was not compared with the pages" }
+"E046" = { date = "2027-01-02", hash = "35638170e83f809c", why = "13.2 ms with DFlux in the result = about 13 ms on the patches page" }
+"E047" = { date = "2027-01-02", hash = "363e477d6a29b423", why = "short and long speeds, 4.80 and the reading-back counts in the result = results table rows" }
+"E048" = { date = "2027-01-02", hash = "d6323430ead2a38f", why = "4.51 usable tokens in the result = results page" }
+"E049" = { date = "2027-01-02", hash = "32a7e8fbabd7365c", why = "first fingerprint only: this row was not compared with the pages" }
+"E050" = { date = "2027-01-02", hash = "14758b7ac4c6e2bc", why = "first fingerprint only: this row was not compared with the pages" }
+"E051" = { date = "2027-01-02", hash = "c86539a386ae722d", why = "first fingerprint only: this row was not compared with the pages" }
+"E052" = { date = "2027-01-02", hash = "56de5d401ff81191", why = "first fingerprint only: this row was not compared with the pages" }
+"E053" = { date = "2027-01-02", hash = "d981a10668cfacb3", why = "first fingerprint only: this row was not compared with the pages" }
+"E054" = { date = "2027-01-02", hash = "58ae3eae5ebbec4f", why = "18.80 tok/s in the result = README and results page" }
+"E062" = { date = "2027-01-02", hash = "2aaccb5132223873", why = "first fingerprint only: this row was not compared with the pages" }
+"E067" = { date = "2027-01-02", hash = "3efe8cf9ca29aa10", why = "first fingerprint only: this row was not compared with the pages" }
+"E068" = { date = "2027-01-02", hash = "613eb0bffb528536", why = "1.13x, 6.42, 5.73 and 5.60 in the result = three pages" }
+"E071" = { date = "2027-01-02", hash = "b583906c7a06edc4", why = "first fingerprint only: this row was not compared with the pages" }
+"E073" = { date = "2027-01-02", hash = "93acb49a16c22113", why = "first fingerprint only: this row was not compared with the pages" }
+"E074" = { date = "2027-01-02", hash = "9d308826996bf6c5", why = "10.76 (1.87x) and 18.77 (3.25x) in the result = README and results table" }
+"E084" = { date = "2027-01-02", hash = "6563cf2c12efda20", why = "first fingerprint only: this row was not compared with the pages" }
+"E085" = { date = "2027-01-02", hash = "eb1cb986ab93ed1b", why = "first fingerprint only: this row was not compared with the pages" }
+"E086" = { date = "2027-01-02", hash = "6f0d6f597b44a297", why = "30,576 places, no miss, in the result = patches page" }
+"E089" = { date = "2027-01-02", hash = "a75daaa7278a25a5", why = "first fingerprint only: this row was not compared with the pages" }
+"E091" = { date = "2027-01-02", hash = "6c49384dc18b7ab1", why = "first fingerprint only: this row was not compared with the pages" }
+"E092" = { date = "2027-01-02", hash = "cd7922bc1a8cc175", why = "first fingerprint only: this row was not compared with the pages" }
+"E093" = { date = "2027-01-02", hash = "c4a6140c03eeb715", why = "10.68, 10.78 and 1.01x in the result = results and patches pages; watts from the E139 results table" }
+"E095" = { date = "2027-01-02", hash = "35630dbed7abd0ef", why = "first fingerprint only: this row was not compared with the pages" }
+"E097" = { date = "2027-01-02", hash = "0228adf04657de1b", why = "first fingerprint only: this row was not compared with the pages" }
+"E098" = { date = "2027-01-02", hash = "78677af62ee9bdd5", why = "first fingerprint only: this row was not compared with the pages" }
+"E099" = { date = "2027-01-02", hash = "bf876c1432e6f659", why = "first fingerprint only: this row was not compared with the pages" }
+"E100" = { date = "2027-01-02", hash = "de60bd9c4f498c61", why = "33.7, 21.1 and 20.3 GB/s in the result = 34, then 20 to 21 on the results page" }
+"E102" = { date = "2027-01-02", hash = "e62394c4d4bd91a6", why = "first fingerprint only: this row was not compared with the pages" }
+"E103" = { date = "2027-01-02", hash = "940fe06980b0dcf1", why = "first fingerprint only: this row was not compared with the pages" }
+"E104" = { date = "2027-01-02", hash = "f6c477bcb78d30f0", why = "first fingerprint only: this row was not compared with the pages" }
+"E105" = { date = "2027-01-02", hash = "f8cbd6dae3f10a8f", why = "first fingerprint only: this row was not compared with the pages" }
+"E106" = { date = "2027-01-02", hash = "c440e69790fed7cc", why = "first fingerprint only: this row was not compared with the pages" }
+"E107" = { date = "2027-01-02", hash = "c43a893113f0fc7f", why = "first fingerprint only: this row was not compared with the pages" }
+"E108" = { date = "2027-01-02", hash = "13503202e2690bde", why = "24.2 to 16.9-17.3 GB/s in the result = 24 to 17 on two pages" }
+"E109" = { date = "2027-01-02", hash = "726024793af50c12", why = "first fingerprint only: this row was not compared with the pages" }
+"E110" = { date = "2027-01-02", hash = "dae2c0017d3a1b5a", why = "1.7% shorter rounds in the result = two pages" }
+"E111" = { date = "2027-01-02", hash = "c4d40a51002ccf07", why = "197 and 192 ms in the result = two pages" }
+"E112" = { date = "2027-01-02", hash = "c84ce1f9be62cca3", why = "3.89 and 3.62 in the result of E112 = the new sentence on results/README.md; a count, nothing timed" }
+"E113" = { date = "2027-01-02", hash = "45fe5914e8d43c2e", why = "6,201, 6,246 and 6,239 tokens, none wrong, in the result = results table" }
+"E114" = { date = "2027-01-02", hash = "96e9e613379cfeca", why = "three speed pairs and speedups in the result = README and results table" }
+"E115" = { date = "2027-01-02", hash = "8e71c09d826878ea", why = "400 and 192 ms in the result = two pages" }
+"E116" = { date = "2027-01-02", hash = "e30d701e3aa4a5d8", why = "first fingerprint only: this row was not compared with the pages" }
+"E117" = { date = "2027-01-02", hash = "cb2fa5ea1058a8d3", why = "first fingerprint only: this row was not compared with the pages" }
+"E118" = { date = "2027-01-02", hash = "5608d04861da8e00", why = "first fingerprint only: this row was not compared with the pages" }
+"E119" = { date = "2027-01-02", hash = "45a8f42599238735", why = "2.5% shorter in the result = what did not work" }
+"E120" = { date = "2027-01-02", hash = "3720da4b3fa992c0", why = "first fingerprint only: this row was not compared with the pages" }
+"E121" = { date = "2027-01-02", hash = "bcfff8107ecd7b78", why = "first fingerprint only: this row was not compared with the pages" }
+"E122" = { date = "2027-01-02", hash = "08671badc3e406a8", why = "first fingerprint only: this row was not compared with the pages" }
+"E123" = { date = "2027-01-02", hash = "7ade7c51627af5f7", why = "first fingerprint only: this row was not compared with the pages" }
+"E124" = { date = "2027-01-02", hash = "cd399afe2f8d87b9", why = "first fingerprint only: this row was not compared with the pages" }
+"E125" = { date = "2027-01-02", hash = "8fa06f8d57bdc6d6", why = "first fingerprint only: this row was not compared with the pages" }
+"E126" = { date = "2027-01-02", hash = "f26f8c3643bac53d", why = "first fingerprint only: this row was not compared with the pages" }
+"E127" = { date = "2027-01-02", hash = "4bd0a92b5972bf3e", why = "first fingerprint only: this row was not compared with the pages" }
+"E128" = { date = "2027-01-02", hash = "636abbd3fc59d81a", why = "11.4, 11.8%, 234.4, 265.3, 24.8, 21.8, 17.1 and 20.0 in the result = three pages" }
+"E129" = { date = "2027-01-02", hash = "5e93976168171768", why = "55% and 71% sooner in the result = results table" }
+"E130" = { date = "2027-01-02", hash = "ce160caafacdb3c7", why = "1.24x with 6 fewer right in the result = two pages" }
+"E131" = { date = "2027-01-02", hash = "9676e6dc6ae267cd", why = "29, 60 and 92 s in the result = three pages" }
+"E132" = { date = "2027-01-02", hash = "6162d386bad4b79a", why = "28.3 tok/s in the result = two pages" }
+"E133" = { date = "2027-01-02", hash = "304ff61175d858f4", why = "first fingerprint only: this row was not compared with the pages" }
+"E134" = { date = "2027-01-02", hash = "4aa457a1383d960b", why = "first fingerprint only: this row was not compared with the pages" }
+"E135" = { date = "2027-01-02", hash = "47f1f29bff421adc", why = "first fingerprint only: this row was not compared with the pages" }
+"E136" = { date = "2027-01-02", hash = "1eca1b9d51c858b9", why = "first fingerprint only: this row was not compared with the pages" }
+"E137" = { date = "2027-01-02", hash = "ab179a2c1677b5ff", why = "first fingerprint only: this row was not compared with the pages" }
+"E139" = { date = "2027-01-02", hash = "4ab0e2061b0a2595", why = "3.18x, 1.51x, 1.43x, 15.38, 15.84, 17.48 and 27,898 in the result = results and patches pages" }
+"E140" = { date = "2027-01-02", hash = "f3d3cc5f2df18bef", why = "first fingerprint only: this row was not compared with the pages" }
+"E141" = { date = "2027-01-02", hash = "8dd3c85609b9c12c", why = "first fingerprint only: this row was not compared with the pages" }
+"E142" = { date = "2027-01-02", hash = "15fc873493a571ed", why = "first fingerprint only: this row was not compared with the pages" }
+"E143" = { date = "2027-01-02", hash = "d226d4ecb1582c07", why = "14,113 places, no miss, in the result = README and patches page" }
+"E144" = { date = "2027-01-02", hash = "70a83503137ce210", why = "0.50% lost in the result = patches page and what did not work" }
+"E145" = { date = "2027-01-02", hash = "f8c9f683af0c84ac", why = "3.2%, 19.7% and 15.6% in the result = three pages" }
+"E146" = { date = "2027-01-02", hash = "bb49f40290ea79ef", why = "46 right and 0 wrong in the result = the helpers cell of the quality table" }
+"E147" = { date = "2027-01-02", hash = "89b84515c68a204a", why = "first fingerprint only: this row was not compared with the pages" }
+"E148" = { date = "2027-01-02", hash = "0440145b13598fa2", why = "3.32x, the speeds and 28,154 in the result = results page" }
+"E149" = { date = "2027-01-02", hash = "46333350583bb6d0", why = "46 of 48 in the result = three pages" }
+"E150" = { date = "2027-01-02", hash = "561534f573e228c0", why = "5.16, 4.88, 4.95, 4.89, 17.12-17.15, 3.11x and the range in the result = three pages; 17.1 and 5.2 are roundings" }
+"E151" = { date = "2027-01-02", hash = "b523c75b5b268a50", why = "first fingerprint only: this row was not compared with the pages" }
+"E152" = { date = "2027-01-02", hash = "397cdc56058edc8b", why = "1.03x in the result = two pages" }
+"E153" = { date = "2027-01-02", hash = "c4090831ebc985a6", why = "1 in 48,977 in the result = results page" }
+"E155" = { date = "2027-01-02", hash = "708d8bf6a9cb7eca", why = "5.87, 5.64, 5.62, 17.51, 17.49 and 17% in the result = README and results page" }
+"engines/patches/README.md" = { date = "2027-01-02", hash = "4fc2ab2beb7aa758", lines = "af69b8f0 3bf4e341 dc45a032 a27fb025 d690d9c5 08115f3c b948503f 5fc85b6b 709c1c98 cdb43a7e 3bf3aff9 6c99c9fa c50a3ea3 779dbb62 0cd1a6f4 40041215 3fc17fb7 de3de8dd fb2a888f 355f7b4f 768e8b85 5b99e15e fcbe0b31 8ebf4628 3e3301f5 a10fbacf 2c126b38 1389fc5f 603262e2 252f00e7 f688b491 2c912ef7 2b2c55bb d8a45227 8e1ffdc6 1e220b06 7249bf7d f96ac369 9472144f ddfea30d 154a0553 fd8e7e66 f003832d 363be9e0 2a40e21e 0f65926a 6a92912c cabc8777 dc5e6b74 c35aaa11 3605cc5f 24b4b679 03622526 3b8344d2 372a2094 218ce67e fd538ec5 5394ec5b b94f2f57 18c289b6 8b1ea329 ff2aca3c 3358fd94 8b9782f5", why = "first fingerprint: the listed claims were compared, the rest of the page was not reread" }
+"experiments/NEGATIVE_RESULTS.md" = { date = "2027-01-02", hash = "c94388e077239f4e", lines = "ea1b2e43 bbb7db71 015c55da 04acb601 90489d85 7e3715da 9b8d860d e9a82f17 fa670ff7 9b01ff0d 17378bd7 9a94ea0e 0fc4d7a3 6a4f114b 9c6b83ee c551c6ae bd86074f de8da11f 67258b40 bdbf6c52 50bc1164 47681aef 5f53c756 46adad80 62ba4448 057f8d86 4136fcaa 53af998d 76fe8132 480784a2 a9b6df86 d4a6f318 d73c6bde b2731c70 08796f43 38111441 1d26aee5 b11306a3 0516a961 10842805 285bea64 11f7baaf 75179251 878a860e cc699605 de7e9d91", why = "first fingerprint: the listed claims were compared, the rest of the page was not reread" }
+"research/field-map.md" = { date = "2027-01-02", hash = "3e0f365d965d015c", why = "9.1 GB in one line of field-map.md = page; all-runs.md has 8735 MiB by another measure, the records were not recalculated" }
+"research/word-table.md" = { date = "2027-01-02", hash = "af1751ee26451520", why = "13 ms and about 6% in the line of word-table.md = both pages" }
+"results/README.md" = { date = "2027-01-02", hash = "a2f80d2d7b655576", lines = "a6f2109c 7b2a0982 f39efcae e8196633 af26c594 4e8629fe 903c7f77 62e2a776 67d48081 52df7fee 09cdc5fb f4b65754 47acc59d 9d752030 5fffdcc2 8cbc127b 2988899d 3a7bceb5 e8761e9d 1684a307 fcec2324 9959f0fa 0742c9fd d43b28ac 75f2cda8 7f26e484 d755fc80 f15096be 11506790 269634df 343292f9 5bc00ad3 695ca699 7fbf254e 05af3769 b26062f9 3466f357 64ae88a1 5f1cf2bc f434a6e5 95f8bae1 ac15583a 79315d56 ed6d0072 ceb75853 0781f226 9adbe76d c754f2b5 2ca1fe7a e6e1c650 55a6caf3 2edd2f3c f31b4acc 56c5da21 c1d594ab 14f3fa27 d0f9357c 379eea38 9ef68118 be90c856 1873ffdd 90487fbc 755c4808 5877498b 85efccb8 092615fe 5ea90156 69a9b244 022d1434 6c7823f1 5f2d0e2e a68f5419 d0cf4add 9796d769 bb142a31 f209fd44 3c49e02c a1588840 a8986a17 fec9b400 8deafbf7 cbf6d222 e829933d 191af47c 5d8138cb 1c678752 159367a6 7b33cddc f5e915fb 7a47f83f 07118993 fad1962c 530bccf4 1b8e48f9 afc3c176 9cdef041 40f2cf29 7dd8db37 43b17429 76d1de15 bafb1e20 4d233584 ec4c4b92 9279cef0 6fc27a62 9fbbf10b f210e61d b64770f8 db1444c6 3f259832 95dc4ee7 0ed40f49 45fd6ce3 7702cc95 38d1ffab 77872049 86ac94b7 a029cda8 6b813078 610be07b 36cfaf5a abc8760b aa9771a6 01754be8 9838a705 64695c1d 075d1082 058aac8a 41ab2596 b90c2162 a799ffb4 1acd44ae 8580e825 a82d5899 51debdc2 1397c241 43fe28cd 577a8999 d3657ec0 2a785e3d 0eb14c10 014aee7d 194b8fdb", why = "E112 ledger row compared with the new sentence: 3.89 against 3.62 usable tokens per round on 100 new and 20 tuning prompts, difference within chance (+0.28, 90% range -0.61 to +0.75), a count without timing" }
+"results/baseline.md" = { date = "2027-01-02", hash = "5ff8e66c396661d0", why = "8 W and 28 W in the sentence of baseline.md = both pages" }
+"results/confirm-own-builds-3/evaluation.md" = { date = "2027-01-02", hash = "159c600158d93b99", why = "3.32x and the four default and three P12 speeds against the E148 run table; the cooler column is E155; five types in the evaluation line = page" }
+"results/e047-e048/results.md" = { date = "2027-01-02", hash = "91709241da974993", why = "2.17x in the generated table row for DFlux = both pages; 2.09x, 0.89x and the watts (18.1, 28.0, 23.0 rounded) against the generated tables; 0.89x in the generated table row for server-cpu = both pages" }
+"results/extreme-mode/evaluation.md" = { date = "2027-01-02", hash = "3450d323944ed47f", why = "2.97x, 2.66-3.62x and the cooler table against the evaluation table" }
+"results/final-check/evaluation.md" = { date = "2027-01-02", hash = "39a39d22a6e7ef6b", why = "3.11x in the evaluation line = every listed page text; 3.1x is its rounding; five types in the evaluation line = both page tables; 2.83x, 5.39x and 9 of 20 in the evaluation line = both pages; 2.73x and 3.17x in the evaluation line = both pages; 2.87x in the evaluation line = both pages; 2 in 27,891 and 9,108 in the evaluation line = pages; the other counts in that table row have claims of their own" }
+"results/long-answers/evaluation.md" = { date = "2027-01-02", hash = "0dd1e8458c480f8b", why = "3.54x in the evaluation line = page; the evaluation line says no difference to shorter answers, as both pages do" }
+"results/official-session.md" = { date = "2027-01-02", hash = "df589180fbd61b0e", why = "ten speeds and ten speedups against the five source lines; the ranges in the last column against E025" }

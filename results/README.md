@@ -71,6 +71,7 @@ The same test with the prompts that I had used while I chose my changes. Without
 
 - **Range:** 2.85x to 4.80x.
 - **By type of text:** stories 2.80x, summaries 2.83x, facts 3.04x, code 4.70x, school maths 5.77x. 7 of 20 prompts are below 3x.
+- **No sign that these prompts are too easy:** on 100 new prompts, DFlux got 3.89 usable tokens per round (the right guesses plus one), at the median, against 3.62 on these 20. The difference is within chance. That is a count, nothing was timed (E112).
 - With reading the prompt included, whole answers come 3.19 times as fast.
 - **Round 2 looks too good.** Another program was busy during that default run, probably Windows' own drive optimization. The result does not use this run.
 - The default runs are 13% apart (my limit is 20%). The RAM has a fast and a slow state, and the default spent 40 to 65% of the measured time in the slow one. With my version, it was 18% in every round.

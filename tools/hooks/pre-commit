@@ -1,0 +1,25 @@
+#!/bin/sh
+# Refuses a commit if tools/check_public.py or tools/check_claims.py finds something, or cannot be run.
+# Install it from the project folder: copy tools/hooks/pre-commit to .git/hooks/pre-commit
+
+refuse() {
+    echo "COMMIT REFUSED: $1" >&2
+    exit 1
+}
+
+root=$(git rev-parse --show-toplevel) && cd "$root" || refuse "the project folder was not found."
+
+python=
+for name in python python3 py; do  # the first one that really runs and is new enough
+    if "$name" -I -c "import sys; sys.exit(sys.version_info < (3, 11))" >/dev/null 2>&1; then
+        python=$name
+        break
+    fi
+done
+[ -n "$python" ] || refuse "Python 3.11 or newer was not found, so nothing could be checked."
+
+failed=
+"$python" -I tools/check_public.py || failed="check_public.py"
+"$python" -I tools/check_claims.py || failed="${failed:+$failed and }check_claims.py"
+[ -z "$failed" ] || refuse "$failed did not pass. Correct what is listed above, stage it and commit again."
+exit 0
